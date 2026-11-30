@@ -6243,7 +6243,7 @@ Cool completely before slicing.</textarea>
 
       const lastImported = recipes[recipes.length - 1];
       closePdfRecipeImportModal();
-      populateRecipeSelectors();
+      initSelectors();
       const rSel = document.getElementById('recipeSelect');
       if (rSel && lastImported) rSel.value = lastImported.id;
       activeTinIdx = 0;
