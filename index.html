@@ -1286,17 +1286,13 @@ Cool completely before slicing.</textarea>
       return price / size;
     }
 
-    function openLowStockPage() {
-      switchTab('lowstock');
-    }
+
 
     function switchTab(tab) {
       document.querySelectorAll('main > section').forEach(el => el.classList.add('hidden'));
       document.querySelectorAll('.nav-tab').forEach(el => {
         el.classList.remove('active');
-        if (!el.classList.contains('nav-tab-alert')) {
-          el.classList.add('text-stone-300');
-        }
+        el.classList.add('text-stone-300');
       });
       const sec = document.getElementById('tab-' + tab);
       const btn = document.getElementById('tabBtn-' + tab);
@@ -1307,8 +1303,10 @@ Cool completely before slicing.</textarea>
       }
       if (tab === 'recipes') renderActiveRecipe();
       if (tab === 'baking') populateBakeSelectors();
-      if (tab === 'inventory') renderInventory();
-      if (tab === 'lowstock') renderLowStockOnly();
+      if (tab === 'inventory') {
+        if (rawStockSubtab === 'low') renderLowStockOnly();
+        else renderInventory();
+      }
       if (tab === 'baked') renderBakedStock();
       if (tab === 'accounts') renderAccounts();
     }
@@ -1868,6 +1866,279 @@ Cool completely before slicing.</textarea>
 
 
     let rawStockLowOnlyActive = false;
+
+
+    let rawStockSubtab = 'all'; // 'all' or 'low'
+
+    function switchRawStockSubtab(subview) {
+      rawStockSubtab = subview;
+      const btnAll = document.getElementById('rawSubtabBtn-all');
+      const btnLow = document.getElementById('rawSubtabBtn-low');
+      const viewAll = document.getElementById('rawStockView-all');
+      const viewLow = document.getElementById('rawStockView-low');
+
+      if (subview === 'low') {
+        if (viewAll) viewAll.classList.add('hidden');
+        if (viewLow) viewLow.classList.remove('hidden');
+        if (btnLow) {
+          btnLow.className = 'storage-pill active px-3.5 py-1.5 rounded-lg transition flex items-center gap-1.5 bg-red-700 text-white';
+        }
+        if (btnAll) {
+          btnAll.className = 'storage-pill px-3.5 py-1.5 rounded-lg text-stone-700 hover:bg-white transition';
+        }
+        renderLowStockOnly();
+      } else {
+        if (viewLow) viewLow.classList.add('hidden');
+        if (viewAll) viewAll.classList.remove('hidden');
+        if (btnAll) {
+          btnAll.className = 'storage-pill active px-3.5 py-1.5 rounded-lg transition';
+        }
+        if (btnLow) {
+          btnLow.className = 'storage-pill px-3.5 py-1.5 rounded-lg text-red-700 hover:bg-white transition flex items-center gap-1.5';
+        }
+        renderInventory();
+      }
+    }
+
+    function openLowStockPage() {
+      switchTab('inventory');
+      switchRawStockSubtab('low');
+    }
+
+    function openBulkCostingModal() {
+      const ta = document.getElementById('bulkCostingTextarea');
+      const fi = document.getElementById('bulkCostingFileInput');
+      if (ta) ta.value = '';
+      if (fi) fi.value = '';
+      const m = document.getElementById('bulkCostingModal');
+      if (m) m.classList.remove('hidden');
+    }
+
+    function closeBulkCostingModal() {
+      const m = document.getElementById('bulkCostingModal');
+      if (m) m.classList.add('hidden');
+    }
+
+    function handleBulkCostingFileUpload(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const fName = file.name.toLowerCase();
+      if (fName.endsWith('.xlsx') || fName.endsWith('.xls')) {
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+          try {
+            const data = new Uint8Array(evt.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const sheet = workbook.Sheets[workbook.SheetNames[0]];
+            const jsonRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+            processRawStockTableMatrix(jsonRows);
+          } catch (err) {
+            alert('Could not read Excel file: ' + err.message);
+          }
+          e.target.value = '';
+        };
+        reader.readAsArrayBuffer(file);
+      } else {
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+          processRawStockTextLines(evt.target.result);
+          e.target.value = '';
+        };
+        reader.readAsText(file);
+      }
+    }
+
+    function submitPastedBulkCosting() {
+      const text = document.getElementById('bulkCostingTextarea').value.trim();
+      if (!text) return alert('Please paste rows from your costing app or spreadsheet first.');
+      processRawStockTextLines(text);
+    }
+
+    function parseCakeCostBlocks(rawText) {
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsedRows = [];
+      let i = 0;
+
+      while (i < lines.length) {
+        const cur = lines[i];
+        const next1 = lines[i + 1] || '';
+        const next2 = lines[i + 2] || '';
+
+        const priceMatch = cur.match(/^[£$€]?\s*([0-9]+(?:\.[0-9]{1,2})?)$/);
+        const forMatch = next1.match(/^for\s+([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]+)$/i);
+
+        if (priceMatch && forMatch && i >= 1) {
+          const nameVal = lines[i - 1];
+          const priceVal = parseFloat(priceMatch[1]) || 0;
+          const sizeVal = parseFloat(forMatch[1]) || 100;
+          const unitVal = forMatch[2].toLowerCase();
+          if (nameVal && !/^for\s+/i.test(nameVal)) {
+            parsedRows.push([nameVal, String(priceVal), String(sizeVal), unitVal]);
+            i += 2;
+            continue;
+          }
+        }
+
+        // Also match 2-line CakeCost block: "<Name> <Price>" on line 1, "for <Size><Unit>" on line 2
+        const inlinePriceMatch = cur.match(/^(.+?)\s+[£$€]?([0-9]+\.[0-9]{2})$/);
+        const forNextMatch = next1.match(/^for\s+([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]+)$/i);
+        if (inlinePriceMatch && forNextMatch) {
+          const nameVal = inlinePriceMatch[1].trim();
+          const priceVal = parseFloat(inlinePriceMatch[2]) || 0;
+          const sizeVal = parseFloat(forNextMatch[1]) || 100;
+          const unitVal = forNextMatch[2].toLowerCase();
+          if (nameVal) {
+            parsedRows.push([nameVal, String(priceVal), String(sizeVal), unitVal]);
+            i += 2;
+            continue;
+          }
+        }
+
+        i++;
+      }
+
+      return parsedRows;
+    }
+
+    function processRawStockTextLines(rawText) {
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.length === 0) return alert('No ingredient data lines found.');
+
+      const hasForLines = lines.some(l => /^for\s+[0-9]+/i.test(l));
+      if (hasForLines) {
+        const cakeRows = parseCakeCostBlocks(rawText);
+        if (cakeRows.length > 0) {
+          return processRawStockTableMatrix(cakeRows);
+        }
+      }
+
+      const matrix = lines.map(line => {
+        const delim = line.includes('\t') ? '\t' : (line.includes(';') ? ';' : ',');
+        return line.split(delim).map(c => c.replace(/^["']|["']$/g, '').trim());
+      });
+      processRawStockTableMatrix(matrix);
+    }
+
+    function processRawStockTableMatrix(rows) {
+      if (!rows || rows.length === 0) return alert('No data rows found.');
+
+      // Check if row 0 looks like a header
+      let startIdx = 0;
+      let colName = -1, colPrice = -1, colSize = -1, colUnit = -1, colStock = -1, colThreshold = -1;
+
+      const headerCandidates = rows[0].map(c => String(c).toLowerCase().trim());
+      headerCandidates.forEach((h, idx) => {
+        if (h.includes('name') || h.includes('ingredient') || h.includes('item') || h.includes('product') || h.includes('description')) {
+          if (colName === -1) colName = idx;
+        } else if (h.includes('price') || h.includes('cost') || h.includes('pack cost') || h.includes('£')) {
+          if (colPrice === -1) colPrice = idx;
+        } else if (h.includes('size') || h.includes('pack size') || h.includes('pack qty') || h.includes('weight') || h.includes('volume') || h.includes('amount')) {
+          if (colSize === -1) colSize = idx;
+        } else if (h.includes('unit') || h.includes('uom') || h.includes('measure')) {
+          if (colUnit === -1) colUnit = idx;
+        } else if (h.includes('stock') || h.includes('on hand') || h.includes('qty on hand') || h.includes('current')) {
+          if (colStock === -1) colStock = idx;
+        } else if (h.includes('threshold') || h.includes('reorder') || h.includes('min') || h.includes('alert')) {
+          if (colThreshold === -1) colThreshold = idx;
+        }
+      });
+
+      if (colName !== -1 && (colPrice !== -1 || colSize !== -1)) {
+        startIdx = 1; // Skip header
+      } else {
+        // Fallback column positions: 0: Name, 1: Pack Price, 2: Pack Size, 3: Unit, 4: Stock, 5: Threshold
+        colName = 0;
+        colPrice = 1;
+        colSize = 2;
+        colUnit = 3;
+        colStock = 4;
+        colThreshold = 5;
+        startIdx = 0;
+      }
+
+      let addedCount = 0;
+      let updatedCount = 0;
+
+      for (let r = startIdx; r < rows.length; r++) {
+        const row = rows[r];
+        if (!row || row.length === 0) continue;
+
+        const nameVal = colName !== -1 && row[colName] ? String(row[colName]).trim() : '';
+        if (!nameVal || /^(ingredient|item|name|product|total)$/i.test(nameVal)) continue;
+
+        const parseNum = (val, defaultVal = 0) => {
+          if (val === undefined || val === null || val === '') return defaultVal;
+          if (typeof val === 'number') return Math.abs(val);
+          const clean = String(val).replace(/[£$€,]/g, '').trim();
+          const n = parseFloat(clean);
+          return (!isNaN(n) && n >= 0) ? n : defaultVal;
+        };
+
+        const packPrice = colPrice !== -1 ? parseNum(row[colPrice], 0) : 0;
+        let packSize = colSize !== -1 ? parseNum(row[colSize], 100) : 100;
+        if (packSize <= 0) packSize = 100;
+
+        let unitVal = colUnit !== -1 && row[colUnit] ? String(row[colUnit]).toLowerCase().trim() : '';
+        // Normalize unit
+        if (unitVal.includes('kg') || unitVal === 'kilo') {
+          unitVal = 'g';
+          packSize = packSize * 1000;
+        } else if (unitVal.includes('lit') || unitVal === 'l') {
+          unitVal = 'ml';
+          packSize = packSize * 1000;
+        } else if (unitVal === 'oz' || unitVal.includes('ounce')) {
+          unitVal = 'g';
+          packSize = packSize * 28.3495;
+        } else if (unitVal.includes('egg') || unitVal.includes('pc') || unitVal.includes('ea') || unitVal.includes('item') || unitVal.includes('unit')) {
+          unitVal = 'units';
+        } else if (unitVal.includes('ml')) {
+          unitVal = 'ml';
+        } else {
+          unitVal = 'g';
+        }
+
+        const stockVal = colStock !== -1 && row[colStock] !== undefined && row[colStock] !== '' ? parseNum(row[colStock], 0) : 1000;
+        const thresholdVal = colThreshold !== -1 && row[colThreshold] !== undefined && row[colThreshold] !== '' ? parseNum(row[colThreshold], 500) : 500;
+
+        // Check if ingredient exists in inventory (case-insensitive)
+        const existing = inventory.find(i => i.name.toLowerCase() === nameVal.toLowerCase());
+        if (existing) {
+          if (packPrice > 0) existing.packPrice = packPrice;
+          if (packSize > 0) existing.packSize = packSize;
+          if (unitVal) existing.unit = unitVal;
+          if (colStock !== -1 && row[colStock] !== undefined && row[colStock] !== '') {
+            existing.stock = stockVal;
+          }
+          if (colThreshold !== -1 && row[colThreshold] !== undefined && row[colThreshold] !== '') {
+            existing.threshold = thresholdVal;
+          }
+          updatedCount++;
+        } else {
+          inventory.push({
+            id: 'ing_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+            name: nameVal,
+            stock: stockVal,
+            threshold: thresholdVal,
+            unit: unitVal,
+            packPrice: packPrice,
+            packSize: packSize
+          });
+          addedCount++;
+        }
+      }
+
+      if (addedCount > 0 || updatedCount > 0) {
+        syncToFirebase();
+        renderInventory();
+        renderLowStockOnly();
+        renderActiveRecipe();
+        closeBulkCostingModal();
+        alert(`Bulk Costing Import Successful!\n• ${addedCount} new ingredients added\n• ${updatedCount} existing ingredients updated\nSynced across all devices.`);
+      } else {
+        alert('No valid ingredients could be extracted from the provided data. Please check that rows have at least a Name and a Price or Pack Size.');
+      }
+    }
 
     function duplicateCurrentRecipe() {
       const sel = document.getElementById('recipeSelect');
@@ -3761,17 +4032,23 @@ Cool completely before slicing.</textarea>
     function updateLowStockBadge() {
       const low = inventory.filter(i => i.stock <= i.threshold);
       const badge = document.getElementById('lowStockBadge');
-      const navPill = document.getElementById('navLowStockPill');
-      const invCount = document.getElementById('invLowCountText');
+      const subBadge = document.getElementById('rawStockLowBadge');
+      const showingCountEl = document.getElementById('rawStockShowingCount');
 
-      if (navPill) navPill.textContent = String(low.length);
-      if (invCount) invCount.textContent = String(low.length);
+      if (subBadge) subBadge.textContent = String(low.length);
+      if (showingCountEl) {
+        const qEl = document.getElementById('rawStockSearchInput');
+        const query = qEl ? qEl.value.trim() : '';
+        showingCountEl.textContent = query ? `(Filtered)` : `(${inventory.length} total)`;
+      }
 
       if (low.length > 0) {
-        badge.classList.remove('hidden');
-        document.getElementById('lowStockCount').textContent = `${low.length} low`;
+        if (badge) {
+          badge.classList.remove('hidden');
+          document.getElementById('lowStockCount').textContent = `${low.length} low`;
+        }
       } else {
-        badge.classList.add('hidden');
+        if (badge) badge.classList.add('hidden');
       }
     }
 
