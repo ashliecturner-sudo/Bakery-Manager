@@ -9,6 +9,8 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
   
+  <!-- SheetJS library for reading multi-tab Excel/Google Sheets workbooks -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
   <!-- Official Google Firebase Realtime Libraries -->
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
@@ -20,23 +22,30 @@
     .nav-tab-alert.active { background-color: #b91c1c; color: #ffffff; }
     .tin-btn.active { background-color: #b45309; color: #ffffff; font-weight: 700; }
     .storage-pill.active { background-color: #7c2d12; color: #ffffff; }
-    button, select, input { min-height: 40px; touch-action: manipulation; }
+    .recipe-subtab.active { background-color: #f59e0b; color: #1c1917; font-weight: 800; }
+    button, select, input, textarea { min-height: 40px; touch-action: manipulation; }
   </style>
 </head>
-<body class="min-h-screen text-stone-800 flex flex-col">
+<body class="min-h-screen text-stone-800 flex flex-col" role="application" aria-label="Ashlie Bakes Cakes Bakery Manager">
 
   <!-- TOP HEADER -->
   <header class="bg-stone-900 text-stone-100 shadow sticky top-0 z-40">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-2">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-full bg-amber-600 flex items-center justify-center text-white text-xl font-bold font-serif-title">🎂</div>
+        <div class="w-10 h-10 rounded-full bg-amber-600 flex items-center justify-center text-white text-xl font-bold font-serif-title" aria-hidden="true">🎂</div>
         <div>
           <h1 class="text-lg sm:text-xl font-bold text-white font-serif-title">Ashlie Bakes Cakes</h1>
           <p class="text-xs text-amber-200">Commercial Bakery Manager, Costing & Real-Time Sync</p>
         </div>
       </div>
       
-      <div class="flex items-center gap-2 text-xs">
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <button type="button" id="wakeLockBtn" onclick="toggleWakeLock()" aria-label="Toggle keep screen awake" class="bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-600 px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5">
+          <span id="wakeLockIcon">💡</span> <span id="wakeLockLabel">Screen Normal</span>
+        </button>
+        <button type="button" id="voiceListenBtn" onclick="toggleVoiceListening()" aria-label="Toggle voice commands" class="bg-stone-800 hover:bg-stone-700 text-amber-200 border border-stone-600 px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5">
+          <span id="voiceMicIcon">🎙️</span> <span id="voiceMicLabel">Voice Off</span>
+        </button>
         <button type="button" id="lowStockBadge" class="hidden cursor-pointer bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-full font-bold shadow transition flex items-center gap-1" onclick="openLowStockPage()">
           <span>⚠️</span> <span id="lowStockCount">0 low</span> <span>→</span>
         </button>
@@ -47,7 +56,7 @@
     </div>
 
     <!-- MAIN APP NAVIGATION -->
-    <div class="bg-stone-800 border-t border-stone-700">
+    <nav aria-label="Main sections" class="bg-stone-800 border-t border-stone-700">
       <div class="max-w-7xl mx-auto px-4 flex gap-1 overflow-x-auto text-xs sm:text-sm py-1.5">
         <button type="button" onclick="switchTab('recipes')" id="tabBtn-recipes" class="nav-tab active px-3.5 py-2 rounded-lg font-medium whitespace-nowrap">📖 Recipes & Costing</button>
         <button type="button" onclick="switchTab('baking')" id="tabBtn-baking" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">👩‍🍳 I Am Baking!</button>
@@ -57,15 +66,16 @@
           <span id="navLowStockPill" class="bg-red-600 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full">0</span>
         </button>
         <button type="button" onclick="switchTab('baked')" id="tabBtn-baked" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">🍰 Baked Stock</button>
+        <button type="button" onclick="switchTab('accounts')" id="tabBtn-accounts" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">💼 Accounts & Tax</button>
       </div>
-    </div>
+    </nav>
   </header>
 
   <!-- MAIN CONTAINER -->
-  <main class="max-w-7xl mx-auto px-4 py-6 flex-1 w-full">
+  <main id="mainContent" class="max-w-7xl mx-auto px-4 py-6 flex-1 w-full">
 
     <!-- DEDICATED LOW STOCK ONLY PAGE -->
-    <section id="tab-lowstock" class="hidden space-y-5">
+    <section id="tab-lowstock" aria-label="Low Stock Items Only" class="hidden space-y-5">
       <div class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border-2 border-red-200 space-y-5">
         <div class="flex flex-wrap justify-between items-start gap-3 border-b border-red-100 pb-4">
           <div>
@@ -111,15 +121,15 @@
     </section>
 
     <!-- TAB 1: RECIPES, FORMULAS & PRICING CALCULATOR -->
-    <section id="tab-recipes" class="space-y-5">
+    <section id="tab-recipes" aria-label="Recipes and Costing" class="space-y-5">
       <div class="bg-white p-4 rounded-xl shadow-sm border border-stone-200 flex flex-wrap justify-between items-center gap-3">
         <div class="flex flex-wrap items-center gap-3">
           <div class="flex items-center gap-2">
-            <label class="font-bold text-stone-700 text-xs uppercase">Recipe:</label>
+            <label for="recipeSelect" class="font-bold text-stone-700 text-xs uppercase">Recipe:</label>
             <select id="recipeSelect" onchange="onRecipeChanged()" class="border border-stone-300 bg-stone-50 rounded-lg px-3 py-2 text-xs font-bold"></select>
           </div>
           <div class="flex items-center gap-2">
-            <label class="font-bold text-stone-700 text-xs uppercase">Flavour:</label>
+            <label for="flavourSelect" class="font-bold text-stone-700 text-xs uppercase">Flavour:</label>
             <select id="flavourSelect" onchange="renderActiveRecipe()" class="border border-amber-300 bg-amber-50 rounded-lg px-3 py-2 text-xs font-bold text-amber-950"></select>
           </div>
         </div>
@@ -127,26 +137,38 @@
       </div>
 
       <div class="bg-white rounded-2xl shadow-sm border border-stone-200 overflow-hidden">
-        <div class="bg-stone-900 text-white p-5 flex flex-wrap justify-between items-center gap-4">
-          <div>
-            <span id="activeFlavourPill" class="bg-emerald-600/30 text-emerald-300 text-xs px-2.5 py-0.5 rounded-full font-semibold">Plain / Base</span>
-            <h2 id="recipeTitleDisplay" class="text-2xl font-bold font-serif-title mt-1.5">Gluten Free Plain Chocolate Brownie</h2>
-            <div id="tinButtonsRow" class="flex flex-wrap gap-1.5 mt-3"></div>
+        <div class="bg-stone-900 text-white p-5 space-y-4">
+          <div class="flex flex-wrap justify-between items-center gap-4">
+            <div>
+              <span id="activeFlavourPill" class="bg-emerald-600/30 text-emerald-300 text-xs px-2.5 py-0.5 rounded-full font-semibold">Plain / Base</span>
+              <h2 id="recipeTitleDisplay" class="text-2xl font-bold font-serif-title mt-1.5">Gluten Free Plain Chocolate Brownie</h2>
+              <div id="tinButtonsRow" class="flex flex-wrap gap-1.5 mt-3"></div>
+            </div>
+            <div class="flex gap-2 text-xs">
+              <div class="bg-stone-800 px-3 py-2 rounded-lg border border-stone-700">
+                <span class="text-stone-400 block text-[10px]">OVEN</span>
+                <span id="ovenDisplay" class="font-bold text-amber-400">160°C Fan</span>
+              </div>
+              <div class="bg-stone-800 px-3 py-2 rounded-lg border border-stone-700">
+                <span class="text-stone-400 block text-[10px]">TIME</span>
+                <span id="timeDisplay" class="font-bold text-amber-400">20-30 mins</span>
+              </div>
+            </div>
           </div>
-          <div class="flex gap-2 text-xs">
-            <div class="bg-stone-800 px-3 py-2 rounded-lg border border-stone-700">
-              <span class="text-stone-400 block text-[10px]">OVEN</span>
-              <span id="ovenDisplay" class="font-bold text-amber-400">160°C Fan</span>
-            </div>
-            <div class="bg-stone-800 px-3 py-2 rounded-lg border border-stone-700">
-              <span class="text-stone-400 block text-[10px]">TIME</span>
-              <span id="timeDisplay" class="font-bold text-amber-400">20-30 mins</span>
-            </div>
+
+          <!-- INSIDE-RECIPE SUB-TABS: FORMULA & COSTING vs METHOD & BAKING NOTES -->
+          <div role="tablist" aria-label="Recipe views" class="flex flex-wrap gap-2 pt-2 border-t border-stone-800 text-xs">
+            <button type="button" role="tab" aria-selected="true" id="subtabBtn-formula" onclick="switchRecipeSubtab('formula')" class="recipe-subtab active px-4 py-2 rounded-lg transition">
+              📋 Formula & Costing
+            </button>
+            <button type="button" role="tab" aria-selected="false" id="subtabBtn-method" onclick="switchRecipeSubtab('method')" class="recipe-subtab px-4 py-2 rounded-lg bg-stone-800 text-stone-200 hover:bg-stone-700 transition">
+              👩‍🍳 Method & Baking Notes
+            </button>
           </div>
         </div>
 
-        <div class="p-6 space-y-6">
-          <!-- FORMULA INGREDIENTS & LIVE COST PER ITEM -->
+        <!-- SUB-TAB A: FORMULA INGREDIENTS & COSTING CALCULATOR -->
+        <div id="recipe-subtab-formula" class="p-6 space-y-6">
           <div>
             <h3 class="text-base font-bold text-stone-900 mb-2">Formula Ingredients & Cost (<span id="selectedTinLabel">9-inch Square Tray Bake</span>)</h3>
             <div class="overflow-x-auto">
@@ -173,38 +195,35 @@
                 <p class="text-xs text-stone-600">Enter your hourly rate, hours worked, overheads, profit markup (%), and slices per bake.</p>
               </div>
 
-              <!-- WHOLE BAKE VS PER SLICE TOGGLE -->
               <div class="inline-flex rounded-xl bg-white p-1 border border-amber-300 shadow-sm text-xs font-bold">
                 <button type="button" id="modeBtn-bake" onclick="setPriceDisplayMode('bake')" class="px-3.5 py-1.5 rounded-lg bg-amber-700 text-white transition">Whole Bake</button>
                 <button type="button" id="modeBtn-slice" onclick="setPriceDisplayMode('slice')" class="px-3.5 py-1.5 rounded-lg text-stone-700 hover:bg-amber-50 transition">Per Slice</button>
               </div>
             </div>
 
-            <!-- INPUT CONTROLS -->
             <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
               <div>
-                <label class="block font-bold text-stone-700 mb-1">Rate per Hour (£)</label>
+                <label for="costRatePerHour" class="block font-bold text-stone-700 mb-1">Rate per Hour (£)</label>
                 <input type="number" step="0.01" min="0" id="costRatePerHour" oninput="updateRecipeCostingInputs()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="12.00">
               </div>
               <div>
-                <label class="block font-bold text-stone-700 mb-1">No. of Hours</label>
+                <label for="costHours" class="block font-bold text-stone-700 mb-1">No. of Hours</label>
                 <input type="number" step="0.1" min="0" id="costHours" oninput="updateRecipeCostingInputs()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="1.5">
               </div>
               <div>
-                <label class="block font-bold text-stone-700 mb-1">Overheads (£)</label>
+                <label for="costOverheads" class="block font-bold text-stone-700 mb-1">Overheads (£)</label>
                 <input type="number" step="0.01" min="0" id="costOverheads" oninput="updateRecipeCostingInputs()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="2.50">
               </div>
               <div>
-                <label class="block font-bold text-stone-700 mb-1">Profit (%)</label>
+                <label for="costProfitPercent" class="block font-bold text-stone-700 mb-1">Profit (%)</label>
                 <input type="number" step="0.1" min="0" id="costProfitPercent" oninput="updateRecipeCostingInputs()" class="w-full border border-emerald-300 rounded-lg p-2 bg-emerald-50/40 font-bold outline-none focus:ring-2 focus:ring-emerald-500" placeholder="40">
               </div>
               <div>
-                <label class="block font-bold text-stone-700 mb-1">Slices per Bake</label>
+                <label for="costSlices" class="block font-bold text-stone-700 mb-1">Slices per Bake</label>
                 <input type="number" step="1" min="1" id="costSlices" oninput="updateRecipeCostingInputs()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="16">
               </div>
             </div>
 
-            <!-- BREAKDOWN CARDS -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <div class="bg-white rounded-xl p-3.5 border border-stone-200 shadow-xs">
                 <span class="text-[11px] uppercase font-bold text-stone-500 block">Ingredients Cost</span>
@@ -233,18 +252,43 @@
               </div>
             </div>
           </div>
+        </div>
 
-          <!-- PRODUCTION METHOD -->
+        <!-- SUB-TAB B: DEDICATED PRODUCTION METHOD & BAKING NOTES -->
+        <div id="recipe-subtab-method" class="hidden p-6 space-y-6">
+          <div class="flex flex-wrap justify-between items-center gap-3 bg-stone-50 border border-stone-200 rounded-xl p-4">
+            <div>
+              <h3 class="text-base font-bold text-stone-900">Hands-Free Method Read-Aloud</h3>
+              <p class="text-xs text-stone-600">Use built-in speech or say "Hey Google, read this screen" while baking.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <button type="button" onclick="readMethodAloud()" class="bg-amber-700 hover:bg-amber-600 text-white px-3.5 py-2 rounded-lg font-bold shadow transition">
+                🔊 Read Method & Notes
+              </button>
+              <button type="button" onclick="stopSpeech()" class="bg-stone-200 hover:bg-stone-300 text-stone-800 px-3 py-2 rounded-lg font-bold transition">
+                ⏹ Stop
+              </button>
+            </div>
+          </div>
+
           <div>
-            <h3 class="text-base font-bold text-stone-900 mb-2">Production Method</h3>
-            <ol id="recipeMethodList" class="list-decimal pl-5 space-y-2 text-sm text-stone-700"></ol>
+            <h3 class="text-base font-bold text-stone-900 mb-3">Production Method</h3>
+            <ol id="recipeMethodList" class="list-decimal pl-5 space-y-2.5 text-sm text-stone-800"></ol>
+          </div>
+
+          <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2">
+            <div class="flex justify-between items-center">
+              <label for="recipeBakingNotesInput" class="text-sm font-bold text-stone-900">📝 Baking Notes (Saved & Synced)</label>
+              <span class="text-[11px] text-amber-800 font-semibold">Auto-saves to Firebase</span>
+            </div>
+            <textarea id="recipeBakingNotesInput" rows="4" oninput="updateRecipeBakingNotes()" class="w-full border border-amber-300 rounded-xl p-3 text-sm bg-white text-stone-800 outline-none focus:ring-2 focus:ring-amber-500" placeholder="Add oven tips, cooling times, tin prep notes, or shelf-life reminders..."></textarea>
           </div>
         </div>
       </div>
     </section>
 
     <!-- TAB 2: BAKING PRODUCTION -->
-    <section id="tab-baking" class="hidden space-y-5">
+    <section id="tab-baking" aria-label="Log a Bake" class="hidden space-y-5">
       <div class="bg-white p-6 rounded-2xl shadow-sm border border-stone-200 space-y-5">
         <div>
           <span class="text-xs uppercase tracking-wider text-amber-700 font-bold">Production Run</span>
@@ -254,19 +298,19 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
           <div>
-            <label class="block font-bold text-stone-700 mb-1 uppercase">1. Item</label>
+            <label for="bakeRecipeSelect" class="block font-bold text-stone-700 mb-1 uppercase">1. Item</label>
             <select id="bakeRecipeSelect" onchange="populateBakeOptions()" class="w-full border border-stone-300 rounded-lg p-2.5 bg-stone-50 font-bold"></select>
           </div>
           <div>
-            <label class="block font-bold text-stone-700 mb-1 uppercase">2. Flavour / Style</label>
+            <label for="bakeFlavourSelect" class="block font-bold text-stone-700 mb-1 uppercase">2. Flavour / Style</label>
             <select id="bakeFlavourSelect" onchange="renderBakePreview()" class="w-full border border-amber-300 rounded-lg p-2.5 bg-amber-50 font-bold text-amber-950"></select>
           </div>
           <div>
-            <label class="block font-bold text-stone-700 mb-1 uppercase">3. Tin Size</label>
+            <label for="bakeTinSelect" class="block font-bold text-stone-700 mb-1 uppercase">3. Tin Size</label>
             <select id="bakeTinSelect" onchange="renderBakePreview()" class="w-full border border-stone-300 rounded-lg p-2.5 bg-stone-50 font-bold"></select>
           </div>
           <div>
-            <label class="block font-bold text-stone-700 mb-1 uppercase">4. Credit To Stock</label>
+            <label for="bakeStorageSelect" class="block font-bold text-stone-700 mb-1 uppercase">4. Credit To Stock</label>
             <select id="bakeStorageSelect" class="w-full border border-stone-300 rounded-lg p-2.5 bg-stone-50 font-bold">
               <option value="fresh">☀️ Fresh Stock</option>
               <option value="frozen">❄️ Frozen Stock</option>
@@ -297,8 +341,8 @@
       </div>
     </section>
 
-    <!-- TAB 3: RAW STOCK INVENTORY (ALL ITEMS + INGREDIENT PACKAGE PRICING) -->
-    <section id="tab-inventory" class="hidden space-y-5">
+    <!-- TAB 3: RAW STOCK INVENTORY -->
+    <section id="tab-inventory" aria-label="All Raw Stock" class="hidden space-y-5">
       <div class="bg-white p-5 rounded-2xl shadow-sm border border-stone-200 space-y-4">
         <div class="flex flex-wrap justify-between items-center gap-3">
           <div>
@@ -335,7 +379,7 @@
     </section>
 
     <!-- TAB 4: BAKED STOCK (FRESH & FROZEN) -->
-    <section id="tab-baked" class="hidden space-y-5">
+    <section id="tab-baked" aria-label="Baked Stock" class="hidden space-y-5">
       <div class="bg-white p-5 rounded-2xl shadow-sm border border-stone-200 space-y-5">
         <div class="flex flex-wrap justify-between items-start gap-4 border-b border-stone-100 pb-4">
           <div>
@@ -356,7 +400,6 @@
           </div>
         </div>
 
-        <!-- SUMMARY COUNTERS FOR FRESH VS FROZEN -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5">
             <span class="uppercase font-bold text-emerald-800 block text-[11px]">☀️ Total Fresh Count</span>
@@ -388,6 +431,241 @@
       </div>
     </section>
 
+
+    <!-- TAB 5: ACCOUNTS, RUNNING TOTALS & UK TAX -->
+    <section id="tab-accounts" aria-label="Sales Expenses and Tax" class="hidden space-y-5">
+      <div class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-stone-200 space-y-6">
+        
+        <!-- HEADER & FILE UPLOAD TOOLBAR -->
+        <div class="flex flex-wrap justify-between items-start gap-4 border-b border-stone-200 pb-4">
+          <div>
+            <span class="text-xs uppercase tracking-wider text-amber-700 font-bold">Bookkeeping & HMRC Tax Estimation</span>
+            <h2 class="text-2xl font-bold text-stone-900 font-serif-title mt-1">💼 Sales, Expenses & Running Tax</h2>
+            <p class="text-xs text-stone-500 mt-1">Track monthly commercial income and expenses, calculate running UK tax liability, and import records from Google Sheets.</p>
+          </div>
+
+          <!-- UPLOAD GOOGLE SHEETS / CSV BUTTON -->
+          <div class="flex flex-wrap items-center gap-2">
+            <label for="sheetFileInput" class="cursor-pointer bg-emerald-700 hover:bg-emerald-600 text-white text-xs px-3.5 py-2 rounded-lg font-bold shadow transition flex items-center gap-1.5">
+              <span>📤</span> Upload Sheet / CSV
+            </label>
+            <input type="file" id="sheetFileInput" accept=".csv, .tsv, .txt, .xlsx, .xls" class="hidden" onchange="handleFileUpload(event)">
+            
+            <button type="button" onclick="openPasteModal()" class="bg-stone-800 hover:bg-stone-700 text-white text-xs px-3.5 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
+              <span>📋</span> Paste Rows
+            </button>
+            <button type="button" onclick="exportTaxYearCSV()" class="bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 text-xs px-3.5 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
+              <span>📥</span> Export Year
+            </button>
+          </div>
+        </div>
+
+        <!-- TAX YEAR SELECTOR & CONTROLS -->
+        <div class="flex flex-wrap justify-between items-center gap-3 bg-stone-50 p-3.5 rounded-xl border border-stone-200">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-stone-700 uppercase tracking-wide">UK Tax Year:</span>
+            <div id="taxYearButtons" class="flex flex-wrap gap-1.5"></div>
+            <button type="button" onclick="addNewTaxYearPrompt()" class="text-xs bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold px-2.5 py-1.5 rounded-lg transition">+ New Year</button>
+          </div>
+
+          <!-- SUB-VIEW SELECTOR: MONTHLY LEDGER vs ANNUAL SUMMARY & TAX -->
+          <div class="inline-flex rounded-xl bg-white p-1 border border-stone-300 shadow-xs text-xs font-bold">
+            <button type="button" id="accSubview-monthly" onclick="setAccountsSubview('monthly')" class="px-3.5 py-1.5 rounded-lg bg-amber-700 text-white transition">📅 Monthly Breakdown</button>
+            <button type="button" id="accSubview-annual" onclick="setAccountsSubview('annual')" class="px-3.5 py-1.5 rounded-lg text-stone-700 hover:bg-stone-100 transition">📊 Annual Summary & Running Tax</button>
+          </div>
+        </div>
+
+        <!-- VIEW 1: MONTHLY LEDGER -->
+        <div id="accounts-monthly-view" class="space-y-5">
+          <!-- 12 MONTH SELECTOR BUTTONS (UK Tax Year: Apr to Mar) -->
+          <div class="overflow-x-auto pb-1">
+            <div id="monthButtonsRow" class="flex gap-1.5 min-w-max"></div>
+          </div>
+
+          <!-- MONTH HEADER & CATEGORY FILTER -->
+          <div class="flex flex-wrap justify-between items-center gap-3 bg-stone-900 text-white p-4 rounded-xl">
+            <div>
+              <span id="activeMonthDisplayBadge" class="bg-amber-600 text-white text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full">Month</span>
+              <h3 id="activeMonthHeading" class="text-xl font-bold font-serif-title mt-1">April</h3>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex rounded-lg bg-stone-800 p-1 border border-stone-700 text-xs font-bold">
+                <button type="button" id="catFilter-all" onclick="setMonthCatFilter('all')" class="storage-pill active px-3 py-1 rounded transition">All</button>
+                <button type="button" id="catFilter-income" onclick="setMonthCatFilter('income')" class="storage-pill px-3 py-1 rounded text-stone-300 hover:bg-stone-700 transition">🟢 Income Only</button>
+                <button type="button" id="catFilter-expenses" onclick="setMonthCatFilter('expenses')" class="storage-pill px-3 py-1 rounded text-stone-300 hover:bg-stone-700 transition">🔻 Expenses Only</button>
+              </div>
+
+              <button type="button" onclick="openAddEntryModal('income')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-3 py-1.5 rounded-lg font-bold shadow transition">
+                + Add Income
+              </button>
+              <button type="button" onclick="openAddEntryModal('expense')" class="bg-rose-700 hover:bg-rose-600 text-white text-xs px-3 py-1.5 rounded-lg font-bold shadow transition">
+                + Add Expense
+              </button>
+            </div>
+          </div>
+
+          <!-- INCOME TABLE -->
+          <div id="incomeSectionWrap" class="space-y-2">
+            <div class="flex justify-between items-center">
+              <h4 class="text-sm font-bold text-stone-900 flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> 🟢 Monthly Income / Sales
+              </h4>
+              <span id="monthIncomeRunningPill" class="text-xs font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">Total: £0.00</span>
+            </div>
+
+            <div class="overflow-x-auto border border-stone-200 rounded-xl">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-emerald-50 text-emerald-950 uppercase font-semibold border-b border-emerald-100">
+                  <tr>
+                    <th class="p-2.5">Date</th>
+                    <th class="p-2.5">Who It Was From (Customer)</th>
+                    <th class="p-2.5">Invoice #</th>
+                    <th class="p-2.5">Category / Notes</th>
+                    <th class="p-2.5 text-right">Amount (£)</th>
+                    <th class="p-2.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="monthIncomeTableBody" class="divide-y divide-stone-100"></tbody>
+                <tfoot class="bg-stone-50 font-bold border-t border-stone-200">
+                  <tr>
+                    <td colspan="4" class="p-2.5 text-stone-700 uppercase">Running Monthly Income Total:</td>
+                    <td id="monthIncomeRunningTotalCell" class="p-2.5 text-right text-emerald-700 text-sm">£0.00</td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+
+          <!-- EXPENSES TABLE -->
+          <div id="expenseSectionWrap" class="space-y-2">
+            <div class="flex justify-between items-center">
+              <h4 class="text-sm font-bold text-stone-900 flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> 🔻 Monthly Expenses / Purchases
+              </h4>
+              <span id="monthExpenseRunningPill" class="text-xs font-extrabold text-rose-800 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">Total: £0.00</span>
+            </div>
+
+            <div class="overflow-x-auto border border-stone-200 rounded-xl">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-rose-50 text-rose-950 uppercase font-semibold border-b border-rose-100">
+                  <tr>
+                    <th class="p-2.5">Date of Spend</th>
+                    <th class="p-2.5">Supplier / Vendor</th>
+                    <th class="p-2.5">Category / Item</th>
+                    <th class="p-2.5 text-right">Amount (£)</th>
+                    <th class="p-2.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="monthExpenseTableBody" class="divide-y divide-stone-100"></tbody>
+                <tfoot class="bg-stone-50 font-bold border-t border-stone-200">
+                  <tr>
+                    <td colspan="3" class="p-2.5 text-stone-700 uppercase">Running Monthly Expense Total:</td>
+                    <td id="monthExpenseRunningTotalCell" class="p-2.5 text-right text-rose-700 text-sm">£0.00</td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+
+          <!-- MONTH NET BALANCE CALLOUT -->
+          <div class="bg-stone-100 rounded-xl p-3 flex flex-wrap justify-between items-center gap-2 text-xs">
+            <span class="font-bold text-stone-700 uppercase">Month Net Cashflow (<span id="netMonthLabel">April</span>):</span>
+            <span id="monthNetCashflowDisplay" class="font-extrabold text-sm text-stone-900">£0.00</span>
+          </div>
+        </div>
+
+        <!-- VIEW 2: 3RD SUB-TAB: ANNUAL SUMMARY & UK RUNNING TAX ESTIMATOR -->
+        <div id="accounts-annual-view" class="hidden space-y-6">
+          <div class="border-b border-stone-200 pb-3">
+            <span class="text-xs uppercase font-extrabold text-amber-700">Tax Year Overview (<span id="annualYearLabel">2026/27</span>)</span>
+            <h3 class="text-2xl font-bold text-stone-900 font-serif-title mt-0.5">Annual Performance & Running Tax Reserve</h3>
+            <p class="text-xs text-stone-600 mt-1">Calculates your real-time UK Sole Trader Income Tax and Class 4 National Insurance liability based on net profits.</p>
+          </div>
+
+          <!-- TOP 4 KPI CARDS -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-white rounded-xl p-4 border border-stone-200 shadow-xs">
+              <span class="text-[11px] uppercase font-bold text-stone-500 block">Total Annual Income</span>
+              <span id="annualTotalIncomeDisplay" class="text-2xl font-extrabold text-emerald-700 mt-1 block">£0.00</span>
+              <span class="text-[11px] text-stone-500">Gross customer billings</span>
+            </div>
+            <div class="bg-white rounded-xl p-4 border border-stone-200 shadow-xs">
+              <span class="text-[11px] uppercase font-bold text-stone-500 block">Total Annual Expenses</span>
+              <span id="annualTotalExpenseDisplay" class="text-2xl font-extrabold text-rose-700 mt-1 block">£0.00</span>
+              <span class="text-[11px] text-stone-500">Allowable ingredients & overheads</span>
+            </div>
+            <div class="bg-white rounded-xl p-4 border border-stone-300 shadow-xs">
+              <span class="text-[11px] uppercase font-bold text-stone-700 block">Net Profit / (Loss)</span>
+              <span id="annualNetProfitDisplay" class="text-2xl font-extrabold text-stone-900 mt-1 block">£0.00</span>
+              <span id="annualProfitMarginDisplay" class="text-[11px] text-amber-800 font-bold">0% Margin</span>
+            </div>
+            <div class="bg-stone-900 text-white rounded-xl p-4 border border-stone-800 shadow-sm">
+              <span class="text-[11px] uppercase font-bold text-amber-300 block">Estimated Tax Reserve Needed</span>
+              <span id="annualTaxDueDisplay" class="text-2xl font-extrabold text-amber-400 mt-1 block">£0.00</span>
+              <span class="text-[11px] text-stone-400">Income Tax + Class 4 NIC</span>
+            </div>
+          </div>
+
+          <!-- UK TAX CALCULATION BREAKDOWN PANEL -->
+          <div class="bg-amber-50/70 border-2 border-amber-200 rounded-2xl p-5 space-y-4">
+            <div class="flex justify-between items-center">
+              <h4 class="text-sm font-bold text-stone-900">🇬🇧 HMRC UK Running Tax Computation Breakdown</h4>
+              <span class="text-[11px] text-stone-500">Standard Sole Trader Rates</span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div class="bg-white p-3 rounded-xl border border-amber-200">
+                <span class="font-bold text-stone-700 block">1. Tax-Free Personal Allowance</span>
+                <span class="text-sm font-extrabold text-stone-900 block mt-1">£12,570.00</span>
+                <span class="text-[11px] text-stone-500">First £12,570 of annual profit is tax-free.</span>
+              </div>
+              <div class="bg-white p-3 rounded-xl border border-amber-200">
+                <span class="font-bold text-stone-700 block">2. Income Tax (Basic Rate 20%)</span>
+                <span id="calcIncomeTaxAmount" class="text-sm font-extrabold text-amber-900 block mt-1">£0.00</span>
+                <span id="calcTaxableProfitText" class="text-[11px] text-stone-500">20% on taxable profit</span>
+              </div>
+              <div class="bg-white p-3 rounded-xl border border-amber-200">
+                <span class="font-bold text-stone-700 block">3. Class 4 NICs (6%)</span>
+                <span id="calcClass4NICAmount" class="text-sm font-extrabold text-amber-900 block mt-1">£0.00</span>
+                <span class="text-[11px] text-stone-500">6% on profit between £12,570 and £50,270</span>
+              </div>
+            </div>
+
+            <div class="bg-white p-3.5 rounded-xl border border-amber-300 flex flex-wrap justify-between items-center gap-2 text-xs">
+              <div>
+                <span class="font-bold text-stone-900">Recommended Safe Tax Pot:</span>
+                <span class="text-stone-600 ml-1">Transfer this running total into a separate tax savings account to stay prepared.</span>
+              </div>
+              <span id="safeTaxPotDisplay" class="font-extrabold text-base text-amber-900">£0.00</span>
+            </div>
+          </div>
+
+          <!-- 12-MONTH SUMMARY COMPARISON TABLE -->
+          <div class="space-y-2">
+            <h4 class="text-sm font-bold text-stone-900">12-Month Performance Ledger</h4>
+            <div class="overflow-x-auto border border-stone-200 rounded-xl">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-stone-100 text-stone-700 uppercase font-semibold">
+                  <tr>
+                    <th class="p-2.5">Month (UK Tax Year)</th>
+                    <th class="p-2.5 text-right">Income (£)</th>
+                    <th class="p-2.5 text-right">Expenses (£)</th>
+                    <th class="p-2.5 text-right">Net (£)</th>
+                    <th class="p-2.5 text-right">Running Total Year to Date</th>
+                  </tr>
+                </thead>
+                <tbody id="annualMonthlySummaryTableBody" class="divide-y divide-stone-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
   </main>
 
   <!-- MODAL: ADD NEW INGREDIENT -->
@@ -396,31 +674,31 @@
       <h3 class="text-base font-bold text-stone-900 font-serif-title">+ Add New Ingredient</h3>
       <div class="space-y-3 text-xs">
         <div>
-          <label class="block font-bold text-stone-700 mb-1">Ingredient Name</label>
+          <label for="newIngName" class="block font-bold text-stone-700 mb-1">Ingredient Name</label>
           <input type="text" id="newIngName" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" placeholder="e.g. White Chocolate Chips">
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
-            <label class="block font-bold text-stone-700 mb-1">Starting Stock</label>
+            <label for="newIngStock" class="block font-bold text-stone-700 mb-1">Starting Stock</label>
             <input type="number" id="newIngStock" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="1000">
           </div>
           <div>
-            <label class="block font-bold text-stone-700 mb-1">Unit</label>
+            <label for="newIngUnit" class="block font-bold text-stone-700 mb-1">Unit</label>
             <input type="text" id="newIngUnit" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="g">
           </div>
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
-            <label class="block font-bold text-stone-700 mb-1">Pack Price (£)</label>
+            <label for="newIngPackPrice" class="block font-bold text-stone-700 mb-1">Pack Price (£)</label>
             <input type="number" step="0.01" id="newIngPackPrice" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="1.00">
           </div>
           <div>
-            <label class="block font-bold text-stone-700 mb-1">Pack Size (in unit)</label>
+            <label for="newIngPackSize" class="block font-bold text-stone-700 mb-1">Pack Size (in unit)</label>
             <input type="number" step="0.01" id="newIngPackSize" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="100">
           </div>
         </div>
         <div>
-          <label class="block font-bold text-stone-700 mb-1">Low Alert Threshold</label>
+          <label for="newIngThreshold" class="block font-bold text-stone-700 mb-1">Low Alert Threshold</label>
           <input type="number" id="newIngThreshold" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="500">
         </div>
       </div>
@@ -437,16 +715,16 @@
       <h3 class="text-base font-bold text-stone-900 font-serif-title">+ Add Baked Stock Item</h3>
       <div class="space-y-3 text-xs">
         <div>
-          <label class="block font-bold text-stone-700 mb-1">Baked Product Name</label>
+          <label for="newBakedName" class="block font-bold text-stone-700 mb-1">Baked Product Name</label>
           <input type="text" id="newBakedName" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" placeholder="e.g. GF Jam Sponge Slices">
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
-            <label class="block font-bold text-stone-700 mb-1">☀️ Starting Fresh</label>
+            <label for="newBakedFresh" class="block font-bold text-stone-700 mb-1">☀️ Starting Fresh</label>
             <input type="number" id="newBakedFresh" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="0">
           </div>
           <div>
-            <label class="block font-bold text-stone-700 mb-1">❄️ Starting Frozen</label>
+            <label for="newBakedFrozen" class="block font-bold text-stone-700 mb-1">❄️ Starting Frozen</label>
             <input type="number" id="newBakedFrozen" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="0">
           </div>
         </div>
@@ -454,6 +732,81 @@
       <div class="flex justify-end gap-2 pt-2 border-t">
         <button type="button" onclick="closeNewBakedModal()" class="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600">Cancel</button>
         <button type="button" onclick="submitNewBakedItem()" class="bg-amber-700 hover:bg-amber-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow">Save Baked Item</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- MODAL: ADD ACCOUNTS ENTRY (INCOME OR EXPENSE) -->
+  <div id="accountsEntryModal" class="hidden fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl border border-stone-200">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 id="accModalTitle" class="text-base font-bold text-stone-900 font-serif-title">+ Add Entry</h3>
+        <button type="button" onclick="closeAccountsModal()" class="text-stone-400 hover:text-stone-600 font-bold text-sm">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label for="accEntryDate" class="block font-bold text-stone-700 mb-1">Date</label>
+          <input type="date" id="accEntryDate" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500">
+        </div>
+
+        <div id="accEntityFieldWrap">
+          <label id="accEntityLabel" for="accEntityName" class="block font-bold text-stone-700 mb-1">Supplier / Customer</label>
+          <input type="text" id="accEntityName" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Asda, Kerry McGovern, SumUp">
+        </div>
+
+        <div id="accInvoiceFieldWrap">
+          <label for="accInvoiceNum" class="block font-bold text-stone-700 mb-1">Invoice Number (Optional for Income)</label>
+          <input type="text" id="accInvoiceNum" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. INV-1042">
+        </div>
+
+        <div>
+          <label for="accDescription" class="block font-bold text-stone-700 mb-1">Category / Description</label>
+          <input type="text" id="accDescription" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Baking Ingredients, Custom Cake, Shed Sales">
+        </div>
+
+        <div>
+          <label for="accAmount" class="block font-bold text-stone-700 mb-1">Amount (£)</label>
+          <input type="number" step="0.01" min="0.01" id="accAmount" class="w-full border border-stone-300 rounded-lg p-2 text-sm font-extrabold outline-none focus:ring-2 focus:ring-amber-500" placeholder="0.00">
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t">
+        <button type="button" onclick="closeAccountsModal()" class="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600">Cancel</button>
+        <button type="button" id="accSubmitBtn" onclick="submitAccountEntry()" class="bg-amber-700 hover:bg-amber-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow">Save Entry</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PASTE GOOGLE SHEETS ROWS -->
+  <div id="pasteSheetModal" class="hidden fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-xl border border-stone-200">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="text-base font-bold text-stone-900 font-serif-title">📋 Paste from Google Sheets</h3>
+        <button type="button" onclick="closePasteModal()" class="text-stone-400 hover:text-stone-600 font-bold text-sm">✕</button>
+      </div>
+
+      <p class="text-xs text-stone-500">
+        Copy any rows from your Google Sheet (Date, Description/Party, Amount, Invoice#) and paste them here.
+      </p>
+
+      <div class="space-y-3 text-xs">
+        <div class="flex gap-4">
+          <label class="font-bold text-stone-700 flex items-center gap-1 cursor-pointer">
+            <input type="radio" name="pasteTypeRadio" value="expense" checked> 🔻 Expenses
+          </label>
+          <label class="font-bold text-stone-700 flex items-center gap-1 cursor-pointer">
+            <input type="radio" name="pasteTypeRadio" value="income"> 🟢 Income
+          </label>
+        </div>
+
+        <textarea id="pasteSheetTextarea" rows="6" class="w-full border border-stone-300 rounded-xl p-2.5 text-xs font-mono bg-stone-50 outline-none focus:ring-2 focus:ring-amber-500" placeholder="Paste tab-separated rows copied from your Google Sheet here..."></textarea>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t">
+        <button type="button" onclick="closePasteModal()" class="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600">Cancel</button>
+        <button type="button" onclick="processPastedRows()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow">Import Rows</button>
       </div>
     </div>
   </div>
@@ -496,6 +849,7 @@
         overheads: 2.50,
         profitPercent: 40,
         slicesPerBake: 16,
+        bakingNotes: 'Line tin with parchment leaving overhang. Check centre at 20 mins for a fudgy finish.',
         tinSizes: [
           {
             name: '9-inch Square Tray Bake',
@@ -546,6 +900,7 @@
     ];
 
     let activeTinIdx = 0;
+    let activeRecipeSubtab = 'formula';
     let bakedFilter = 'all';
     let priceDisplayMode = 'bake';
     let isRemoteUpdate = false;
@@ -589,6 +944,14 @@
             }));
           }
 
+          if (cloudData.accountsData) {
+            accountsData = cloudData.accountsData;
+            if (!accountsData.records) accountsData.records = [];
+            if (!accountsData.taxYears) accountsData.taxYears = ['2026/27', '2025/26'];
+            if (!accountsData.currentTaxYear) accountsData.currentTaxYear = '2026/27';
+            if (!accountsData.currentMonth) accountsData.currentMonth = 'April';
+          }
+
           if (cloudData.recipes) {
             recipes = cloudData.recipes.map(r => {
               let pct = 40;
@@ -603,7 +966,8 @@
                 hours: typeof r.hours === 'number' ? r.hours : 1.5,
                 overheads: typeof r.overheads === 'number' ? r.overheads : 2.5,
                 profitPercent: pct,
-                slicesPerBake: typeof r.slicesPerBake === 'number' && r.slicesPerBake > 0 ? r.slicesPerBake : 16
+                slicesPerBake: typeof r.slicesPerBake === 'number' && r.slicesPerBake > 0 ? r.slicesPerBake : 16,
+                bakingNotes: typeof r.bakingNotes === 'string' ? r.bakingNotes : ''
               };
             });
           }
@@ -611,6 +975,7 @@
           renderInventory();
           renderLowStockOnly();
           renderBakedStock();
+          renderAccounts();
           renderActiveRecipe();
           populateBakeOptions();
           isRemoteUpdate = false;
@@ -637,6 +1002,7 @@
         inventory: inventory,
         bakedStock: bakedStock,
         recipes: recipes,
+        accountsData: accountsData,
         lastUpdated: new Date().toISOString()
       }).catch(err => console.error("Firebase write error:", err));
     }
@@ -684,6 +1050,35 @@
       if (tab === 'inventory') renderInventory();
       if (tab === 'lowstock') renderLowStockOnly();
       if (tab === 'baked') renderBakedStock();
+      if (tab === 'accounts') renderAccounts();
+    }
+
+    function switchRecipeSubtab(subtab) {
+      activeRecipeSubtab = subtab;
+      const formulaPanel = document.getElementById('recipe-subtab-formula');
+      const methodPanel = document.getElementById('recipe-subtab-method');
+      const btnFormula = document.getElementById('subtabBtn-formula');
+      const btnMethod = document.getElementById('subtabBtn-method');
+
+      if (subtab === 'method') {
+        formulaPanel.classList.add('hidden');
+        methodPanel.classList.remove('hidden');
+        btnMethod.classList.add('active');
+        btnMethod.classList.remove('bg-stone-800', 'text-stone-200');
+        btnMethod.setAttribute('aria-selected', 'true');
+        btnFormula.classList.remove('active');
+        btnFormula.classList.add('bg-stone-800', 'text-stone-200');
+        btnFormula.setAttribute('aria-selected', 'false');
+      } else {
+        methodPanel.classList.add('hidden');
+        formulaPanel.classList.remove('hidden');
+        btnFormula.classList.add('active');
+        btnFormula.classList.remove('bg-stone-800', 'text-stone-200');
+        btnFormula.setAttribute('aria-selected', 'true');
+        btnMethod.classList.remove('active');
+        btnMethod.classList.add('bg-stone-800', 'text-stone-200');
+        btnMethod.setAttribute('aria-selected', 'false');
+      }
     }
 
     function renderLowStockOnly() {
@@ -845,11 +1240,16 @@
 
       const mList = document.getElementById('recipeMethodList');
       mList.innerHTML = '';
-      rec.steps.forEach(st => {
+      (rec.steps || []).forEach(st => {
         const li = document.createElement('li');
         li.textContent = st;
         mList.appendChild(li);
       });
+
+      const notesEl = document.getElementById('recipeBakingNotesInput');
+      if (notesEl && document.activeElement !== notesEl) {
+        notesEl.value = rec.bakingNotes || '';
+      }
 
       document.getElementById('costRatePerHour').value = rec.ratePerHour ?? 12;
       document.getElementById('costHours').value = rec.hours ?? 1.5;
@@ -857,7 +1257,15 @@
       document.getElementById('costProfitPercent').value = rec.profitPercent ?? 40;
       document.getElementById('costSlices').value = rec.slicesPerBake ?? 16;
 
+      switchRecipeSubtab(activeRecipeSubtab);
       recalculateRecipeCosting(ingredientsTotalCost);
+    }
+
+    function updateRecipeBakingNotes() {
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (!rec) return;
+      rec.bakingNotes = document.getElementById('recipeBakingNotesInput').value;
+      syncToFirebase();
     }
 
     function updateRecipeCostingInputs() {
@@ -922,6 +1330,903 @@
       document.getElementById('outSellPriceLabel').textContent = priceDisplayMode === 'slice' ? 'Sell Price Per Slice' : 'Sell Price Whole Bake';
       document.getElementById('outSellPrice').textContent = formatGBP(sellPriceBake / divisor);
       document.getElementById('outSellPriceBoth').textContent = `Bake: ${formatGBP(sellPriceBake)} • Slice (${slices}): ${formatGBP(sellPriceBake / slices)}`;
+    }
+
+
+    // ----------------------------------------------------
+    // ACCOUNTS, UK TAX YEARS & RUNNING TOTALS ENGINE
+    // ----------------------------------------------------
+    const UK_MONTH_NAMES = [
+      'April', 'May', 'June', 'July', 'August', 'September',
+      'October', 'November', 'December', 'January', 'February', 'March'
+    ];
+
+    let accountsData = {
+      taxYears: ['2026/27', '2025/26'],
+      currentTaxYear: '2026/27',
+      currentMonth: 'April',
+      records: [
+        { id: 'acc_1', type: 'income', date: '2026-04-12', entity: 'Kerry McGovern', invoiceNum: 'INV-101', desc: 'Gluten Free Brownie Tray', amount: 36.00, taxYear: '2026/27', month: 'April' },
+        { id: 'acc_2', type: 'expense', date: '2026-04-14', entity: 'Callebaut / Supplier', invoiceNum: '', desc: 'Dark Chocolate Callets', amount: 48.50, taxYear: '2026/27', month: 'April' },
+        { id: 'acc_3', type: 'income', date: '2026-04-20', entity: 'Honesty Shed Sales', invoiceNum: 'SHED-04', desc: 'Brownie & Flapjack Slices', amount: 82.00, taxYear: '2026/27', month: 'April' }
+      ]
+    };
+
+    let accountsSubview = 'monthly'; // 'monthly' or 'annual'
+    let monthCatFilter = 'all'; // 'all', 'income', 'expenses'
+    let currentModalType = 'expense';
+
+    function getUKTaxYearFromDate(dateStr) {
+      if (!dateStr) return accountsData.currentTaxYear;
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return accountsData.currentTaxYear;
+      const year = d.getFullYear();
+      const month = d.getMonth() + 1; // 1-12
+      const day = d.getDate();
+      // UK tax year starts April 6
+      if (month > 4 || (month === 4 && day >= 6)) {
+        return `${year}/${String(year + 1).slice(-2)}`;
+      } else {
+        return `${year - 1}/${String(year).slice(-2)}`;
+      }
+    }
+
+    function getMonthNameFromDate(dateStr) {
+      if (!dateStr) return 'April';
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return 'April';
+      return d.toLocaleString('en-GB', { month: 'long' });
+    }
+
+    function setAccountsSubview(view) {
+      accountsSubview = view;
+      const btnM = document.getElementById('accSubview-monthly');
+      const btnA = document.getElementById('accSubview-annual');
+      const panelM = document.getElementById('accounts-monthly-view');
+      const panelA = document.getElementById('accounts-annual-view');
+
+      if (view === 'annual') {
+        panelM.classList.add('hidden');
+        panelA.classList.remove('hidden');
+        btnA.className = 'px-3.5 py-1.5 rounded-lg bg-amber-700 text-white transition';
+        btnM.className = 'px-3.5 py-1.5 rounded-lg text-stone-700 hover:bg-stone-100 transition';
+        renderAnnualSummaryAndTax();
+      } else {
+        panelA.classList.add('hidden');
+        panelM.classList.remove('hidden');
+        btnM.className = 'px-3.5 py-1.5 rounded-lg bg-amber-700 text-white transition';
+        btnA.className = 'px-3.5 py-1.5 rounded-lg text-stone-700 hover:bg-stone-100 transition';
+        renderMonthlyLedger();
+      }
+    }
+
+    function setMonthCatFilter(filter) {
+      monthCatFilter = filter;
+      ['all', 'income', 'expenses'].forEach(f => {
+        const el = document.getElementById('catFilter-' + f);
+        if (el) {
+          if (f === filter) {
+            el.classList.add('active');
+            el.classList.remove('text-stone-300', 'hover:bg-stone-700');
+          } else {
+            el.classList.remove('active');
+            el.classList.add('text-stone-300', 'hover:bg-stone-700');
+          }
+        }
+      });
+      renderMonthlyLedger();
+    }
+
+    function renderTaxYearButtons() {
+      const container = document.getElementById('taxYearButtons');
+      if (!container) return;
+      container.innerHTML = '';
+      accountsData.taxYears.forEach(yr => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-3 py-1.5 rounded-lg text-xs font-bold border transition ${yr === accountsData.currentTaxYear ? 'bg-amber-700 text-white border-amber-800 shadow' : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-100'}`;
+        btn.textContent = yr;
+        btn.onclick = () => {
+          accountsData.currentTaxYear = yr;
+          syncToFirebase();
+          renderAccounts();
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    function addNewTaxYearPrompt() {
+      const yr = prompt('Enter UK Tax Year format (e.g. 2027/28):', '2027/28');
+      if (yr && yr.trim()) {
+        const clean = yr.trim();
+        if (!accountsData.taxYears.includes(clean)) {
+          accountsData.taxYears.unshift(clean);
+        }
+        accountsData.currentTaxYear = clean;
+        syncToFirebase();
+        renderAccounts();
+      }
+    }
+
+    function renderMonthButtons() {
+      const row = document.getElementById('monthButtonsRow');
+      if (!row) return;
+      row.innerHTML = '';
+
+      UK_MONTH_NAMES.forEach(m => {
+        const mRecords = (accountsData.records || []).filter(r => r.taxYear === accountsData.currentTaxYear && r.month.toLowerCase() === m.toLowerCase());
+        const mIncome = mRecords.filter(r => r.type === 'income').reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
+        const mExpense = mRecords.filter(r => r.type === 'expense').reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
+        const hasData = mRecords.length > 0;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-3.5 py-2 rounded-xl text-xs font-bold border text-left transition flex flex-col justify-between ${m.toLowerCase() === accountsData.currentMonth.toLowerCase() ? 'bg-stone-900 text-white border-stone-900 shadow-md' : 'bg-white text-stone-800 border-stone-200 hover:bg-stone-50'}`;
+        btn.innerHTML = `
+          <span class="block">${m}</span>
+          <span class="text-[10px] mt-1 ${hasData ? (mIncome >= mExpense ? 'text-emerald-500 font-extrabold' : 'text-rose-500 font-extrabold') : 'text-stone-400 font-normal'}">
+            ${hasData ? `${formatGBP(mIncome - mExpense)}` : '£0.00'}
+          </span>
+        `;
+        btn.onclick = () => {
+          accountsData.currentMonth = m;
+          renderMonthlyLedger();
+        };
+        row.appendChild(btn);
+      });
+    }
+
+    function renderMonthlyLedger() {
+      renderTaxYearButtons();
+      renderMonthButtons();
+
+      document.getElementById('activeMonthHeading').textContent = `${accountsData.currentMonth} — Tax Year ${accountsData.currentTaxYear}`;
+      document.getElementById('activeMonthDisplayBadge').textContent = accountsData.currentTaxYear;
+      document.getElementById('netMonthLabel').textContent = `${accountsData.currentMonth}`;
+
+      const incomeWrap = document.getElementById('incomeSectionWrap');
+      const expenseWrap = document.getElementById('expenseSectionWrap');
+
+      if (monthCatFilter === 'income') {
+        incomeWrap.classList.remove('hidden');
+        expenseWrap.classList.add('hidden');
+      } else if (monthCatFilter === 'expenses') {
+        incomeWrap.classList.add('hidden');
+        expenseWrap.classList.remove('hidden');
+      } else {
+        incomeWrap.classList.remove('hidden');
+        expenseWrap.classList.remove('hidden');
+      }
+
+      const activeRecords = (accountsData.records || []).filter(r => 
+        r.taxYear === accountsData.currentTaxYear && 
+        r.month.toLowerCase() === accountsData.currentMonth.toLowerCase()
+      );
+
+      // Render Income Table
+      const incomeBody = document.getElementById('monthIncomeTableBody');
+      incomeBody.innerHTML = '';
+      const incomeItems = activeRecords.filter(r => r.type === 'income');
+      let incomeSum = 0;
+
+      incomeItems.forEach(item => {
+        const val = parseFloat(item.amount) || 0;
+        incomeSum += val;
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-emerald-50/40 transition";
+        tr.innerHTML = `
+          <td class="p-2.5 font-medium text-stone-700">${item.date}</td>
+          <td class="p-2.5 font-bold text-stone-900">${item.entity || '—'}</td>
+          <td class="p-2.5 font-mono text-emerald-800 font-bold">${item.invoiceNum || '—'}</td>
+          <td class="p-2.5 text-stone-600">${item.desc || '—'}</td>
+          <td class="p-2.5 text-right font-extrabold text-emerald-700">${formatGBP(val)}</td>
+          <td class="p-2.5 text-right">
+            <button type="button" onclick="deleteAccountRecord('${item.id}')" class="text-rose-600 hover:text-rose-800 text-[11px] font-bold">Delete</button>
+          </td>
+        `;
+        incomeBody.appendChild(tr);
+      });
+
+      if (incomeItems.length === 0) {
+        incomeBody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-stone-400 italic">No income entries logged for ${accountsData.currentMonth}.</td></tr>`;
+      }
+
+      document.getElementById('monthIncomeRunningTotalCell').textContent = formatGBP(incomeSum);
+      document.getElementById('monthIncomeRunningPill').textContent = `Total: ${formatGBP(incomeSum)}`;
+
+      // Render Expenses Table
+      const expenseBody = document.getElementById('monthExpenseTableBody');
+      expenseBody.innerHTML = '';
+      const expenseItems = activeRecords.filter(r => r.type === 'expense');
+      let expenseSum = 0;
+
+      expenseItems.forEach(item => {
+        const val = parseFloat(item.amount) || 0;
+        expenseSum += val;
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-rose-50/40 transition";
+        tr.innerHTML = `
+          <td class="p-2.5 font-medium text-stone-700">${item.date}</td>
+          <td class="p-2.5 font-bold text-stone-900">${item.entity || '—'}</td>
+          <td class="p-2.5 text-stone-600">${item.desc || '—'}</td>
+          <td class="p-2.5 text-right font-extrabold text-rose-700">${formatGBP(val)}</td>
+          <td class="p-2.5 text-right">
+            <button type="button" onclick="deleteAccountRecord('${item.id}')" class="text-rose-600 hover:text-rose-800 text-[11px] font-bold">Delete</button>
+          </td>
+        `;
+        expenseBody.appendChild(tr);
+      });
+
+      if (expenseItems.length === 0) {
+        expenseBody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-stone-400 italic">No expense entries logged for ${accountsData.currentMonth}.</td></tr>`;
+      }
+
+      document.getElementById('monthExpenseRunningTotalCell').textContent = formatGBP(expenseSum);
+      document.getElementById('monthExpenseRunningPill').textContent = `Total: ${formatGBP(expenseSum)}`;
+
+      const netBalance = incomeSum - expenseSum;
+      const netDisplay = document.getElementById('monthNetCashflowDisplay');
+      netDisplay.textContent = formatGBP(netBalance);
+      netDisplay.className = `font-extrabold text-sm ${netBalance >= 0 ? 'text-emerald-700' : 'text-rose-700'}`;
+    }
+
+    function renderAnnualSummaryAndTax() {
+      renderTaxYearButtons();
+      document.getElementById('annualYearLabel').textContent = accountsData.currentTaxYear;
+
+      const yearRecords = (accountsData.records || []).filter(r => r.taxYear === accountsData.currentTaxYear);
+      let totalAnnualIncome = 0;
+      let totalAnnualExpenses = 0;
+
+      const summaryMap = {};
+      UK_MONTH_NAMES.forEach(m => {
+        summaryMap[m.toLowerCase()] = { income: 0, expense: 0, name: m };
+      });
+
+      yearRecords.forEach(r => {
+        const amt = parseFloat(r.amount) || 0;
+        const mKey = (r.month || '').toLowerCase();
+        if (r.type === 'income') {
+          totalAnnualIncome += amt;
+          if (summaryMap[mKey]) summaryMap[mKey].income += amt;
+        } else if (r.type === 'expense') {
+          totalAnnualExpenses += amt;
+          if (summaryMap[mKey]) summaryMap[mKey].expense += amt;
+        }
+      });
+
+      const netProfit = totalAnnualIncome - totalAnnualExpenses;
+      const profitMargin = totalAnnualIncome > 0 ? (netProfit / totalAnnualIncome) * 100 : 0;
+
+      document.getElementById('annualTotalIncomeDisplay').textContent = formatGBP(totalAnnualIncome);
+      document.getElementById('annualTotalExpenseDisplay').textContent = formatGBP(totalAnnualExpenses);
+      
+      const netProfitEl = document.getElementById('annualNetProfitDisplay');
+      netProfitEl.textContent = formatGBP(netProfit);
+      netProfitEl.className = `text-2xl font-extrabold mt-1 block ${netProfit >= 0 ? 'text-stone-900' : 'text-rose-600'}`;
+      document.getElementById('annualProfitMarginDisplay').textContent = `${profitMargin.toFixed(1)}% Profit Margin`;
+
+      // UK Sole Trader Tax Calculation Engine (Standard Personal Allowance £12,570, Basic Rate 20%, Class 4 NIC 6%)
+      const personalAllowance = 12570;
+      const basicRateBand = 37700; // up to £50,270
+
+      let taxableProfit = Math.max(0, netProfit - personalAllowance);
+      let incomeTax = 0;
+      let class4NIC = 0;
+
+      if (taxableProfit > 0) {
+        const basicPortion = Math.min(taxableProfit, basicRateBand);
+        const higherPortion = Math.max(0, taxableProfit - basicRateBand);
+
+        // 20% on basic, 40% on higher
+        incomeTax = (basicPortion * 0.20) + (higherPortion * 0.40);
+
+        // Class 4 NICs: 6% between £12,570 and £50,270, 2% above
+        class4NIC = (basicPortion * 0.06) + (higherPortion * 0.02);
+      }
+
+      const totalRunningTaxDue = incomeTax + class4NIC;
+
+      document.getElementById('annualTaxDueDisplay').textContent = formatGBP(totalRunningTaxDue);
+      document.getElementById('calcIncomeTaxAmount').textContent = formatGBP(incomeTax);
+      document.getElementById('calcTaxableProfitText').textContent = taxableProfit > 0 ? `Taxable profit: ${formatGBP(taxableProfit)}` : 'Profit below £12,570 allowance';
+      document.getElementById('calcClass4NICAmount').textContent = formatGBP(class4NIC);
+      document.getElementById('safeTaxPotDisplay').textContent = formatGBP(totalRunningTaxDue);
+
+      // Render 12-Month Comparison Table
+      const summaryBody = document.getElementById('annualMonthlySummaryTableBody');
+      summaryBody.innerHTML = '';
+      let runningYTD = 0;
+
+      UK_MONTH_NAMES.forEach(m => {
+        const item = summaryMap[m.toLowerCase()];
+        const netMonth = item.income - item.expense;
+        runningYTD += netMonth;
+
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-stone-50 transition";
+        tr.innerHTML = `
+          <td class="p-2.5 font-bold text-stone-900">${m}</td>
+          <td class="p-2.5 text-right font-extrabold text-emerald-700">${formatGBP(item.income)}</td>
+          <td class="p-2.5 text-right font-extrabold text-rose-700">${formatGBP(item.expense)}</td>
+          <td class="p-2.5 text-right font-bold ${netMonth >= 0 ? 'text-stone-800' : 'text-rose-600'}">${formatGBP(netMonth)}</td>
+          <td class="p-2.5 text-right font-extrabold text-sm ${runningYTD >= 0 ? 'text-emerald-800' : 'text-rose-700'}">${formatGBP(runningYTD)}</td>
+        `;
+        summaryBody.appendChild(tr);
+      });
+    }
+
+    function renderAccounts() {
+      if (accountsSubview === 'annual') {
+        renderAnnualSummaryAndTax();
+      } else {
+        renderMonthlyLedger();
+      }
+    }
+
+    // Modal & Add Entry Logic
+    function openAddEntryModal(type) {
+      currentModalType = type;
+      const title = document.getElementById('accModalTitle');
+      const entityLabel = document.getElementById('accEntityLabel');
+      const invoiceWrap = document.getElementById('accInvoiceFieldWrap');
+      const submitBtn = document.getElementById('accSubmitBtn');
+
+      // Default date to today's date formatted YYYY-MM-DD
+      const now = new Date();
+      const todayStr = now.toISOString().split('T')[0];
+      document.getElementById('accEntryDate').value = todayStr;
+      document.getElementById('accEntityName').value = '';
+      document.getElementById('accInvoiceNum').value = '';
+      document.getElementById('accDescription').value = '';
+      document.getElementById('accAmount').value = '';
+
+      if (type === 'income') {
+        title.textContent = '+ Add Income / Sale';
+        entityLabel.textContent = 'Who It Was From (Customer / Source)';
+        invoiceWrap.classList.remove('hidden');
+        submitBtn.className = 'bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow';
+      } else {
+        title.textContent = '+ Add Expense / Spend';
+        entityLabel.textContent = 'Supplier / Vendor';
+        invoiceWrap.classList.add('hidden');
+        submitBtn.className = 'bg-rose-700 hover:bg-rose-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow';
+      }
+
+      document.getElementById('accountsEntryModal').classList.remove('hidden');
+    }
+
+    function closeAccountsModal() {
+      document.getElementById('accountsEntryModal').classList.add('hidden');
+    }
+
+    function submitAccountEntry() {
+      const dateStr = document.getElementById('accEntryDate').value;
+      const entity = document.getElementById('accEntityName').value.trim();
+      const invoiceNum = document.getElementById('accInvoiceNum').value.trim();
+      const desc = document.getElementById('accDescription').value.trim();
+      const amount = parseFloat(document.getElementById('accAmount').value) || 0;
+
+      if (!dateStr) return alert('Date is required.');
+      if (amount <= 0) return alert('Please enter a valid amount greater than 0.');
+
+      const derivedTaxYear = getUKTaxYearFromDate(dateStr);
+      const derivedMonth = getMonthNameFromDate(dateStr);
+
+      if (!accountsData.taxYears.includes(derivedTaxYear)) {
+        accountsData.taxYears.unshift(derivedTaxYear);
+      }
+
+      accountsData.records.push({
+        id: 'acc_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        type: currentModalType,
+        date: dateStr,
+        entity: entity || (currentModalType === 'income' ? 'Customer' : 'Supplier'),
+        invoiceNum: invoiceNum,
+        desc: desc,
+        amount: amount,
+        taxYear: derivedTaxYear,
+        month: derivedMonth
+      });
+
+      accountsData.currentTaxYear = derivedTaxYear;
+      accountsData.currentMonth = derivedMonth;
+
+      syncToFirebase();
+      closeAccountsModal();
+      renderAccounts();
+    }
+
+    function deleteAccountRecord(id) {
+      if (confirm('Delete this transaction?')) {
+        accountsData.records = (accountsData.records || []).filter(r => r.id !== id);
+        syncToFirebase();
+        renderAccounts();
+      }
+    }
+
+    // Google Sheets Upload & Paste Logic
+        // Enhanced Multi-Tab Google Sheets / Excel Importer
+    function handleFileUpload(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const fileName = file.name.toLowerCase();
+
+      // Check if uploaded file is a multi-tab Excel file (.xlsx or .xls) downloaded from Google Sheets
+      if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+          try {
+            const data = new Uint8Array(evt.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            processMultiTabWorkbook(workbook, file.name);
+          } catch (err) {
+            console.error('Excel parse error:', err);
+            alert('Could not read Excel file: ' + err.message);
+          }
+          e.target.value = '';
+        };
+        reader.readAsArrayBuffer(file);
+      } else {
+        // Plain text CSV or TSV file
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+          const text = evt.target.result;
+          importTextRows(text, 'auto');
+          e.target.value = '';
+        };
+        reader.readAsText(file);
+      }
+    }
+
+    function processMultiTabWorkbook(workbook, fileName) {
+      if (!workbook || !workbook.SheetNames || workbook.SheetNames.length === 0) {
+        return alert('No sheets found inside the workbook.');
+      }
+
+      // Try to detect Tax Year from file name (e.g. "Accounts 2026-27" or "2026_27")
+      let detectedTaxYear = accountsData.currentTaxYear;
+      const yrMatch = fileName.match(/20\d{2}[-_/](\d{2}|20\d{2})/);
+      if (yrMatch) {
+        const p1 = yrMatch[0].slice(0, 4);
+        const p2 = yrMatch[0].slice(-2);
+        detectedTaxYear = `${p1}/${p2}`;
+        if (!accountsData.taxYears.includes(detectedTaxYear)) {
+          accountsData.taxYears.unshift(detectedTaxYear);
+        }
+      }
+
+      let totalImported = 0;
+      let sheetSummary = [];
+
+      workbook.SheetNames.forEach(sheetName => {
+        const cleanSheetName = sheetName.trim();
+        // Match sheet name to UK month (e.g. "April", "Apr", "04 - April", "May", "June"...)
+        let matchedMonth = '';
+        for (const m of UK_MONTH_NAMES) {
+          if (cleanSheetName.toLowerCase().includes(m.toLowerCase()) || 
+              cleanSheetName.toLowerCase().startsWith(m.slice(0, 3).toLowerCase())) {
+            matchedMonth = m;
+            break;
+          }
+        }
+        if (!matchedMonth) matchedMonth = cleanSheetName;
+
+        const worksheet = workbook.Sheets[sheetName];
+        // Convert sheet to array of rows
+        const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+        if (!rows || rows.length < 2) return;
+
+        let sheetImported = 0;
+
+        rows.forEach((row, rowIdx) => {
+          if (rowIdx === 0) return; // Skip header row
+          if (!row || row.length === 0) return;
+
+          let dateStr = '';
+          let party = '';
+          let desc = '';
+          let invNum = '';
+          let amt = 0;
+          let rowType = 'expense';
+
+          // Inspect each cell in the row
+          row.forEach(cell => {
+            const str = String(cell).trim();
+            if (!str) return;
+
+            // Check if cell is an Excel serial date number
+            if (!dateStr && typeof cell === 'number' && cell > 35000 && cell < 55000) {
+              const jsDate = new Date(Math.round((cell - 25569) * 86400 * 1000));
+              dateStr = jsDate.toISOString().split('T')[0];
+            }
+            // Check if cell is formatted date text (YYYY-MM-DD or DD/MM/YYYY)
+            else if (!dateStr && (/\d{4}-\d{1,2}-\d{1,2}/.test(str) || /\d{1,2}\/\d{1,2}\/\d{2,4}/.test(str))) {
+              if (str.includes('/')) {
+                const parts = str.split('/');
+                if (parts.length === 3) {
+                  const yr = parts[2].length === 2 ? '20' + parts[2] : parts[2];
+                  dateStr = `${yr}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+                }
+              } else {
+                dateStr = str;
+              }
+            }
+            // Check for amount
+            else if (amt === 0 && (typeof cell === 'number' || /[£$€]?-?\d+\.\d{2}|[£$€]?-?\d+/.test(str))) {
+              const numVal = typeof cell === 'number' ? cell : parseFloat(str.replace(/[£$€, ]/g, ''));
+              if (!isNaN(numVal) && numVal !== 0) {
+                amt = Math.abs(numVal);
+                if (numVal < 0 || str.toLowerCase().includes('spend') || str.toLowerCase().includes('paid')) {
+                  rowType = 'expense';
+                } else if (cleanSheetName.toLowerCase().includes('income') || cleanSheetName.toLowerCase().includes('sale')) {
+                  rowType = 'income';
+                } else {
+                  rowType = numVal > 0 ? 'income' : 'expense';
+                }
+              }
+            }
+            // Check for invoice number
+            else if (!invNum && (str.toLowerCase().startsWith('inv') || /^[A-Z]{2,4}-\d+/.test(str))) {
+              invNum = str;
+            }
+            // Assign to party or description
+            else if (!party && str.length > 1 && !/^[0-9]+$/.test(str)) {
+              party = str;
+            } else if (!desc && str.length > 1) {
+              desc = str;
+            }
+          });
+
+          if (amt > 0) {
+            const finalTaxYear = dateStr ? getUKTaxYearFromDate(dateStr) : detectedTaxYear;
+            const finalMonth = dateStr ? getMonthNameFromDate(dateStr) : matchedMonth;
+
+            if (!accountsData.taxYears.includes(finalTaxYear)) {
+              accountsData.taxYears.unshift(finalTaxYear);
+            }
+
+            accountsData.records.push({
+              id: 'acc_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+              type: rowType,
+              date: dateStr || new Date().toISOString().split('T')[0],
+              entity: party || (rowType === 'income' ? 'Customer' : 'Supplier'),
+              invoiceNum: invNum,
+              desc: desc || `Imported from ${sheetName}`,
+              amount: amt,
+              taxYear: finalTaxYear,
+              month: finalMonth
+            });
+            sheetImported++;
+            totalImported++;
+          }
+        });
+
+        if (sheetImported > 0) {
+          sheetSummary.push(`${sheetName}: ${sheetImported} rows`);
+        }
+      });
+
+      if (totalImported > 0) {
+        accountsData.currentTaxYear = detectedTaxYear;
+        syncToFirebase();
+        renderAccounts();
+        alert(`Successfully imported ${totalImported} transactions across ${sheetSummary.length} monthly sheets!\n\n` + sheetSummary.join('\n'));
+      } else {
+        alert('Could not detect transaction amounts from the sheets. Make sure your sheets have columns for Date, Description/Supplier, and Amount.');
+      }
+    }
+
+    function openPasteModal() {
+      document.getElementById('pasteSheetTextarea').value = '';
+      document.getElementById('pasteSheetModal').classList.remove('hidden');
+    }
+
+    function closePasteModal() {
+      document.getElementById('pasteSheetModal').classList.add('hidden');
+    }
+
+    function processPastedRows() {
+      const text = document.getElementById('pasteSheetTextarea').value.trim();
+      if (!text) return alert('Please paste rows from your Google Sheet first.');
+      const chosenType = document.querySelector('input[name="pasteTypeRadio"]:checked').value;
+      importTextRows(text, chosenType);
+      closePasteModal();
+    }
+
+    function importTextRows(rawText, forceType) {
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+      if (lines.length === 0) return alert('No data lines found in file.');
+
+      let importedCount = 0;
+
+      lines.forEach((line, idx) => {
+        // Skip header lines
+        if (idx === 0 && (line.toLowerCase().includes('date') || line.toLowerCase().includes('amount') || line.toLowerCase().includes('supplier'))) {
+          return;
+        }
+
+        // Split by Tab or Comma (respecting simple quotes)
+        const delim = line.includes('\t') ? '\t' : ',';
+        const cols = line.split(delim).map(c => c.trim().replace(/^["']|["']$/g, ''));
+        if (cols.length < 2) return;
+
+        let dateStr = '';
+        let party = '';
+        let desc = '';
+        let invNum = '';
+        let amt = 0;
+        let type = forceType !== 'auto' ? forceType : 'expense';
+
+        // Detect columns flexibly
+        cols.forEach(col => {
+          // Check for date (YYYY-MM-DD or DD/MM/YYYY)
+          if (!dateStr && /\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}\/\d{2,4}/.test(col)) {
+            if (col.includes('/')) {
+              const parts = col.split('/');
+              if (parts.length === 3) {
+                const yr = parts[2].length === 2 ? '20' + parts[2] : parts[2];
+                dateStr = `${yr}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+              }
+            } else {
+              dateStr = col;
+            }
+          }
+          // Check for amount (£12.50 or -12.50 or 12.50)
+          else if (amt === 0 && /[£$€]?-?\d+\.\d{2}|[£$€]?-?\d+/.test(col)) {
+            const cleanAmt = parseFloat(col.replace(/[£$€, ]/g, ''));
+            if (!isNaN(cleanAmt) && cleanAmt !== 0) {
+              amt = Math.abs(cleanAmt);
+              if (forceType === 'auto') {
+                if (cleanAmt < 0 || col.toLowerCase().includes('paid') || col.toLowerCase().includes('spend')) type = 'expense';
+                else if (cleanAmt > 0) type = 'income';
+              }
+            }
+          }
+          // Check for invoice number
+          else if (!invNum && (col.toLowerCase().startsWith('inv') || /^[A-Z]{2,4}-\d+/.test(col))) {
+            invNum = col;
+          }
+          // Otherwise assign to party or description
+          else if (!party) {
+            party = col;
+          } else if (!desc) {
+            desc = col;
+          }
+        });
+
+        if (!dateStr) {
+          const now = new Date();
+          dateStr = now.toISOString().split('T')[0];
+        }
+
+        if (amt > 0) {
+          const dTaxYear = getUKTaxYearFromDate(dateStr);
+          const dMonth = getMonthNameFromDate(dateStr);
+          if (!accountsData.taxYears.includes(dTaxYear)) {
+            accountsData.taxYears.unshift(dTaxYear);
+          }
+
+          accountsData.records.push({
+            id: 'acc_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+            type: type,
+            date: dateStr,
+            entity: party || (type === 'income' ? 'Customer' : 'Supplier'),
+            invoiceNum: invNum,
+            desc: desc || 'Imported row',
+            amount: amt,
+            taxYear: dTaxYear,
+            month: dMonth
+          });
+          importedCount++;
+        }
+      });
+
+      if (importedCount > 0) {
+        syncToFirebase();
+        renderAccounts();
+        alert(`Successfully imported ${importedCount} transactions!`);
+      } else {
+        alert('Could not detect valid amounts from the provided data. Try pasting tab-separated columns: Date, Party, Amount, Notes.');
+      }
+    }
+
+    function exportTaxYearCSV() {
+      const yearRecords = (accountsData.records || []).filter(r => r.taxYear === accountsData.currentTaxYear);
+      if (yearRecords.length === 0) return alert('No records to export for this tax year.');
+
+      const headers = ['Type', 'Date', 'Month', 'UK Tax Year', 'Supplier / Customer', 'Invoice Number', 'Category / Description', 'Amount (£)'];
+      const rows = yearRecords.map(r => [
+        r.type.toUpperCase(),
+        r.date,
+        r.month,
+        r.taxYear,
+        `"${(r.entity || '').replace(/"/g, '""')}"`,
+        `"${(r.invoiceNum || '').replace(/"/g, '""')}"`,
+        `"${(r.desc || '').replace(/"/g, '""')}"`,
+        (parseFloat(r.amount) || 0).toFixed(2)
+      ]);
+
+      const csvContent = [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Ashlie_Bakes_Cakes_Accounts_${accountsData.currentTaxYear.replace('/', '-')}.csv`;
+      a.click();
+    }
+
+    // Screen Wake Lock API (Always On Screen Toggle)
+    let wakeLockSentinel = null;
+    let wakeLockRequested = false;
+
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator)) return;
+      try {
+        wakeLockSentinel = await navigator.wakeLock.request('screen');
+        wakeLockSentinel.addEventListener('release', () => {
+          if (!wakeLockRequested) {
+            updateWakeLockUI(false);
+          }
+        });
+        updateWakeLockUI(true);
+      } catch (err) {
+        console.warn('Wake lock request failed:', err);
+        updateWakeLockUI(false);
+      }
+    }
+
+    async function releaseWakeLock() {
+      if (wakeLockSentinel) {
+        try {
+          await wakeLockSentinel.release();
+        } catch (e) {}
+        wakeLockSentinel = null;
+      }
+      updateWakeLockUI(false);
+    }
+
+    async function toggleWakeLock() {
+      if (!('wakeLock' in navigator)) {
+        alert('Always-On Screen is not supported by this browser. Keeping your phone plugged in or setting phone display timeout to never helps during baking.');
+        return;
+      }
+
+      if (wakeLockRequested) {
+        wakeLockRequested = false;
+        await releaseWakeLock();
+      } else {
+        wakeLockRequested = true;
+        await requestWakeLock();
+      }
+    }
+
+    function updateWakeLockUI(isActive) {
+      const icon = document.getElementById('wakeLockIcon');
+      const label = document.getElementById('wakeLockLabel');
+      const btn = document.getElementById('wakeLockBtn');
+      if (!icon || !label || !btn) return;
+
+      if (isActive) {
+        icon.textContent = '☀️';
+        label.textContent = 'Screen Awake';
+        btn.className = 'bg-amber-600 hover:bg-amber-500 text-stone-900 border border-amber-400 px-3 py-1.5 rounded-lg font-extrabold shadow transition flex items-center gap-1.5';
+      } else {
+        icon.textContent = '💡';
+        label.textContent = 'Screen Normal';
+        btn.className = 'bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-600 px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5';
+      }
+    }
+
+    // Automatically re-acquire wake lock if returning from another app/tab
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState === 'visible' && wakeLockRequested) {
+        await requestWakeLock();
+      }
+    });
+
+    // Also support voice toggle: "keep screen awake" / "screen normal"
+    // Speech & Voice Command Support for Hands-Free Baking
+    function readMethodAloud() {
+      if (!('speechSynthesis' in window)) return alert('Text-to-speech is not supported in this browser.');
+      window.speechSynthesis.cancel();
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (!rec) return;
+      const stepsText = (rec.steps || []).map((s, idx) => `Step ${idx + 1}: ${s}`).join('. ');
+      const notesText = rec.bakingNotes ? ` Baking notes: ${rec.bakingNotes}` : '';
+      const utter = new SpeechSynthesisUtterance(`${rec.name}. Oven ${rec.ovenTemp}, ${rec.bakeTime}. ${stepsText}.${notesText}`);
+      window.speechSynthesis.speak(utter);
+    }
+
+    function stopSpeech() {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    }
+
+    let recognition = null;
+    let voiceActive = false;
+
+    function toggleVoiceListening() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        return alert('In-browser voice recognition is not supported here. You can still use "Hey Google" on your phone to read the screen.');
+      }
+
+      if (voiceActive && recognition) {
+        voiceActive = false;
+        recognition.stop();
+        updateVoiceUI(false);
+        return;
+      }
+
+      recognition = new SpeechRec();
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.lang = 'en-GB';
+
+      recognition.onresult = (event) => {
+        const last = event.results[event.results.length - 1];
+        if (!last || !last[0]) return;
+        const cmd = last[0].transcript.toLowerCase().trim();
+        if (cmd.includes('method') || cmd.includes('notes')) {
+          switchTab('recipes');
+          switchRecipeSubtab('method');
+        } else if (cmd.includes('formula') || cmd.includes('cost')) {
+          switchTab('recipes');
+          switchRecipeSubtab('formula');
+        } else if (cmd.includes('read')) {
+          switchTab('recipes');
+          switchRecipeSubtab('method');
+          readMethodAloud();
+        } else if (cmd.includes('stop')) {
+          stopSpeech();
+        } else if (cmd.includes('low stock')) {
+          switchTab('lowstock');
+        } else if (cmd.includes('raw stock') || cmd.includes('inventory')) {
+          switchTab('inventory');
+        } else if (cmd.includes('baked stock') || cmd.includes('frozen') || cmd.includes('fresh')) {
+          switchTab('baked');
+        } else if (cmd.includes('baking')) {
+          switchTab('baking');
+        } else if (cmd.includes('account') || cmd.includes('tax') || cmd.includes('expense') || cmd.includes('sales')) {
+          switchTab('accounts');
+        } else if (cmd.includes('screen') || cmd.includes('awake')) {
+          toggleWakeLock();
+        }
+      };
+
+      recognition.onerror = () => {
+        voiceActive = false;
+        updateVoiceUI(false);
+      };
+
+      recognition.onend = () => {
+        if (voiceActive) {
+          try { recognition.start(); } catch (e) { voiceActive = false; updateVoiceUI(false); }
+        } else {
+          updateVoiceUI(false);
+        }
+      };
+
+      voiceActive = true;
+      updateVoiceUI(true);
+      try { recognition.start(); } catch (e) { voiceActive = false; updateVoiceUI(false); }
+    }
+
+    function updateVoiceUI(active) {
+      const icon = document.getElementById('voiceMicIcon');
+      const label = document.getElementById('voiceMicLabel');
+      const btn = document.getElementById('voiceListenBtn');
+      if (!icon || !label || !btn) return;
+      if (active) {
+        icon.textContent = '🔴';
+        label.textContent = 'Voice On';
+        btn.className = 'bg-red-900/70 hover:bg-red-800 text-red-200 border border-red-600 px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5';
+      } else {
+        icon.textContent = '🎙️';
+        label.textContent = 'Voice Off';
+        btn.className = 'bg-stone-800 hover:bg-stone-700 text-amber-200 border border-stone-600 px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5';
+      }
     }
 
     function populateBakeSelectors() {
@@ -1277,6 +2582,7 @@
       renderInventory();
       renderLowStockOnly();
       renderBakedStock();
+      renderAccounts();
     });
   </script>
 </body>
