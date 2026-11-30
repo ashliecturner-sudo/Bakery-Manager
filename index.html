@@ -170,7 +170,7 @@
               <div>
                 <span class="text-[11px] uppercase tracking-wider font-extrabold text-amber-800">Pricing & Profit Algorithm</span>
                 <h3 class="text-lg font-bold text-stone-900 font-serif-title">Bake Cost & Selling Price Calculator</h3>
-                <p class="text-xs text-stone-600">Enter your hourly rate, hours worked, overheads, profit target, and slices per bake.</p>
+                <p class="text-xs text-stone-600">Enter your hourly rate, hours worked, overheads, profit markup (%), and slices per bake.</p>
               </div>
 
               <!-- WHOLE BAKE VS PER SLICE TOGGLE -->
@@ -195,8 +195,8 @@
                 <input type="number" step="0.01" min="0" id="costOverheads" oninput="updateRecipeCostingInputs()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="2.50">
               </div>
               <div>
-                <label class="block font-bold text-stone-700 mb-1">Profit Target (£)</label>
-                <input type="number" step="0.01" min="0" id="costProfit" oninput="updateRecipeCostingInputs()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="15.00">
+                <label class="block font-bold text-stone-700 mb-1">Profit (%)</label>
+                <input type="number" step="0.1" min="0" id="costProfitPercent" oninput="updateRecipeCostingInputs()" class="w-full border border-emerald-300 rounded-lg p-2 bg-emerald-50/40 font-bold outline-none focus:ring-2 focus:ring-emerald-500" placeholder="40">
               </div>
               <div>
                 <label class="block font-bold text-stone-700 mb-1">Slices per Bake</label>
@@ -209,7 +209,7 @@
               <div class="bg-white rounded-xl p-3.5 border border-stone-200 shadow-xs">
                 <span class="text-[11px] uppercase font-bold text-stone-500 block">Ingredients Cost</span>
                 <span id="outIngredientsCost" class="text-lg font-extrabold text-stone-900 mt-0.5 block">£0.00</span>
-                <span id="outIngredientsSub" class="text-[11px] text-stone-500">Per bake</span>
+                <span id="outIngredientsSub" class="text-[11px] text-stone-500">Whole bake</span>
               </div>
               <div class="bg-white rounded-xl p-3.5 border border-stone-200 shadow-xs">
                 <span class="text-[11px] uppercase font-bold text-stone-500 block">Labour & Overheads</span>
@@ -219,12 +219,12 @@
               <div class="bg-white rounded-xl p-3.5 border border-stone-300 shadow-xs">
                 <span class="text-[11px] uppercase font-bold text-stone-600 block">Total Cost to Make</span>
                 <span id="outTotalCost" class="text-lg font-extrabold text-amber-900 mt-0.5 block">£0.00</span>
-                <span id="outTotalCostSub" class="text-[11px] text-stone-500">Ingredients + Labour + Overheads</span>
+                <span id="outTotalCostSub" class="text-[11px] text-stone-500">Whole bake</span>
               </div>
               <div class="bg-white rounded-xl p-3.5 border border-emerald-200 shadow-xs">
-                <span class="text-[11px] uppercase font-bold text-emerald-700 block">Profit Included</span>
+                <span id="outProfitLabel" class="text-[11px] uppercase font-bold text-emerald-700 block">40% Profit</span>
                 <span id="outProfitValue" class="text-lg font-extrabold text-emerald-700 mt-0.5 block">£0.00</span>
-                <span id="outProfitSub" class="text-[11px] text-emerald-600">Target profit</span>
+                <span id="outProfitSub" class="text-[11px] text-emerald-600">Whole bake</span>
               </div>
               <div class="bg-stone-900 text-white rounded-xl p-3.5 border border-stone-800 shadow-sm">
                 <span id="outSellPriceLabel" class="text-[11px] uppercase font-bold text-amber-300 block">Suggested Sell Price</span>
@@ -494,7 +494,7 @@
         ratePerHour: 12.00,
         hours: 1.5,
         overheads: 2.50,
-        profit: 15.00,
+        profitPercent: 40,
         slicesPerBake: 16,
         tinSizes: [
           {
@@ -590,14 +590,22 @@
           }
 
           if (cloudData.recipes) {
-            recipes = cloudData.recipes.map(r => ({
-              ...r,
-              ratePerHour: typeof r.ratePerHour === 'number' ? r.ratePerHour : 12,
-              hours: typeof r.hours === 'number' ? r.hours : 1.5,
-              overheads: typeof r.overheads === 'number' ? r.overheads : 2.5,
-              profit: typeof r.profit === 'number' ? r.profit : 15,
-              slicesPerBake: typeof r.slicesPerBake === 'number' && r.slicesPerBake > 0 ? r.slicesPerBake : 16
-            }));
+            recipes = cloudData.recipes.map(r => {
+              let pct = 40;
+              if (typeof r.profitPercent === 'number') {
+                pct = r.profitPercent;
+              } else if (typeof r.profit === 'number' && r.profit > 0 && r.profit <= 100) {
+                pct = r.profit;
+              }
+              return {
+                ...r,
+                ratePerHour: typeof r.ratePerHour === 'number' ? r.ratePerHour : 12,
+                hours: typeof r.hours === 'number' ? r.hours : 1.5,
+                overheads: typeof r.overheads === 'number' ? r.overheads : 2.5,
+                profitPercent: pct,
+                slicesPerBake: typeof r.slicesPerBake === 'number' && r.slicesPerBake > 0 ? r.slicesPerBake : 16
+              };
+            });
           }
 
           renderInventory();
@@ -636,6 +644,11 @@
     function formatGBP(val) {
       const num = isNaN(val) ? 0 : val;
       return '£' + num.toFixed(2);
+    }
+
+    function formatPct(val) {
+      const num = isNaN(val) ? 0 : val;
+      return Number.isInteger(num) ? `${num}%` : `${num.toFixed(1)}%`;
     }
 
     function getIngredientUnitCost(ingName) {
@@ -841,7 +854,7 @@
       document.getElementById('costRatePerHour').value = rec.ratePerHour ?? 12;
       document.getElementById('costHours').value = rec.hours ?? 1.5;
       document.getElementById('costOverheads').value = rec.overheads ?? 2.5;
-      document.getElementById('costProfit').value = rec.profit ?? 15;
+      document.getElementById('costProfitPercent').value = rec.profitPercent ?? 40;
       document.getElementById('costSlices').value = rec.slicesPerBake ?? 16;
 
       recalculateRecipeCosting(ingredientsTotalCost);
@@ -851,10 +864,10 @@
       const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
       if (!rec) return;
 
-      rec.ratePerHour = parseFloat(document.getElementById('costRatePerHour').value) || 0;
-      rec.hours = parseFloat(document.getElementById('costHours').value) || 0;
-      rec.overheads = parseFloat(document.getElementById('costOverheads').value) || 0;
-      rec.profit = parseFloat(document.getElementById('costProfit').value) || 0;
+      rec.ratePerHour = Math.max(0, parseFloat(document.getElementById('costRatePerHour').value) || 0);
+      rec.hours = Math.max(0, parseFloat(document.getElementById('costHours').value) || 0);
+      rec.overheads = Math.max(0, parseFloat(document.getElementById('costOverheads').value) || 0);
+      rec.profitPercent = Math.max(0, parseFloat(document.getElementById('costProfitPercent').value) || 0);
       rec.slicesPerBake = Math.max(1, parseInt(document.getElementById('costSlices').value) || 1);
 
       recalculateRecipeCosting();
@@ -878,15 +891,16 @@
         }
       }
 
-      const rate = parseFloat(document.getElementById('costRatePerHour').value) || 0;
-      const hours = parseFloat(document.getElementById('costHours').value) || 0;
-      const overheadsBake = parseFloat(document.getElementById('costOverheads').value) || 0;
-      const profitBake = parseFloat(document.getElementById('costProfit').value) || 0;
+      const rate = Math.max(0, parseFloat(document.getElementById('costRatePerHour').value) || 0);
+      const hours = Math.max(0, parseFloat(document.getElementById('costHours').value) || 0);
+      const overheadsBake = Math.max(0, parseFloat(document.getElementById('costOverheads').value) || 0);
+      const profitPct = Math.max(0, parseFloat(document.getElementById('costProfitPercent').value) || 0);
       const slices = Math.max(1, parseInt(document.getElementById('costSlices').value) || 1);
 
       const labourBake = rate * hours;
       const labourOverheadsBake = labourBake + overheadsBake;
       const totalCostBake = ingCostBake + labourOverheadsBake;
+      const profitBake = totalCostBake * (profitPct / 100);
       const sellPriceBake = totalCostBake + profitBake;
 
       const divisor = priceDisplayMode === 'slice' ? slices : 1;
@@ -901,6 +915,7 @@
       document.getElementById('outTotalCost').textContent = formatGBP(totalCostBake / divisor);
       document.getElementById('outTotalCostSub').textContent = suffix;
 
+      document.getElementById('outProfitLabel').textContent = `${formatPct(profitPct)} Profit`;
       document.getElementById('outProfitValue').textContent = formatGBP(profitBake / divisor);
       document.getElementById('outProfitSub').textContent = suffix;
 
