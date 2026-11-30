@@ -3093,9 +3093,7 @@ Cool completely before slicing.</textarea>
     }
 
     function importEhoCsvText(text) {
-      const lines = text.split(/
-?
-/).map(l => l.trim()).filter(Boolean);
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       const matrix = lines.map(l => l.split(l.includes('	') ? '	' : ',').map(c => c.replace(/^["']|["']$/g, '').trim()));
       const imported = consumeEhoMatrixRows(matrix, ehoData.currentMonth);
       renderEhoCompliance();
