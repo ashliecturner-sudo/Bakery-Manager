@@ -138,6 +138,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" onclick="openNewRecipeModal()" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs px-3.5 py-2 rounded-lg font-bold shadow transition">+ New Recipe</button>
+          <button type="button" onclick="duplicateCurrentRecipe()" class="bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs px-3 py-2 rounded-lg font-bold transition">📋 Duplicate</button>
           <button type="button" onclick="deleteCurrentRecipe()" class="bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-800 text-xs px-3 py-2 rounded-lg font-bold transition">🗑️ Delete Recipe</button>
           <button type="button" onclick="switchTab('baking')" class="bg-amber-700 hover:bg-amber-600 text-white text-xs px-4 py-2 rounded-lg font-bold shadow">Bake This Now →</button>
         </div>
@@ -149,7 +150,11 @@
             <div>
               <span id="activeFlavourPill" class="bg-emerald-600/30 text-emerald-300 text-xs px-2.5 py-0.5 rounded-full font-semibold">Plain / Base</span>
               <h2 id="recipeTitleDisplay" class="text-2xl font-bold font-serif-title mt-1.5">Gluten Free Plain Chocolate Brownie</h2>
-              <div id="tinButtonsRow" class="flex flex-wrap gap-1.5 mt-3"></div>
+              <div class="flex flex-wrap items-center gap-1.5 mt-3">
+                <div id="tinButtonsRow" class="flex flex-wrap gap-1.5"></div>
+                <button type="button" onclick="addInlineTinPrompt()" class="px-2.5 py-1 rounded text-xs bg-amber-800/70 hover:bg-amber-700 text-amber-100 border border-amber-600 font-bold transition">+ Tin</button>
+                <button type="button" onclick="deleteActiveTin()" title="Delete active tin size" class="px-2 py-1 rounded text-xs bg-stone-800 hover:bg-rose-800 text-stone-300 hover:text-white border border-stone-600 font-bold transition">✕ Tin</button>
+              </div>
             </div>
             <div class="flex gap-2 text-xs">
               <div class="bg-stone-800 px-3 py-2 rounded-lg border border-stone-700">
@@ -344,7 +349,7 @@
           <p class="text-xs text-stone-500 mt-1">Deducts exact ingredients automatically and credits finished slices to Fresh or Frozen Baked Stock across all devices instantly.</p>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-5 gap-3 text-xs">
           <div>
             <label for="bakeRecipeSelect" class="block font-bold text-stone-700 mb-1 uppercase">1. Item</label>
             <select id="bakeRecipeSelect" onchange="populateBakeOptions()" class="w-full border border-stone-300 rounded-lg p-2.5 bg-stone-50 font-bold"></select>
@@ -358,7 +363,11 @@
             <select id="bakeTinSelect" onchange="renderBakePreview()" class="w-full border border-stone-300 rounded-lg p-2.5 bg-stone-50 font-bold"></select>
           </div>
           <div>
-            <label for="bakeStorageSelect" class="block font-bold text-stone-700 mb-1 uppercase">4. Credit To Stock</label>
+            <label for="bakeTinMultiplierInput" class="block font-bold text-stone-700 mb-1 uppercase">4. No. of Tins</label>
+            <input type="number" id="bakeTinMultiplierInput" min="1" step="1" value="1" oninput="renderBakePreview()" class="w-full border border-amber-300 bg-amber-50/50 rounded-lg p-2.5 font-extrabold text-stone-900">
+          </div>
+          <div>
+            <label for="bakeStorageSelect" class="block font-bold text-stone-700 mb-1 uppercase">5. Credit To Stock</label>
             <select id="bakeStorageSelect" class="w-full border border-stone-300 rounded-lg p-2.5 bg-stone-50 font-bold">
               <option value="fresh">☀️ Fresh Stock</option>
               <option value="frozen">❄️ Frozen Stock</option>
@@ -397,11 +406,15 @@
             <h2 class="text-xl font-bold text-stone-900 font-serif-title">All Raw Ingredients Stock & Package Pricing</h2>
             <p class="text-xs text-stone-500">Enter each ingredient's price and package size (e.g. £1.00 for 100g) to calculate exact recipe ingredient costs.</p>
           </div>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="switchTab('lowstock')" class="bg-red-50 hover:bg-red-100 border border-red-200 text-red-800 text-xs px-3.5 py-2 rounded-lg font-bold transition">
-              🚨 Low Stock Only (<span id="invLowCountText">0</span>)
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="search" id="rawStockSearchInput" oninput="renderInventory()" placeholder="Search ingredients..." class="border border-stone-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-stone-50 outline-none focus:ring-2 focus:ring-amber-500">
+            <button type="button" id="rawStockLowOnlyBtn" onclick="toggleRawStockLowFilter()" class="bg-stone-100 hover:bg-red-50 border border-stone-300 text-stone-700 text-xs px-3 py-1.5 rounded-lg font-bold transition">
+              Low Only (<span id="invLowCountText">0</span>)
             </button>
-            <button type="button" onclick="openNewItemModal()" class="bg-stone-800 hover:bg-stone-700 text-white text-xs px-3.5 py-2 rounded-lg font-bold transition">
+            <button type="button" onclick="switchTab('lowstock')" class="bg-red-50 hover:bg-red-100 border border-red-200 text-red-800 text-xs px-3 py-1.5 rounded-lg font-bold transition">
+              🚨 Reorder View
+            </button>
+            <button type="button" onclick="openNewItemModal()" class="bg-stone-800 hover:bg-stone-700 text-white text-xs px-3.5 py-1.5 rounded-lg font-bold transition">
               + New Ingredient
             </button>
           </div>
@@ -513,6 +526,13 @@
             <button type="button" onclick="exportTaxYearCSV()" class="bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 text-xs px-3.5 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
               <span>📥</span> Export Year
             </button>
+            <button type="button" onclick="exportFullBackupJSON()" class="bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 text-xs px-3 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
+              <span>💾</span> Backup JSON
+            </button>
+            <label for="restoreJsonInput" class="cursor-pointer bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 text-xs px-3 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
+              <span>📂</span> Restore JSON
+            </label>
+            <input type="file" id="restoreJsonInput" accept=".json,application/json" class="hidden" onchange="handleRestoreBackupJSON(event)">
           </div>
         </div>
 
@@ -552,8 +572,14 @@
                 <button type="button" id="catFilter-expenses" onclick="setMonthCatFilter('expenses')" class="storage-pill px-3 py-1 rounded text-stone-300 hover:bg-stone-700 transition">🔻 Expenses Only</button>
               </div>
 
+              <button type="button" onclick="repeatLastEntry('income')" title="Repeat last income entry with today's date" class="bg-emerald-900/70 hover:bg-emerald-800 text-emerald-200 border border-emerald-600/60 text-xs px-2.5 py-1.5 rounded-lg font-bold transition">
+                🔁 Repeat Inc
+              </button>
               <button type="button" onclick="openAddEntryModal('income')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-3 py-1.5 rounded-lg font-bold shadow transition">
                 + Add Income
+              </button>
+              <button type="button" onclick="repeatLastEntry('expense')" title="Repeat last expense entry with today's date" class="bg-rose-900/70 hover:bg-rose-800 text-rose-200 border border-rose-600/60 text-xs px-2.5 py-1.5 rounded-lg font-bold transition">
+                🔁 Repeat Exp
               </button>
               <button type="button" onclick="openAddEntryModal('expense')" class="bg-rose-700 hover:bg-rose-600 text-white text-xs px-3 py-1.5 rounded-lg font-bold shadow transition">
                 + Add Expense
@@ -1835,6 +1861,157 @@ Cool completely before slicing.</textarea>
       populateBakeOptions();
       syncToFirebase();
       closeNewRecipeModal();
+    }
+
+
+    let rawStockLowOnlyActive = false;
+
+    function duplicateCurrentRecipe() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec) return;
+      const cloned = JSON.parse(JSON.stringify(rec));
+      cloned.id = 'rec_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+      cloned.name = `${rec.name} (Copy)`;
+      recipes.push(cloned);
+      activeTinIdx = 0;
+      initSelectors();
+      document.getElementById('recipeSelect').value = cloned.id;
+      renderActiveRecipe();
+      populateBakeOptions();
+      syncToFirebase();
+    }
+
+    function addInlineTinPrompt() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec) return;
+      const tName = prompt('Enter new Tin Size name (e.g. 8-inch Round Cake Tin):', '8-inch Tin');
+      if (!tName || !tName.trim()) return;
+      const itemsStr = prompt('How many baked items/slices does this tin make?', String(rec.slicesPerBake || 16));
+      const tItems = Math.max(1, parseInt(itemsStr) || rec.slicesPerBake || 16);
+      const baseTin = rec.tinSizes[activeTinIdx] || rec.tinSizes[0];
+      const copiedIngs = baseTin ? JSON.parse(JSON.stringify(baseTin.ingredients || [])) : [];
+      rec.tinSizes.push({
+        name: tName.trim(),
+        slicesPerBake: tItems,
+        ingredients: copiedIngs
+      });
+      activeTinIdx = rec.tinSizes.length - 1;
+      renderActiveRecipe();
+      populateBakeOptions();
+      syncToFirebase();
+    }
+
+    function deleteActiveTin() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec || !Array.isArray(rec.tinSizes)) return;
+      if (rec.tinSizes.length <= 1) {
+        return alert('A recipe must keep at least one tin size.');
+      }
+      const tin = rec.tinSizes[activeTinIdx] || rec.tinSizes[0];
+      if (!confirm(`Delete tin size "${tin.name}" from "${rec.name}"?`)) return;
+      rec.tinSizes.splice(activeTinIdx, 1);
+      activeTinIdx = 0;
+      renderActiveRecipe();
+      populateBakeOptions();
+      syncToFirebase();
+    }
+
+    function toggleRawStockLowFilter() {
+      rawStockLowOnlyActive = !rawStockLowOnlyActive;
+      const btn = document.getElementById('rawStockLowOnlyBtn');
+      if (btn) {
+        if (rawStockLowOnlyActive) {
+          btn.className = 'bg-red-700 text-white border border-red-800 text-xs px-3 py-1.5 rounded-lg font-bold transition';
+        } else {
+          btn.className = 'bg-stone-100 hover:bg-red-50 border border-stone-300 text-stone-700 text-xs px-3 py-1.5 rounded-lg font-bold transition';
+        }
+      }
+      renderInventory();
+    }
+
+    function repeatLastEntry(entryType) {
+      const allRecs = getNormalizedRecords().filter(r => r.type === entryType);
+      if (allRecs.length === 0) {
+        return openAddEntryModal(entryType);
+      }
+      const last = allRecs[allRecs.length - 1];
+      const todayISO = new Date().toISOString().split('T')[0];
+      const dateStr = formatDateUK(todayISO);
+      const taxYear = getUKTaxYearFromDate(dateStr);
+      const month = getMonthNameFromDate(dateStr);
+      if (!accountsData.taxYears.includes(taxYear)) {
+        accountsData.taxYears.unshift(taxYear);
+      }
+      accountsData.records.push({
+        id: 'acc_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        type: entryType,
+        date: dateStr,
+        entity: last.entity,
+        invoiceNum: last.invoiceNum || '',
+        category: last.category || (entryType === 'income' ? 'Direct Cake & Traybake Sales' : 'Ingredients & Raw Materials'),
+        desc: last.desc || '',
+        amount: parseFloat(last.amount) || 0,
+        taxYear,
+        month
+      });
+      accountsData.currentTaxYear = taxYear;
+      accountsData.currentMonth = month;
+      syncToFirebase();
+      renderAccounts();
+    }
+
+    function exportFullBackupJSON() {
+      const snapshot = {
+        app: 'Ashlie Bakes Cakes - Bakery Manager',
+        exportedAt: new Date().toISOString(),
+        inventory,
+        bakedStock,
+        recipes,
+        accountsData
+      };
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Bakery_Manager_Backup_${formatDateUK(new Date().toISOString().split('T')[0]).replace(/\//g, '-')}.json`;
+      a.click();
+    }
+
+    function handleRestoreBackupJSON(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        try {
+          const parsed = JSON.parse(evt.target.result);
+          if (!parsed || !Array.isArray(parsed.inventory) || !Array.isArray(parsed.recipes)) {
+            throw new Error('Invalid backup file format.');
+          }
+          if (!confirm('Restore all recipes, raw stock, baked stock, and accounts from this backup file?')) return;
+          inventory = parsed.inventory;
+          if (Array.isArray(parsed.bakedStock)) bakedStock = parsed.bakedStock;
+          recipes = parsed.recipes;
+          if (parsed.accountsData) accountsData = parsed.accountsData;
+          activeTinIdx = 0;
+          initSelectors();
+          renderInventory();
+          renderLowStockOnly();
+          renderBakedStock();
+          renderAccounts();
+          renderActiveRecipe();
+          populateBakeOptions();
+          syncToFirebase();
+          alert('Full backup restored and synced!');
+        } catch (err) {
+          alert('Restore failed: ' + err.message);
+        } finally {
+          e.target.value = '';
+        }
+      };
+      reader.readAsText(file);
     }
 
     function deleteCurrentRecipe() {
@@ -3417,16 +3594,21 @@ Cool completely before slicing.</textarea>
       const list = [...tin.ingredients];
       if (flav.incName && flav.incQty > 0) list.push({ name: flav.incName, qty: flav.incQty, unit: 'g' });
 
+      const multInput = document.getElementById('bakeTinMultiplierInput');
+      const tinCount = Math.max(1, parseInt(multInput ? multInput.value : '1') || 1);
+
       list.forEach(item => {
+        const totalDeduct = (parseFloat(item.qty) || 0) * tinCount;
         const invItem = inventory.find(i => i.name.toLowerCase() === item.name.toLowerCase());
         const curr = invItem ? invItem.stock : 0;
+        const after = curr - totalDeduct;
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td class="p-2.5 font-semibold text-stone-800">${item.name}</td>
-          <td class="p-2.5 text-red-700 font-bold">-${item.qty} ${item.unit}</td>
+          <td class="p-2.5 text-red-700 font-bold">-${totalDeduct} ${item.unit} ${tinCount > 1 ? `<span class="text-[10px] text-stone-500">(${tinCount} tins)</span>` : ''}</td>
           <td class="p-2.5 text-stone-600">${curr} ${item.unit}</td>
-          <td class="p-2.5 font-bold ${curr - item.qty < 0 ? 'text-red-600' : 'text-stone-800'}">${curr - item.qty} ${item.unit}</td>
-          <td class="p-2.5">${curr - item.qty < 0 ? '<span class="text-red-700 font-bold">⚠️ Low</span>' : '<span class="text-emerald-700 font-bold">OK</span>'}</td>
+          <td class="p-2.5 font-bold ${after < 0 ? 'text-red-600' : 'text-stone-800'}">${after} ${item.unit}</td>
+          <td class="p-2.5">${after < 0 ? '<span class="text-red-700 font-bold">⚠️ Low</span>' : '<span class="text-emerald-700 font-bold">OK</span>'}</td>
         `;
         tbody.appendChild(tr);
       });
@@ -3437,14 +3619,16 @@ Cool completely before slicing.</textarea>
       const tin = rec.tinSizes[parseInt(document.getElementById('bakeTinSelect').value) || 0] || rec.tinSizes[0];
       const flav = rec.flavours.find(f => f.name === document.getElementById('bakeFlavourSelect').value) || rec.flavours[0];
       const storageType = document.getElementById('bakeStorageSelect').value === 'frozen' ? 'frozen' : 'fresh';
-      const qtyAdded = getTinBakeItemsCount(rec, tin);
+      const multInput = document.getElementById('bakeTinMultiplierInput');
+      const tinCount = Math.max(1, parseInt(multInput ? multInput.value : '1') || 1);
+      const qtyAdded = getTinBakeItemsCount(rec, tin) * tinCount;
 
       const list = [...tin.ingredients];
       if (flav.incName && flav.incQty > 0) list.push({ name: flav.incName, qty: flav.incQty, unit: 'g' });
 
       list.forEach(item => {
         const invItem = inventory.find(i => i.name.toLowerCase() === item.name.toLowerCase());
-        if (invItem) invItem.stock = Math.max(0, invItem.stock - item.qty);
+        if (invItem) invItem.stock = Math.max(0, invItem.stock - ((parseFloat(item.qty) || 0) * tinCount));
       });
 
       const bakedName = `${flav.name} ${rec.name} Slices`;
@@ -3468,7 +3652,14 @@ Cool completely before slicing.</textarea>
     function renderInventory() {
       const tbody = document.getElementById('inventoryBody');
       tbody.innerHTML = '';
-      inventory.forEach(item => {
+      const qEl = document.getElementById('rawStockSearchInput');
+      const query = qEl ? qEl.value.trim().toLowerCase() : '';
+      const filteredInv = inventory.filter(item => {
+        if (rawStockLowOnlyActive && item.stock > item.threshold) return false;
+        if (query && !item.name.toLowerCase().includes(query)) return false;
+        return true;
+      });
+      filteredInv.forEach(item => {
         const isLow = item.stock <= item.threshold;
         const packPrice = parseFloat(item.packPrice) || 0;
         const packSize = parseFloat(item.packSize) || 100;
