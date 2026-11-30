@@ -1505,14 +1505,26 @@ Cool completely before slicing.</textarea>
             else if (!Array.isArray(ehoData.diary)) ehoData.diary = Object.values(ehoData.diary);
             if (!ehoData.temps) ehoData.temps = [];
             else if (!Array.isArray(ehoData.temps)) ehoData.temps = Object.values(ehoData.temps);
-            if (ehoData.temps.length === 0) {
-              ehoData.temps = [...INITIAL_2026_TEMPS];
-            }
+            const existingTempKeys = new Set(ehoData.temps.filter(t => t).map(t => `${formatDateUK(t.date)}|${(t.month || '').toLowerCase()}`));
+            INITIAL_2026_TEMPS.forEach(seed => {
+              const key = `${formatDateUK(seed.date)}|${seed.month.toLowerCase()}`;
+              if (!existingTempKeys.has(key)) {
+                ehoData.temps.push(seed);
+                existingTempKeys.add(key);
+              }
+            });
             if (!ehoData.cleaning) ehoData.cleaning = [];
             else if (!Array.isArray(ehoData.cleaning)) ehoData.cleaning = Object.values(ehoData.cleaning);
-            if (ehoData.cleaning.length === 0) {
-              ehoData.cleaning = [...INITIAL_2026_CLEANING];
-            }
+            // Remove old placeholder sample rows if present, and merge any missing week+area entries from INITIAL_2026_CLEANING
+            ehoData.cleaning = ehoData.cleaning.filter(c => c && !['c_1', 'c_2', 'c_3'].includes(String(c.id)));
+            const existingClnKeys = new Set(ehoData.cleaning.map(c => `${(c.weekCommencing || '').trim()}|${(c.area || '').trim().toLowerCase()}|${(c.month || '').toLowerCase()}`));
+            INITIAL_2026_CLEANING.forEach(item => {
+              const key = `${(item.weekCommencing || '').trim()}|${(item.area || '').trim().toLowerCase()}|${(item.month || '').toLowerCase()}`;
+              if (!existingClnKeys.has(key)) {
+                ehoData.cleaning.push(item);
+                existingClnKeys.add(key);
+              }
+            });
           }
 
           if (cloudData.recipes) {
