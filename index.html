@@ -135,7 +135,10 @@
             <select id="flavourSelect" onchange="renderActiveRecipe()" class="border border-amber-300 bg-amber-50 rounded-lg px-3 py-2 text-xs font-bold text-amber-950"></select>
           </div>
         </div>
-        <button type="button" onclick="switchTab('baking')" class="bg-amber-700 hover:bg-amber-600 text-white text-xs px-4 py-2 rounded-lg font-bold shadow">Bake This Now →</button>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="deleteCurrentRecipe()" class="bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-800 text-xs px-3 py-2 rounded-lg font-bold transition">🗑️ Delete Recipe</button>
+          <button type="button" onclick="switchTab('baking')" class="bg-amber-700 hover:bg-amber-600 text-white text-xs px-4 py-2 rounded-lg font-bold shadow">Bake This Now →</button>
+        </div>
       </div>
 
       <div class="bg-white rounded-2xl shadow-sm border border-stone-200 overflow-hidden">
@@ -251,6 +254,24 @@
                 <span id="outSellPriceLabel" class="text-[11px] uppercase font-bold text-amber-300 block">Suggested Sell Price</span>
                 <span id="outSellPrice" class="text-xl font-extrabold text-white mt-0.5 block">£0.00</span>
                 <span id="outSellPriceBoth" class="text-[11px] text-amber-200 mt-0.5 block">Bake: £0.00 • Slice: £0.00</span>
+              </div>
+            </div>
+
+            <!-- ACTUAL SALE PRICE & ACTUAL PROFIT (£ AND %) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-amber-200">
+              <div class="bg-white rounded-xl p-3.5 border border-amber-300 shadow-xs">
+                <label for="actualSalePriceInput" id="actualSalePriceLabel" class="text-[11px] uppercase font-extrabold text-amber-900 block mb-1">Actual Sale Price (£)</label>
+                <input type="number" step="0.01" min="0" id="actualSalePriceInput" oninput="updateActualSalePriceInput()" class="w-full border border-stone-300 rounded-lg p-2 bg-stone-50 text-sm font-extrabold text-stone-900 outline-none focus:ring-2 focus:ring-amber-500" placeholder="0.00">
+                <span id="actualSalePriceSub" class="text-[11px] text-stone-500 mt-1 block">Enter your actual selling price</span>
+              </div>
+
+              <div class="bg-emerald-50/80 rounded-xl p-3.5 border border-emerald-300 shadow-xs flex flex-col justify-between">
+                <span class="text-[11px] uppercase font-extrabold text-emerald-900 block">Actual Profit (£ & %)</span>
+                <div class="flex flex-wrap items-baseline gap-2 mt-1">
+                  <span id="outActualProfitGBP" class="text-xl font-extrabold text-emerald-800">£0.00</span>
+                  <span id="outActualProfitPct" class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-950">0.0%</span>
+                </div>
+                <span id="outActualProfitDetail" class="text-[11px] text-emerald-700 mt-1 block">Based on actual sale price vs total cost</span>
               </div>
             </div>
           </div>
@@ -1046,6 +1067,7 @@
                 overheads: typeof r.overheads === 'number' ? r.overheads : 2.5,
                 profitPercent: pct,
                 slicesPerBake: typeof r.slicesPerBake === 'number' && r.slicesPerBake > 0 ? r.slicesPerBake : 16,
+                actualSalePriceBake: typeof r.actualSalePriceBake === 'number' ? r.actualSalePriceBake : 0,
                 bakingNotes: typeof r.bakingNotes === 'string' ? r.bakingNotes : ''
               };
             });
@@ -1409,6 +1431,68 @@
       document.getElementById('outSellPriceLabel').textContent = priceDisplayMode === 'slice' ? 'Sell Price Per Slice' : 'Sell Price Whole Bake';
       document.getElementById('outSellPrice').textContent = formatGBP(sellPriceBake / divisor);
       document.getElementById('outSellPriceBoth').textContent = `Bake: ${formatGBP(sellPriceBake)} • Slice (${slices}): ${formatGBP(sellPriceBake / slices)}`;
+
+      // Actual Sale Price & Actual Profit (£ and %)
+      const actualBakePrice = typeof rec.actualSalePriceBake === 'number' ? rec.actualSalePriceBake : 0;
+      const actualShownPrice = actualBakePrice / divisor;
+      const actualInputEl = document.getElementById('actualSalePriceInput');
+      if (actualInputEl && document.activeElement !== actualInputEl) {
+        actualInputEl.value = actualShownPrice > 0 ? actualShownPrice.toFixed(2) : '';
+      }
+
+      const actualSaleLabelEl = document.getElementById('actualSalePriceLabel');
+      if (actualSaleLabelEl) {
+        actualSaleLabelEl.textContent = priceDisplayMode === 'slice' ? 'Actual Sale Price Per Slice (£)' : 'Actual Sale Price Whole Bake (£)';
+      }
+
+      const costShown = totalCostBake / divisor;
+      const actualProfitShown = actualShownPrice - costShown;
+      const actualPctMarkup = costShown > 0 ? (actualProfitShown / costShown) * 100 : 0;
+      const actualPctMargin = actualShownPrice > 0 ? (actualProfitShown / actualShownPrice) * 100 : 0;
+
+      const profGbpEl = document.getElementById('outActualProfitGBP');
+      if (profGbpEl) {
+        profGbpEl.textContent = formatGBP(actualProfitShown);
+        profGbpEl.className = `text-xl font-extrabold ${actualProfitShown >= 0 ? 'text-emerald-800' : 'text-rose-700'}`;
+      }
+
+      const profPctEl = document.getElementById('outActualProfitPct');
+      if (profPctEl) {
+        profPctEl.textContent = `${actualPctMarkup.toFixed(1)}% markup`;
+        profPctEl.className = `text-xs font-extrabold px-2 py-0.5 rounded-full ${actualProfitShown >= 0 ? 'bg-emerald-200/80 text-emerald-950' : 'bg-rose-200/80 text-rose-950'}`;
+      }
+
+      const profDetailEl = document.getElementById('outActualProfitDetail');
+      if (profDetailEl) {
+        profDetailEl.textContent = `${suffix} • Margin: ${actualPctMargin.toFixed(1)}% • Sale ${formatGBP(actualShownPrice)} minus Cost ${formatGBP(costShown)}`;
+      }
+    }
+
+    function updateActualSalePriceInput() {
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (!rec) return;
+      const slices = Math.max(1, parseInt(document.getElementById('costSlices').value) || rec.slicesPerBake || 16);
+      const entered = Math.max(0, parseFloat(document.getElementById('actualSalePriceInput').value) || 0);
+      rec.actualSalePriceBake = priceDisplayMode === 'slice' ? (entered * slices) : entered;
+      recalculateRecipeCosting();
+      syncToFirebase();
+    }
+
+    function deleteCurrentRecipe() {
+      if (!Array.isArray(recipes) || recipes.length <= 1) {
+        return alert('You must keep at least one recipe in the app.');
+      }
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec) return;
+      if (!confirm(`Delete recipe "${rec.name}"?`)) return;
+
+      recipes = recipes.filter(r => r.id !== rec.id);
+      activeTinIdx = 0;
+      initSelectors();
+      renderActiveRecipe();
+      populateBakeOptions();
+      syncToFirebase();
     }
 
 
