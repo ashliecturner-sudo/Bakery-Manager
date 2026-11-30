@@ -1550,6 +1550,7 @@ Cool completely before slicing.</textarea>
             });
           }
 
+          initSelectors();
           renderInventory();
           renderLowStockOnly();
           renderBakedStock();
@@ -5995,8 +5996,67 @@ Cool completely before slicing.</textarea>
       checkDailyTempLogGate();
     });
   
-    // --- SINGLE & BULK PDF RECIPE IMPORTER ---
+    // --- SINGLE & BULK PDF RECIPE IMPORTER (WITH TIN-SIZE DETECTION & EDITABLE REVIEW MODAL) ---
     let pendingPdfRecipeDrafts = [];
+
+    function escapeHtmlAttr(val) {
+      return String(val === undefined || val === null ? '' : val)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function formatIngredientsToLines(ings) {
+      if (!Array.isArray(ings) || !ings.length) return '';
+      return ings.map(i => `${i.name}: ${i.qty} ${i.unit || 'g'}`).join('\n');
+    }
+
+    function parseLinesToIngredients(rawLines) {
+      const lines = String(rawLines || '')
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(Boolean);
+
+      const ingLineRegex = /^[-•*]?\s*(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?|eggs?)\s+(?:of\s+)?(.+)$/i;
+      const revIngRegex = /^[-•*]?\s*(.+?)\s*[-:]\s*(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?)?$/i;
+
+      const parsed = [];
+      lines.forEach(line => {
+        const m1 = line.match(ingLineRegex);
+        const m2 = !m1 ? line.match(revIngRegex) : null;
+        if (m1) {
+          parsed.push({
+            name: m1[3].trim(),
+            qty: parseFloat(m1[1]) || 0,
+            unit: m1[2].toLowerCase()
+          });
+        } else if (m2 && m2[1].trim().length > 0) {
+          parsed.push({
+            name: m2[1].trim(),
+            qty: parseFloat(m2[2]) || 0,
+            unit: (m2[3] || 'g').toLowerCase()
+          });
+        } else {
+          // Fallback: split by comma or colon if user typed freehand
+          const numMatch = line.match(/(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?)?/i);
+          if (numMatch) {
+            const qty = parseFloat(numMatch[1]) || 0;
+            const unit = (numMatch[2] || 'g').toLowerCase();
+            const namePart = line.replace(numMatch[0], '').replace(/[-:•*]/g, ' ').replace(/\s+/g, ' ').trim();
+            parsed.push({
+              name: namePart || 'Ingredient',
+              qty,
+              unit
+            });
+          } else {
+            parsed.push({ name: line, qty: 100, unit: 'g' });
+          }
+        }
+      });
+
+      return parsed.length ? parsed : [{ name: 'Main Ingredient', qty: 100, unit: 'g' }];
+    }
 
     function closePdfRecipeImportModal() {
       pendingPdfRecipeDrafts = [];
@@ -6015,7 +6075,6 @@ Cool completely before slicing.</textarea>
         for (let p = 1; p <= pdf.numPages; p++) {
           const page = await pdf.getPage(p);
           const content = await page.getTextContent();
-          // Group text items roughly by y-coordinate to preserve lines
           const items = (content.items || []).map(it => ({
             str: it.str || '',
             x: it.transform ? it.transform[4] : 0,
@@ -6041,6 +6100,19 @@ Cool completely before slicing.</textarea>
         return fullText.trim();
       }
       return '';
+    }
+
+    function detectTinHeaderFromLine(line) {
+      const s = String(line || '').trim();
+      if (!s || s.length > 80) return null;
+      // Match patterns like "9-inch Square Tray Bake", "9x14 Tray Bake", "8 inch round", "10\" cake tin", "Tin 1: ...", "For 9-inch tin"
+      const hasTinKeyword = /(\btin\b|\btray\s*bake\b|\bpan\b|\bround\b|\bsquare\b|\brectangular\b|\bshallow\b|\bdeep\b|\bsize\b|\b9\s*[x×by]\s*14\b|\d+\s*(?:-|\s)?inch(?:es)?\b|\d+\s*["”]\b)/i.test(s);
+      const isIngredientLine = /^[-•*]?\s*\d+(?:\.\d+)?\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?|eggs?)\b/i.test(s);
+      const isStepLine = /^(\d+[.)]|step\s+\d+|melt|whip|fold|bake|cool|preheat|mix|stir|pour|line\b)/i.test(s) && !hasTinKeyword;
+      if (hasTinKeyword && !isIngredientLine && !isStepLine) {
+        return s.replace(/^(?:for|tin|size|option)\s*[:\-]?\s*/i, '').trim() || s;
+      }
+      return null;
     }
 
     function parseRecipeTextToDraft(rawText, fileName) {
@@ -6074,12 +6146,28 @@ Cool completely before slicing.</textarea>
       const timeMatch = rawText.match(/(\d+\s*(?:-|to)\s*\d+\s*(?:mins?|minutes?|hrs?|hours?)|\d+\s*(?:mins?|minutes?|hrs?|hours?))/i);
       if (timeMatch) bakeTime = timeMatch[0].trim();
 
-      const ingredients = [];
+      const tinGroups = [];
+      let currentTinName = null;
+      let currentTinIngredients = [];
+
       const steps = [];
       let mode = 'auto';
 
       const ingLineRegex = /^[-•*]?\s*(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?|eggs?)\s+(?:of\s+)?(.+)$/i;
       const revIngRegex = /^[-•*]?\s*(.+?)\s*[-:]\s*(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?)?$/i;
+
+      function flushCurrentTin() {
+        if (currentTinIngredients.length > 0 || currentTinName) {
+          tinGroups.push({
+            name: currentTinName || (tinGroups.length === 0 ? '9-inch Square Tray Bake' : `Tin Size ${tinGroups.length + 1}`),
+            slicesPerBake: 16,
+            ingredients: currentTinIngredients.length
+              ? currentTinIngredients.slice()
+              : [{ name: 'Main Ingredient (Edit after import)', qty: 100, unit: 'g' }]
+          });
+        }
+        currentTinIngredients = [];
+      }
 
       lines.forEach(line => {
         if (/^ingredients?\s*:?$/i.test(line)) {
@@ -6091,17 +6179,27 @@ Cool completely before slicing.</textarea>
           return;
         }
 
+        const detectedTin = detectTinHeaderFromLine(line);
+        if (detectedTin && mode !== 'steps') {
+          if (currentTinIngredients.length > 0) {
+            flushCurrentTin();
+          }
+          currentTinName = detectedTin;
+          mode = 'ingredients';
+          return;
+        }
+
         const m1 = line.match(ingLineRegex);
         const m2 = !m1 ? line.match(revIngRegex) : null;
 
         if (mode !== 'steps' && m1) {
-          ingredients.push({
+          currentTinIngredients.push({
             name: m1[3].trim(),
             qty: parseFloat(m1[1]) || 0,
             unit: m1[2].toLowerCase()
           });
         } else if (mode !== 'steps' && m2 && m2[1].length < 45) {
-          ingredients.push({
+          currentTinIngredients.push({
             name: m2[1].trim(),
             qty: parseFloat(m2[2]) || 0,
             unit: (m2[3] || 'g').toLowerCase()
@@ -6111,9 +6209,34 @@ Cool completely before slicing.</textarea>
         }
       });
 
-      if (ingredients.length === 0) {
-        ingredients.push({ name: 'Main Ingredient (Edit after import)', qty: 100, unit: 'g' });
+      if (currentTinIngredients.length > 0 || tinGroups.length === 0) {
+        flushCurrentTin();
       }
+
+      // If no explicit tin headers were found in the PDF, create the 2 standard bake tin sizes (like brownie)
+      // scaled proportionally so tin-size recipes are ready right away and editable in the review box.
+      let tinSizes = tinGroups;
+      if (tinSizes.length === 1 && !currentTinName) {
+        const baseIngs = tinSizes[0].ingredients;
+        const scaled9x14 = baseIngs.map(i => ({
+          name: i.name,
+          qty: i.unit === 'units' ? Math.max(1, Math.round(i.qty * 1.6)) : Math.round(i.qty * 1.65),
+          unit: i.unit
+        }));
+        tinSizes = [
+          {
+            name: '9-inch Square Tray Bake',
+            slicesPerBake: 16,
+            ingredients: baseIngs
+          },
+          {
+            name: '9x14 Tray Bake',
+            slicesPerBake: 24,
+            ingredients: scaled9x14
+          }
+        ];
+      }
+
       if (steps.length === 0) {
         steps.push(rawText.trim() ? rawText.trim().slice(0, 600) : `Imported from ${fileName} — add method steps here.`);
       }
@@ -6127,22 +6250,40 @@ Cool completely before slicing.</textarea>
         hours: 1.5,
         overheads: 2.50,
         profitPercent: 40,
-        slicesPerBake: 16,
+        slicesPerBake: tinSizes[0]?.slicesPerBake || 16,
         bakingNotes: `Imported from PDF: ${fileName}`,
-        tinSizes: [
-          {
-            name: 'Standard Tin',
-            ingredients
-          }
-        ],
+        tinSizes,
         flavours: [
           { name: 'Plain / Base', incName: '', incQty: 0 }
         ],
         steps,
         sourceFileName: fileName,
         rawText: rawText || '',
-        selected: true
+        selected: true,
+        createSeparatePerTin: true
       };
+    }
+
+    function addDraftTin(draftIdx) {
+      const d = pendingPdfRecipeDrafts[draftIdx];
+      if (!d) return;
+      if (!Array.isArray(d.tinSizes)) d.tinSizes = [];
+      const baseIngs = (d.tinSizes[0] && Array.isArray(d.tinSizes[0].ingredients) && d.tinSizes[0].ingredients.length)
+        ? d.tinSizes[0].ingredients.map(i => ({ ...i }))
+        : [{ name: 'Main Ingredient', qty: 100, unit: 'g' }];
+      d.tinSizes.push({
+        name: `Tin Size ${d.tinSizes.length + 1}`,
+        slicesPerBake: 16,
+        ingredients: baseIngs
+      });
+      renderPdfRecipeImportModal();
+    }
+
+    function removeDraftTin(draftIdx, tinIdx) {
+      const d = pendingPdfRecipeDrafts[draftIdx];
+      if (!d || !Array.isArray(d.tinSizes) || d.tinSizes.length <= 1) return;
+      d.tinSizes.splice(tinIdx, 1);
+      renderPdfRecipeImportModal();
     }
 
     async function handleRecipePdfUpload(e) {
@@ -6168,40 +6309,89 @@ Cool completely before slicing.</textarea>
     function renderPdfRecipeImportModal() {
       const mod = document.getElementById('pdfRecipeImportModal');
       const listEl = document.getElementById('pdfRecipePreviewList');
-      const countEl = document.getElementById('pdfRecipeImportCountLabel');
       if (!mod || !listEl) return;
 
       listEl.innerHTML = '';
       pendingPdfRecipeDrafts.forEach((d, idx) => {
         const card = document.createElement('div');
-        card.className = 'border border-stone-200 rounded-xl p-4 bg-stone-50 space-y-3';
-        const ingSummary = (d.tinSizes[0] && d.tinSizes[0].ingredients || [])
-          .map(i => `${i.name}: ${i.qty} ${i.unit}`).join(', ');
+        card.className = 'border border-stone-300 rounded-2xl p-4 bg-stone-50 space-y-4';
+
+        const tinsHtml = (d.tinSizes || []).map((t, tIdx) => {
+          const ingTextLines = formatIngredientsToLines(t.ingredients);
+          return `
+            <div class="bg-white border border-stone-200 rounded-xl p-3 space-y-2">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <div class="flex-1 min-w-[180px]">
+                  <label class="block font-bold text-stone-700 text-[11px] mb-0.5">Tin / Bake Size Name</label>
+                  <input type="text" value="${escapeHtmlAttr(t.name)}" oninput="pendingPdfRecipeDrafts[${idx}].tinSizes[${tIdx}].name = this.value" class="w-full border border-stone-300 rounded-lg px-2.5 py-1.5 bg-stone-50 font-bold text-xs">
+                </div>
+                <div class="w-28">
+                  <label class="block font-bold text-stone-700 text-[11px] mb-0.5">Slices / Bake</label>
+                  <input type="number" min="1" step="1" value="${t.slicesPerBake || d.slicesPerBake || 16}" oninput="pendingPdfRecipeDrafts[${idx}].tinSizes[${tIdx}].slicesPerBake = Math.max(1, parseInt(this.value, 10) || 16)" class="w-full border border-stone-300 rounded-lg px-2.5 py-1.5 bg-stone-50 font-bold text-xs">
+                </div>
+                ${(d.tinSizes.length > 1) ? `<button type="button" onclick="removeDraftTin(${idx}, ${tIdx})" class="mt-4 bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-800 px-2.5 py-1.5 rounded-lg font-bold text-[11px]">✕ Tin</button>` : ''}
+              </div>
+              <div>
+                <label class="block font-bold text-stone-700 text-[11px] mb-0.5">Ingredients for This Tin (One Per Line: Name: Qty unit)</label>
+                <textarea rows="4" oninput="pendingPdfRecipeDrafts[${idx}].tinSizes[${tIdx}].ingredients = parseLinesToIngredients(this.value)" class="w-full border border-stone-300 rounded-lg p-2 bg-stone-50 font-mono text-[11px] outline-none focus:ring-2 focus:ring-amber-500">${escapeHtmlAttr(ingTextLines)}</textarea>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const stepsText = Array.isArray(d.steps) ? d.steps.join('\n') : String(d.steps || '');
+
         card.innerHTML = `
-          <div class="flex flex-wrap justify-between items-center gap-2">
-            <label class="flex items-center gap-2 font-extrabold text-stone-900">
+          <div class="flex flex-wrap justify-between items-center gap-2 border-b border-stone-200 pb-2.5">
+            <label class="flex items-center gap-2 font-extrabold text-stone-900 text-xs">
               <input type="checkbox" ${d.selected ? 'checked' : ''} onchange="pendingPdfRecipeDrafts[${idx}].selected = this.checked; updatePdfImportCount();" class="w-4 h-4 accent-emerald-700">
-              <span>${d.sourceFileName}</span>
+              <span>${escapeHtmlAttr(d.sourceFileName)}</span>
             </label>
-            <span class="text-[11px] bg-amber-100 text-amber-950 px-2 py-0.5 rounded-full font-bold">${d.ovenTemp} • ${d.bakeTime}</span>
+            <label class="flex items-center gap-1.5 text-[11px] font-bold text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-lg cursor-pointer">
+              <input type="checkbox" ${d.createSeparatePerTin !== false ? 'checked' : ''} onchange="pendingPdfRecipeDrafts[${idx}].createSeparatePerTin = this.checked" class="w-3.5 h-3.5 accent-amber-700">
+              <span>Create separate recipe per tin size</span>
+            </label>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div class="sm:col-span-2">
-              <label class="block font-bold text-stone-700 mb-1">Recipe Title</label>
-              <input type="text" value="${d.name.replace(/"/g, '&quot;')}" oninput="pendingPdfRecipeDrafts[${idx}].name = this.value" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+              <label class="block font-bold text-stone-700 mb-1">Base Recipe Title</label>
+              <input type="text" value="${escapeHtmlAttr(d.name)}" oninput="pendingPdfRecipeDrafts[${idx}].name = this.value" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
             </div>
             <div>
-              <label class="block font-bold text-stone-700 mb-1">Oven / Bake Time</label>
-              <input type="text" value="${(d.ovenTemp + ' | ' + d.bakeTime).replace(/"/g, '&quot;')}" oninput="const parts = this.value.split('|'); pendingPdfRecipeDrafts[${idx}].ovenTemp = (parts[0]||'160°C Fan').trim(); pendingPdfRecipeDrafts[${idx}].bakeTime = (parts[1]||'20-30 mins').trim();" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+              <label class="block font-bold text-stone-700 mb-1">Oven Temp</label>
+              <input type="text" value="${escapeHtmlAttr(d.ovenTemp)}" oninput="pendingPdfRecipeDrafts[${idx}].ovenTemp = this.value" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+            </div>
+            <div>
+              <label class="block font-bold text-stone-700 mb-1">Bake Time</label>
+              <input type="text" value="${escapeHtmlAttr(d.bakeTime)}" oninput="pendingPdfRecipeDrafts[${idx}].bakeTime = this.value" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+            </div>
+            <div>
+              <label class="block font-bold text-stone-700 mb-1">Profit (%)</label>
+              <input type="number" step="0.1" min="0" value="${d.profitPercent ?? 40}" oninput="pendingPdfRecipeDrafts[${idx}].profitPercent = parseFloat(this.value) || 0" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+            </div>
+            <div>
+              <label class="block font-bold text-stone-700 mb-1">Overheads (£)</label>
+              <input type="number" step="0.01" min="0" value="${d.overheads ?? 2.5}" oninput="pendingPdfRecipeDrafts[${idx}].overheads = parseFloat(this.value) || 0" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
             </div>
           </div>
-          <div>
-            <span class="font-bold text-stone-700 block mb-1">Detected Ingredients (${(d.tinSizes[0] && d.tinSizes[0].ingredients.length) || 0}):</span>
-            <p class="text-stone-600 bg-white border border-stone-200 rounded-lg p-2">${ingSummary || 'None detected'}</p>
+
+          <div class="space-y-2">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-stone-800">Tin / Bake Sizes &amp; Ingredients (${(d.tinSizes || []).length})</span>
+              <button type="button" onclick="addDraftTin(${idx})" class="bg-stone-800 hover:bg-stone-700 text-white px-2.5 py-1 rounded-lg font-bold text-[11px]">+ Add Tin Size</button>
+            </div>
+            <div class="space-y-2.5">${tinsHtml}</div>
           </div>
+
           <div>
-            <span class="font-bold text-stone-700 block mb-1">Detected Method Steps (${d.steps.length}):</span>
-            <p class="text-stone-600 bg-white border border-stone-200 rounded-lg p-2 whitespace-pre-line max-h-28 overflow-y-auto">${d.steps.join('\n')}</p>
+            <label class="block font-bold text-stone-700 mb-1">Method Steps (One Per Line)</label>
+            <textarea rows="4" oninput="pendingPdfRecipeDrafts[${idx}].steps = this.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)" class="w-full border border-stone-300 rounded-lg p-2 bg-white text-xs">${escapeHtmlAttr(stepsText)}</textarea>
+          </div>
+
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">Baking Notes</label>
+            <input type="text" value="${escapeHtmlAttr(d.bakingNotes)}" oninput="pendingPdfRecipeDrafts[${idx}].bakingNotes = this.value" class="w-full border border-stone-300 rounded-lg p-2 bg-white text-xs">
           </div>
         `;
         listEl.appendChild(card);
@@ -6222,23 +6412,72 @@ Cool completely before slicing.</textarea>
       const chosen = pendingPdfRecipeDrafts.filter(d => d.selected);
       if (!chosen.length) return alert('Please keep at least one recipe ticked to import.');
 
-      chosen.forEach(d => {
-        const cleanRec = {
-          id: d.id,
-          name: (d.name || d.sourceFileName || 'Imported Recipe').trim(),
-          ovenTemp: d.ovenTemp || '160°C Fan',
-          bakeTime: d.bakeTime || '20-30 mins',
-          ratePerHour: d.ratePerHour,
-          hours: d.hours,
-          overheads: d.overheads,
-          profitPercent: d.profitPercent,
-          slicesPerBake: d.slicesPerBake,
-          bakingNotes: d.bakingNotes,
-          tinSizes: d.tinSizes,
-          flavours: d.flavours,
-          steps: d.steps
-        };
-        recipes.push(cleanRec);
+      let createdCount = 0;
+
+      chosen.forEach((d, dIdx) => {
+        const baseName = (d.name || d.sourceFileName || 'Imported Recipe').trim();
+        const ovenTemp = (d.ovenTemp || '160°C Fan').trim();
+        const bakeTime = (d.bakeTime || '20-30 mins').trim();
+        const steps = Array.isArray(d.steps) && d.steps.length
+          ? d.steps
+          : ['Prepare ingredients, bake until set, and cool before slicing.'];
+        const tins = Array.isArray(d.tinSizes) && d.tinSizes.length
+          ? d.tinSizes.map((t, tIdx) => ({
+              name: (t.name || `Tin Size ${tIdx + 1}`).trim(),
+              slicesPerBake: Math.max(1, parseInt(t.slicesPerBake, 10) || d.slicesPerBake || 16),
+              ingredients: Array.isArray(t.ingredients) && t.ingredients.length
+                ? t.ingredients
+                : [{ name: 'Main Ingredient', qty: 100, unit: 'g' }]
+            }))
+          : [{ name: '9-inch Square Tray Bake', slicesPerBake: 16, ingredients: [{ name: 'Main Ingredient', qty: 100, unit: 'g' }] }];
+
+        if (d.createSeparatePerTin !== false && tins.length > 1) {
+          // Create separate recipe entries per tin size (matching brownie tin variants) while keeping tinSizes accessible
+          tins.forEach((tinObj, tIdx) => {
+            recipes.push({
+              id: `rec_pdf_${Date.now()}_${dIdx}_${tIdx}_${Math.random().toString(36).slice(2, 6)}`,
+              name: `${baseName} (${tinObj.name})`,
+              ovenTemp,
+              bakeTime,
+              ratePerHour: typeof d.ratePerHour === 'number' ? d.ratePerHour : 12.00,
+              hours: typeof d.hours === 'number' ? d.hours : 1.5,
+              overheads: typeof d.overheads === 'number' ? d.overheads : 2.50,
+              profitPercent: typeof d.profitPercent === 'number' ? d.profitPercent : 40,
+              slicesPerBake: tinObj.slicesPerBake,
+              bakingNotes: d.bakingNotes || `Imported from PDF: ${d.sourceFileName || baseName}`,
+              tinSizes: [
+                {
+                  name: tinObj.name,
+                  ingredients: tinObj.ingredients
+                }
+              ],
+              flavours: Array.isArray(d.flavours) && d.flavours.length
+                ? d.flavours
+                : [{ name: 'Plain / Base', incName: '', incQty: 0 }],
+              steps
+            });
+            createdCount++;
+          });
+        } else {
+          recipes.push({
+            id: `rec_pdf_${Date.now()}_${dIdx}_${Math.random().toString(36).slice(2, 6)}`,
+            name: baseName,
+            ovenTemp,
+            bakeTime,
+            ratePerHour: typeof d.ratePerHour === 'number' ? d.ratePerHour : 12.00,
+            hours: typeof d.hours === 'number' ? d.hours : 1.5,
+            overheads: typeof d.overheads === 'number' ? d.overheads : 2.50,
+            profitPercent: typeof d.profitPercent === 'number' ? d.profitPercent : 40,
+            slicesPerBake: tins[0].slicesPerBake,
+            bakingNotes: d.bakingNotes || `Imported from PDF: ${d.sourceFileName || baseName}`,
+            tinSizes: tins.map(t => ({ name: t.name, ingredients: t.ingredients })),
+            flavours: Array.isArray(d.flavours) && d.flavours.length
+              ? d.flavours
+              : [{ name: 'Plain / Base', incName: '', incQty: 0 }],
+            steps
+          });
+          createdCount++;
+        }
       });
 
       const lastImported = recipes[recipes.length - 1];
@@ -6251,8 +6490,9 @@ Cool completely before slicing.</textarea>
       populateBakeOptions();
       if (typeof renderEhoAllergenMatrix === 'function') renderEhoAllergenMatrix();
       if (typeof syncToFirebase === 'function') syncToFirebase();
-      alert(`Imported ${chosen.length} PDF recipe(s) successfully.`);
+      alert(`Saved ${createdCount} recipe(s) successfully.`);
     }
-  </script>
+
+    </script>
 </body>
 </html>
