@@ -65,6 +65,7 @@
         <button type="button" onclick="switchTab('inventory')" id="tabBtn-inventory" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">📦 All Raw Stock</button>
         <button type="button" onclick="switchTab('baked')" id="tabBtn-baked" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">🍰 Baked Stock</button>
         <button type="button" onclick="switchTab('accounts')" id="tabBtn-accounts" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">💼 Accounts & Tax</button>
+        <button type="button" onclick="switchTab('eho')" id="tabBtn-eho" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">🛡️ EHO Compliance</button>
       </div>
     </nav>
   </header>
@@ -229,6 +230,107 @@
                   <span id="outActualProfitPct" class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-950">0.0%</span>
                 </div>
                 <span id="outActualProfitDetail" class="text-[11px] text-emerald-700 mt-1 block">Based on actual sale price vs total cost</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+          <!-- ALLERGEN TRACKING (14 UK ALLERGENS) -->
+          <div class="bg-white border-2 border-amber-300/80 rounded-2xl p-5 space-y-4">
+            <div class="flex flex-wrap justify-between items-center gap-3 border-b border-amber-100 pb-3">
+              <div>
+                <span class="text-[11px] uppercase tracking-wider font-extrabold text-amber-800">UK 14 Allergens & Cross-Contamination</span>
+                <h3 class="text-lg font-bold text-stone-900 font-serif-title">Allergen Tracking for This Recipe</h3>
+                <p class="text-xs text-stone-600">Toggle allergens present in this recipe or marked as "May Contain" (cross-contact). Auto-syncs to the EHO Allergen Matrix.</p>
+              </div>
+              <div id="recipeAllergenSummaryBadges" class="flex flex-wrap gap-1.5 text-[11px]"></div>
+            </div>
+
+            <div id="recipeAllergenGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs"></div>
+          </div>
+
+          <!-- NATASHA'S LAW (PPDS) LABEL UPLOAD, STORAGE & MUNBYN LABEL PRINTER -->
+          <div class="bg-stone-50 border-2 border-stone-300 rounded-2xl p-5 space-y-4">
+            <div class="flex flex-wrap justify-between items-center gap-3 border-b border-stone-200 pb-3">
+              <div>
+                <span class="text-[11px] uppercase tracking-wider font-extrabold text-amber-800">PPDS / Natasha's Law Label Vault & Munbyn Print</span>
+                <h3 class="text-lg font-bold text-stone-900 font-serif-title">Natasha's Law Compliant Labels</h3>
+                <p class="text-xs text-stone-600">Upload label artwork/PDF/image or auto-generate a Natasha's Law label from this recipe's ingredients & allergens, then print to your Munbyn label printer.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <label for="natashaLabelFileInput" class="cursor-pointer bg-amber-700 hover:bg-amber-600 text-white px-3.5 py-2 rounded-lg font-bold shadow transition flex items-center gap-1.5">
+                  <span>📤</span> Upload Label
+                </label>
+                <input type="file" id="natashaLabelFileInput" accept="image/*,.pdf,.html,.txt" class="hidden" onchange="handleNatashaLabelUpload(event)">
+                <button type="button" onclick="generateNatashaLabelFromRecipe()" class="bg-stone-800 hover:bg-stone-700 text-white px-3.5 py-2 rounded-lg font-bold transition">
+                  ✨ Auto-Fill Label
+                </button>
+                <button type="button" onclick="printNatashaLabelForMunbyn()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg font-extrabold shadow transition flex items-center gap-1.5">
+                  <span>🖨️</span> Print Munbyn Label
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+              <div class="space-y-3 bg-white p-4 rounded-xl border border-stone-200">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label for="munbynLabelSizeSelect" class="block font-bold text-stone-700 mb-1">Munbyn Label Format</label>
+                    <select id="munbynLabelSizeSelect" onchange="updateNatashaLabelField()" class="w-full border border-stone-300 rounded-lg p-2 bg-stone-50 font-bold">
+                      <option value="57mm x 32mm">57mm × 32mm Thermal</option>
+                      <option value="50mm x 30mm">50mm × 30mm Thermal</option>
+                      <option value="100mm x 150mm" selected>100mm × 150mm (4"×6" PPDS)</option>
+                      <option value="80mm x 50mm">80mm × 50mm Thermal</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="natashaBatchBestBeforeInput" class="block font-bold text-stone-700 mb-1">Best Before / Batch Info</label>
+                    <input type="text" id="natashaBatchBestBeforeInput" oninput="updateNatashaLabelField()" class="w-full border border-stone-300 rounded-lg p-2 bg-stone-50 font-bold" placeholder="e.g. Best Before: 05/12/2026 • Batch #01">
+                  </div>
+                </div>
+
+                <div>
+                  <label for="natashaLabelTitleInput" class="block font-bold text-stone-700 mb-1">Product Name on Label</label>
+                  <input type="text" id="natashaLabelTitleInput" oninput="updateNatashaLabelField()" class="w-full border border-stone-300 rounded-lg p-2 bg-stone-50 font-bold">
+                </div>
+
+                <div>
+                  <label for="natashaLabelIngredientsInput" class="block font-bold text-stone-700 mb-1">Full Ingredients List (with Allergens Highlighted)</label>
+                  <textarea id="natashaLabelIngredientsInput" rows="4" oninput="updateNatashaLabelField()" class="w-full border border-stone-300 rounded-lg p-2.5 bg-stone-50 font-medium" placeholder="Ingredients listed in descending order of weight..."></textarea>
+                </div>
+
+                <div id="natashaUploadedAssetBar" class="hidden flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  <span id="natashaUploadedAssetName" class="font-bold text-amber-950 truncate">Uploaded label file</span>
+                  <button type="button" onclick="clearNatashaUploadedAsset()" class="text-rose-700 hover:text-rose-900 font-bold text-[11px]">Remove</button>
+                </div>
+              </div>
+
+              <!-- LIVE MUNBYN PPDS LABEL PREVIEW CARD -->
+              <div class="bg-white border-2 border-dashed border-stone-400 rounded-xl p-4 flex flex-col justify-between">
+                <div id="natashaLabelPreviewCard" class="space-y-2 text-stone-900">
+                  <div class="flex justify-between items-start border-b border-stone-300 pb-1.5">
+                    <div>
+                      <span class="text-[10px] font-extrabold uppercase tracking-wider text-stone-600 block">Ashlie Bakes Cakes • PPDS</span>
+                      <h4 id="previewLabelName" class="text-base font-extrabold text-stone-950">Gluten Free Plain Chocolate Brownie</h4>
+                    </div>
+                    <span id="previewLabelSizeTag" class="text-[10px] font-bold bg-stone-100 border border-stone-300 px-2 py-0.5 rounded">100mm × 150mm</span>
+                  </div>
+                  <div>
+                    <span class="text-[10px] font-extrabold uppercase text-stone-600 block">Ingredients:</span>
+                    <p id="previewLabelIngredients" class="text-xs leading-snug text-stone-800 mt-0.5"></p>
+                  </div>
+                  <div class="bg-amber-50 border border-amber-300 rounded-lg p-2">
+                    <span class="text-[10px] font-extrabold uppercase text-amber-950 block">Allergens:</span>
+                    <p id="previewLabelAllergens" class="text-xs font-extrabold text-stone-950 mt-0.5"></p>
+                  </div>
+                  <div id="previewLabelUploadedImgWrap" class="hidden pt-1">
+                    <img id="previewLabelUploadedImg" alt="Uploaded label artwork" class="max-h-32 rounded border border-stone-200 object-contain mx-auto">
+                  </div>
+                </div>
+                <div class="pt-2 border-t border-stone-100 flex justify-between items-center text-[11px] text-stone-500 mt-3">
+                  <span id="previewLabelBestBefore">Best Before: —</span>
+                  <span>Stored per recipe</span>
+                </div>
               </div>
             </div>
           </div>
@@ -731,6 +833,173 @@
     </section>
 
   
+    <!-- TAB 6: EHO COMPLIANCE (SFBB WEEKLY DIARY, FRIDGE/FREEZER TEMPS, CLEANING LOGS & ALLERGEN MATRIX) -->
+    <section id="tab-eho" aria-label="EHO Compliance" class="hidden space-y-5">
+      <div class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-stone-200 space-y-6">
+
+        <!-- EHO HEADER & SUB-CATEGORY SWITCHER -->
+        <div class="flex flex-wrap justify-between items-start gap-4 border-b border-stone-200 pb-4">
+          <div>
+            <span class="text-xs uppercase tracking-wider text-amber-700 font-bold">Safer Food Better Business (SFBB) & Food Safety</span>
+            <h2 class="text-2xl font-bold text-stone-900 font-serif-title mt-1">🛡️ EHO Compliance & Allergen Matrix</h2>
+            <p class="text-xs text-stone-500 mt-1">Manage SFBB weekly diary logs, fridge/freezer temperature logs, cleaning schedules, and your market allergen matrix.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+            <button type="button" id="ehoSubBtn-diary" onclick="setEhoSubtab('diary')" class="storage-pill active px-3.5 py-2 rounded-lg transition">📓 SFBB Weekly Diary</button>
+            <button type="button" id="ehoSubBtn-temps" onclick="setEhoSubtab('temps')" class="storage-pill px-3.5 py-2 rounded-lg text-stone-700 hover:bg-stone-100 transition">🌡️ Fridge & Freezer Temps</button>
+            <button type="button" id="ehoSubBtn-cleaning" onclick="setEhoSubtab('cleaning')" class="storage-pill px-3.5 py-2 rounded-lg text-stone-700 hover:bg-stone-100 transition">🧹 Cleaning Logs</button>
+            <button type="button" id="ehoSubBtn-matrix" onclick="setEhoSubtab('matrix')" class="storage-pill px-3.5 py-2 rounded-lg text-stone-700 hover:bg-stone-100 transition">📊 Allergen Matrix & Market Print</button>
+          </div>
+        </div>
+
+        <!-- SHARED TAX YEAR & MONTH BAR (MATCHING ACCOUNTS & TAX TAB FOR DIARY, TEMPS & CLEANING) -->
+        <div id="ehoTaxMonthBar" class="space-y-3 bg-stone-50 p-4 rounded-xl border border-stone-200">
+          <div class="flex flex-wrap justify-between items-center gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-bold text-stone-700 uppercase tracking-wide">UK Tax Year:</span>
+              <div id="ehoTaxYearButtons" class="flex flex-wrap gap-1.5"></div>
+              <button type="button" onclick="addNewEhoTaxYearPrompt()" class="text-xs bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold px-2.5 py-1.5 rounded-lg transition">+ New Year</button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <label for="ehoUploadInput" class="cursor-pointer bg-emerald-700 hover:bg-emerald-600 text-white text-xs px-3.5 py-2 rounded-lg font-bold shadow transition flex items-center gap-1.5">
+                <span>📤</span> Upload SFBB / Sheet / CSV
+              </label>
+              <input type="file" id="ehoUploadInput" accept=".csv,.tsv,.txt,.xlsx,.xls" class="hidden" onchange="handleEhoFileUpload(event)">
+              <button type="button" onclick="exportEhoMonthCSV()" class="bg-stone-800 hover:bg-stone-700 text-white text-xs px-3.5 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
+                <span>📥</span> Export Month
+              </button>
+              <button type="button" onclick="exportEhoYearCSV()" class="bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs px-3.5 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
+                <span>📊</span> Export Year
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto pb-1">
+            <div id="ehoMonthButtonsRow" class="flex gap-1.5 min-w-max"></div>
+          </div>
+        </div>
+
+        <!-- SUB-VIEW 1: SFBB WEEKLY DIARY LOGS -->
+        <div id="ehoView-diary" class="space-y-4">
+          <div class="flex flex-wrap justify-between items-center gap-3 bg-stone-900 text-white p-4 rounded-xl">
+            <div>
+              <span id="ehoDiaryMonthBadge" class="bg-amber-600 text-white text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full">April • 2026/27</span>
+              <h3 class="text-lg font-bold font-serif-title mt-1">SFBB Weekly Diary Logs</h3>
+            </div>
+            <button type="button" onclick="addEhoDiaryEntry()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-4 py-2 rounded-lg font-bold shadow transition">
+              + Add Weekly Diary Log
+            </button>
+          </div>
+
+          <div class="overflow-x-auto border border-stone-200 rounded-xl">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead class="bg-stone-100 text-stone-700 uppercase font-semibold">
+                <tr>
+                  <th class="p-2.5">Week Commencing</th>
+                  <th class="p-2.5">SFBB Checks / Notes</th>
+                  <th class="p-2.5">Issues / Corrective Action</th>
+                  <th class="p-2.5">Signed By</th>
+                  <th class="p-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="ehoDiaryTableBody" class="divide-y divide-stone-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SUB-VIEW 2: FRIDGE & FREEZER TEMPERATURE LOGS -->
+        <div id="ehoView-temps" class="hidden space-y-4">
+          <div class="flex flex-wrap justify-between items-center gap-3 bg-stone-900 text-white p-4 rounded-xl">
+            <div>
+              <span id="ehoTempsMonthBadge" class="bg-amber-600 text-white text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full">April • 2026/27</span>
+              <h3 class="text-lg font-bold font-serif-title mt-1">Fridge & Freezer Temperature Logs</h3>
+            </div>
+            <button type="button" onclick="addEhoTempRow()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-4 py-2 rounded-lg font-bold shadow transition">
+              + Add Temp Reading
+            </button>
+          </div>
+
+          <div class="overflow-x-auto border border-stone-200 rounded-xl">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead class="bg-stone-100 text-stone-700 uppercase font-semibold">
+                <tr>
+                  <th class="p-2.5">Date</th>
+                  <th class="p-2.5">Fridge 1 AM (°C)</th>
+                  <th class="p-2.5">Fridge 1 PM (°C)</th>
+                  <th class="p-2.5">Freezer 1 AM (°C)</th>
+                  <th class="p-2.5">Freezer 1 PM (°C)</th>
+                  <th class="p-2.5">Checked By</th>
+                  <th class="p-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="ehoTempsTableBody" class="divide-y divide-stone-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SUB-VIEW 3: CLEANING SCHEDULE LOGS -->
+        <div id="ehoView-cleaning" class="hidden space-y-4">
+          <div class="flex flex-wrap justify-between items-center gap-3 bg-stone-900 text-white p-4 rounded-xl">
+            <div>
+              <span id="ehoCleaningMonthBadge" class="bg-amber-600 text-white text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full">April • 2026/27</span>
+              <h3 class="text-lg font-bold font-serif-title mt-1">Kitchen Cleaning Schedule & Logs</h3>
+            </div>
+            <button type="button" onclick="addEhoCleaningRow()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-4 py-2 rounded-lg font-bold shadow transition">
+              + Add Area / Week
+            </button>
+          </div>
+
+          <div class="overflow-x-auto border border-stone-200 rounded-xl">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead class="bg-stone-100 text-stone-700 uppercase font-semibold">
+                <tr>
+                  <th class="p-2.5">Area / Item</th>
+                  <th class="p-2.5">Frequency</th>
+                  <th class="p-2.5 text-center">Mon</th>
+                  <th class="p-2.5 text-center">Tue</th>
+                  <th class="p-2.5 text-center">Wed</th>
+                  <th class="p-2.5 text-center">Thu</th>
+                  <th class="p-2.5 text-center">Fri</th>
+                  <th class="p-2.5 text-center">Sat</th>
+                  <th class="p-2.5 text-center">Sun</th>
+                  <th class="p-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="ehoCleaningTableBody" class="divide-y divide-stone-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SUB-VIEW 4: ALLERGEN MATRIX & MARKET PRINTABLE EXPORT -->
+        <div id="ehoView-matrix" class="hidden space-y-5">
+          <div class="flex flex-wrap justify-between items-center gap-3 bg-amber-50 border border-amber-200 rounded-xl p-4">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-900 block">Cross-Referenced From Recipes Tab</span>
+              <h3 class="text-lg font-bold text-stone-900 font-serif-title">Allergen Matrix & Market Stall Sheet Generator</h3>
+              <p class="text-xs text-stone-600">Select the recipes you are bringing to a market or event, then export a clean printable allergen sheet for those selected items.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <button type="button" onclick="selectAllMatrixRecipes(true)" class="bg-stone-200 hover:bg-stone-300 text-stone-800 px-3 py-1.5 rounded-lg font-bold transition">Select All</button>
+              <button type="button" onclick="selectAllMatrixRecipes(false)" class="bg-stone-200 hover:bg-stone-300 text-stone-800 px-3 py-1.5 rounded-lg font-bold transition">Clear All</button>
+              <button type="button" onclick="printSelectedMarketAllergenSheet()" class="bg-amber-700 hover:bg-amber-600 text-white px-4 py-2 rounded-lg font-extrabold shadow transition flex items-center gap-1.5">
+                <span>🖨️</span> Print Selected Market Sheet
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto border border-stone-200 rounded-xl">
+            <table class="w-full text-left text-[11px] border-collapse">
+              <thead id="ehoAllergenMatrixHead" class="bg-stone-900 text-white uppercase font-semibold"></thead>
+              <tbody id="ehoAllergenMatrixBody" class="divide-y divide-stone-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
   <!-- MODAL: OCR RECEIPT SCANNING SPINNER -->
   <div id="ocrLoadingModal" class="hidden fixed inset-0 bg-stone-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-xs w-full p-6 text-center space-y-3 shadow-2xl border border-stone-200">
@@ -1196,6 +1465,16 @@ Cool completely before slicing.</textarea>
             if (!accountsData.currentMonth) accountsData.currentMonth = 'April';
           }
 
+          if (cloudData.ehoData) {
+            ehoData = cloudData.ehoData;
+            if (!ehoData.taxYears) ehoData.taxYears = ['2026/27', '2025/26'];
+            if (!ehoData.currentTaxYear) ehoData.currentTaxYear = '2026/27';
+            if (!ehoData.currentMonth) ehoData.currentMonth = 'April';
+            if (!ehoData.diary) ehoData.diary = [];
+            if (!ehoData.temps) ehoData.temps = [];
+            if (!ehoData.cleaning) ehoData.cleaning = [];
+          }
+
           if (cloudData.recipes) {
             recipes = cloudData.recipes.map(r => {
               let pct = 40;
@@ -1248,6 +1527,7 @@ Cool completely before slicing.</textarea>
         bakedStock: bakedStock,
         recipes: recipes,
         accountsData: accountsData,
+        ehoData: ehoData,
         lastUpdated: new Date().toISOString()
       }).catch(err => console.error("Firebase write error:", err));
     }
@@ -1294,6 +1574,7 @@ Cool completely before slicing.</textarea>
       }
       if (tab === 'baked') renderBakedStock();
       if (tab === 'accounts') renderAccounts();
+      if (tab === 'eho') renderEhoCompliance();
     }
 
     function switchRecipeSubtab(subtab) {
@@ -1515,6 +1796,7 @@ Cool completely before slicing.</textarea>
       const tinBakeCount = getTinBakeItemsCount(rec, tin);
       document.getElementById('costSlices').value = tinBakeCount;
 
+      renderRecipeAllergensAndLabel(rec);
       switchRecipeSubtab(activeRecipeSubtab);
       recalculateRecipeCosting(ingredientsTotalCost);
     }
@@ -2271,6 +2553,756 @@ Cool completely before slicing.</textarea>
         }
       };
       reader.readAsText(file);
+    }
+
+
+    const UK_14_ALLERGENS = [
+      'Celery', 'Cereals containing gluten', 'Crustaceans', 'Eggs', 'Fish',
+      'Lupin', 'Milk', 'Molluscs', 'Mustard', 'Peanuts',
+      'Sesame', 'Soybeans', 'Sulphur dioxide / sulphites', 'Tree nuts'
+    ];
+
+    let ehoData = {
+      taxYears: ['2026/27', '2025/26'],
+      currentTaxYear: '2026/27',
+      currentMonth: 'April',
+      diary: [
+        { id: 'd_1', taxYear: '2026/27', month: 'April', weekCommencing: '06/04/2026', notes: 'SFBB 4-weekly / weekly checks completed; cross-contamination & allergen controls verified.', issues: 'None', signedBy: 'AT' }
+      ],
+      temps: [
+        { id: 't_1', taxYear: '2026/27', month: 'April', date: '06/04/2026', fridgeAM: '3', fridgePM: '4', freezerAM: '-20', freezerPM: '-21', checkedBy: 'AT' }
+      ],
+      cleaning: [
+        { id: 'c_1', taxYear: '2026/27', month: 'April', area: 'Worktops & Prep Counters', frequency: 'Before & after every batch', mon: true, tue: true, wed: true, thu: false, fri: false, sat: false, sun: false },
+        { id: 'c_2', taxYear: '2026/27', month: 'April', area: 'Baking Trays & Tins', frequency: 'After every use', mon: true, tue: true, wed: true, thu: false, fri: false, sat: false, sun: false },
+        { id: 'c_3', taxYear: '2026/27', month: 'April', area: 'Fridge Interior & Shelves', frequency: 'Weekly', mon: false, tue: false, wed: false, thu: true, fri: false, sat: false, sun: false }
+      ]
+    };
+
+    let ehoSubtab = 'diary';
+    let selectedMatrixRecipeIds = [];
+
+    function getRecipeAllergenState(rec) {
+      if (!rec.allergens || typeof rec.allergens !== 'object') {
+        rec.allergens = {};
+      }
+      return rec.allergens;
+    }
+
+    function renderRecipeAllergensAndLabel(rec) {
+      const state = getRecipeAllergenState(rec);
+      const grid = document.getElementById('recipeAllergenGrid');
+      const badges = document.getElementById('recipeAllergenSummaryBadges');
+      if (!grid || !badges) return;
+
+      grid.innerHTML = '';
+      badges.innerHTML = '';
+
+      const presentList = [];
+      const mayContainList = [];
+
+      UK_14_ALLERGENS.forEach(allName => {
+        const mode = state[allName] || 'none'; // 'none' | 'contains' | 'may'
+        if (mode === 'contains') presentList.push(allName);
+        if (mode === 'may') mayContainList.push(allName);
+
+        const card = document.createElement('div');
+        card.className = `flex items-center justify-between gap-2 p-2.5 rounded-xl border ${mode === 'contains' ? 'bg-rose-50 border-rose-300' : (mode === 'may' ? 'bg-amber-50 border-amber-300' : 'bg-stone-50 border-stone-200')}`;
+        card.innerHTML = `
+          <span class="font-bold text-stone-900 truncate">${allName}</span>
+          <div class="inline-flex rounded-lg bg-white border border-stone-300 p-0.5 text-[10px] font-extrabold shrink-0">
+            <button type="button" onclick="setRecipeAllergen('${allName.replace(/'/g, "\'")}', 'none')" class="px-1.5 py-0.5 rounded ${mode === 'none' ? 'bg-stone-800 text-white' : 'text-stone-500'}">No</button>
+            <button type="button" onclick="setRecipeAllergen('${allName.replace(/'/g, "\'")}', 'contains')" class="px-1.5 py-0.5 rounded ${mode === 'contains' ? 'bg-rose-700 text-white' : 'text-stone-600'}">Yes</button>
+            <button type="button" onclick="setRecipeAllergen('${allName.replace(/'/g, "\'")}', 'may')" class="px-1.5 py-0.5 rounded ${mode === 'may' ? 'bg-amber-600 text-white' : 'text-stone-600'}">May</button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+
+      if (presentList.length > 0) {
+        const b1 = document.createElement('span');
+        b1.className = 'bg-rose-100 text-rose-900 border border-rose-300 px-2.5 py-0.5 rounded-full font-extrabold';
+        b1.textContent = `Contains: ${presentList.join(', ')}`;
+        badges.appendChild(b1);
+      }
+      if (mayContainList.length > 0) {
+        const b2 = document.createElement('span');
+        b2.className = 'bg-amber-100 text-amber-950 border border-amber-300 px-2.5 py-0.5 rounded-full font-bold';
+        b2.textContent = `May Contain: ${mayContainList.join(', ')}`;
+        badges.appendChild(b2);
+      }
+      if (presentList.length === 0 && mayContainList.length === 0) {
+        const b0 = document.createElement('span');
+        b0.className = 'bg-emerald-100 text-emerald-900 border border-emerald-300 px-2.5 py-0.5 rounded-full font-bold';
+        b0.textContent = 'No allergens flagged';
+        badges.appendChild(b0);
+      }
+
+      // Natasha's Law Label UI sync
+      if (!rec.natashaLabel || typeof rec.natashaLabel !== 'object') {
+        rec.natashaLabel = {
+          productName: rec.name,
+          bestBefore: '',
+          ingredientsText: '',
+          munbynSize: '100mm x 150mm',
+          uploadedDataUrl: '',
+          uploadedFileName: ''
+        };
+      }
+
+      const nameInp = document.getElementById('natashaLabelTitleInput');
+      const bbInp = document.getElementById('natashaBatchBestBeforeInput');
+      const ingInp = document.getElementById('natashaLabelIngredientsInput');
+      const sizeSel = document.getElementById('munbynLabelSizeSelect');
+      const assetBar = document.getElementById('natashaUploadedAssetBar');
+      const assetNameEl = document.getElementById('natashaUploadedAssetName');
+      const imgWrap = document.getElementById('previewLabelUploadedImgWrap');
+      const imgEl = document.getElementById('previewLabelUploadedImg');
+
+      if (nameInp && document.activeElement !== nameInp) nameInp.value = rec.natashaLabel.productName || rec.name;
+      if (bbInp && document.activeElement !== bbInp) bbInp.value = rec.natashaLabel.bestBefore || '';
+      if (ingInp && document.activeElement !== ingInp) ingInp.value = rec.natashaLabel.ingredientsText || '';
+      if (sizeSel && document.activeElement !== sizeSel) sizeSel.value = rec.natashaLabel.munbynSize || '100mm x 150mm';
+
+      if (rec.natashaLabel.uploadedDataUrl) {
+        if (assetBar) assetBar.classList.remove('hidden');
+        if (assetNameEl) assetNameEl.textContent = rec.natashaLabel.uploadedFileName || 'Uploaded label';
+        if (imgWrap && imgEl && rec.natashaLabel.uploadedDataUrl.startsWith('data:image/')) {
+          imgEl.src = rec.natashaLabel.uploadedDataUrl;
+          imgWrap.classList.remove('hidden');
+        }
+      } else {
+        if (assetBar) assetBar.classList.add('hidden');
+        if (imgWrap) imgWrap.classList.add('hidden');
+      }
+
+      refreshNatashaLabelPreview(rec);
+    }
+
+    function setRecipeAllergen(allergenName, mode) {
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (!rec) return;
+      const state = getRecipeAllergenState(rec);
+      state[allergenName] = mode;
+      renderRecipeAllergensAndLabel(rec);
+      if (ehoSubtab === 'matrix') renderEhoAllergenMatrix();
+      syncToFirebase();
+    }
+
+    function generateNatashaLabelFromRecipe() {
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (!rec) return;
+      const tin = rec.tinSizes[activeTinIdx] || rec.tinSizes[0];
+      const fSel = document.getElementById('flavourSelect');
+      const chosenFlav = rec.flavours.find(f => f.name === (fSel ? fSel.value : '')) || rec.flavours[0];
+
+      const parts = (tin ? tin.ingredients : []).map(i => `${i.name} (${i.qty}${i.unit})`);
+      if (chosenFlav && chosenFlav.incName && chosenFlav.incQty > 0) {
+        parts.push(`${chosenFlav.incName} (${chosenFlav.incQty}g)`);
+      }
+
+      if (!rec.natashaLabel) rec.natashaLabel = {};
+      rec.natashaLabel.productName = `${rec.name}${chosenFlav && chosenFlav.name !== 'Plain / Base' ? ' - ' + chosenFlav.name : ''}`;
+      rec.natashaLabel.ingredientsText = parts.join(', ');
+      renderRecipeAllergensAndLabel(rec);
+      syncToFirebase();
+    }
+
+    function updateNatashaLabelField() {
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (!rec) return;
+      if (!rec.natashaLabel) rec.natashaLabel = {};
+      rec.natashaLabel.productName = document.getElementById('natashaLabelTitleInput').value;
+      rec.natashaLabel.bestBefore = document.getElementById('natashaBatchBestBeforeInput').value;
+      rec.natashaLabel.ingredientsText = document.getElementById('natashaLabelIngredientsInput').value;
+      rec.natashaLabel.munbynSize = document.getElementById('munbynLabelSizeSelect').value;
+      refreshNatashaLabelPreview(rec);
+      syncToFirebase();
+    }
+
+    function handleNatashaLabelUpload(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (!rec) return;
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        if (!rec.natashaLabel) rec.natashaLabel = {};
+        rec.natashaLabel.uploadedDataUrl = evt.target.result;
+        rec.natashaLabel.uploadedFileName = file.name;
+        renderRecipeAllergensAndLabel(rec);
+        syncToFirebase();
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    }
+
+    function clearNatashaUploadedAsset() {
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (!rec || !rec.natashaLabel) return;
+      rec.natashaLabel.uploadedDataUrl = '';
+      rec.natashaLabel.uploadedFileName = '';
+      renderRecipeAllergensAndLabel(rec);
+      syncToFirebase();
+    }
+
+    function refreshNatashaLabelPreview(rec) {
+      const lbl = rec.natashaLabel || {};
+      const state = getRecipeAllergenState(rec);
+      const contains = UK_14_ALLERGENS.filter(a => state[a] === 'contains');
+      const may = UK_14_ALLERGENS.filter(a => state[a] === 'may');
+
+      let allergenLine = 'None declared';
+      if (contains.length > 0) allergenLine = `CONTAINS: ${contains.join(', ')}`;
+      if (may.length > 0) allergenLine += `${contains.length > 0 ? ' • ' : ''}May contain: ${may.join(', ')}`;
+
+      const nameEl = document.getElementById('previewLabelName');
+      const sizeEl = document.getElementById('previewLabelSizeTag');
+      const ingEl = document.getElementById('previewLabelIngredients');
+      const allEl = document.getElementById('previewLabelAllergens');
+      const bbEl = document.getElementById('previewLabelBestBefore');
+
+      if (nameEl) nameEl.textContent = lbl.productName || rec.name;
+      if (sizeEl) sizeEl.textContent = lbl.munbynSize || '100mm x 150mm';
+      if (ingEl) ingEl.textContent = lbl.ingredientsText || 'Enter or auto-fill ingredients list';
+      if (allEl) allEl.textContent = allergenLine;
+      if (bbEl) bbEl.textContent = lbl.bestBefore ? `Best Before / Batch: ${lbl.bestBefore}` : 'Best Before / Batch: —';
+    }
+
+    function printNatashaLabelForMunbyn() {
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (!rec) return;
+      const lbl = rec.natashaLabel || {};
+      const state = getRecipeAllergenState(rec);
+      const contains = UK_14_ALLERGENS.filter(a => state[a] === 'contains');
+      const may = UK_14_ALLERGENS.filter(a => state[a] === 'may');
+      let allergenLine = 'None declared';
+      if (contains.length > 0) allergenLine = `CONTAINS: ${contains.join(', ')}`;
+      if (may.length > 0) allergenLine += `${contains.length > 0 ? ' • ' : ''}May contain: ${may.join(', ')}`;
+
+      const sizeText = lbl.munbynSize || '100mm x 150mm';
+      const imgHtml = (lbl.uploadedDataUrl && lbl.uploadedDataUrl.startsWith('data:image/'))
+        ? `<div style="margin-top:8px;text-align:center;"><img src="${lbl.uploadedDataUrl}" style="max-height:110px;max-width:100%;object-fit:contain;"></div>`
+        : '';
+
+      const win = window.open('', '_blank', 'width=460,height=600');
+      if (!win) return alert('Please allow pop-ups to open the Munbyn label print window.');
+      win.document.write(`
+        <!DOCTYPE html>
+        <html><head><title>Munbyn Label - ${lbl.productName || rec.name}</title>
+        <style>
+          body { font-family: Arial, sans-serif; margin: 12px; color: #111; }
+          .label-box { border: 2px solid #111; border-radius: 6px; padding: 10px; max-width: 360px; }
+          .brand { font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; }
+          h1 { font-size: 16px; margin: 4px 0 8px 0; }
+          .sec { margin-top: 8px; font-size: 11px; line-height: 1.35; }
+          .allergens { margin-top: 8px; padding: 6px; border: 1.5px solid #111; background: #f5f5f5; font-size: 11px; font-weight: bold; }
+          .meta { margin-top: 8px; font-size: 10px; color: #333; }
+        </style></head><body>
+          <div class="label-box">
+            <div class="brand">Ashlie Bakes Cakes • Natasha's Law (PPDS) • ${sizeText}</div>
+            <h1>${lbl.productName || rec.name}</h1>
+            <div class="sec"><strong>Ingredients:</strong> ${lbl.ingredientsText || ''}</div>
+            <div class="allergens">${allergenLine}</div>
+            <div class="meta">${lbl.bestBefore || ''}</div>
+            ${imgHtml}
+          </div>
+          <script>window.onload = function(){ window.print(); };<\/script>
+        </body></html>
+      `);
+      win.document.close();
+    }
+
+    // --- EHO COMPLIANCE TAB FUNCTIONS ---
+    function setEhoSubtab(sub) {
+      ehoSubtab = sub;
+      ['diary', 'temps', 'cleaning', 'matrix'].forEach(key => {
+        const btn = document.getElementById('ehoSubBtn-' + key);
+        const view = document.getElementById('ehoView-' + key);
+        if (btn) {
+          if (key === sub) {
+            btn.classList.add('active');
+            btn.classList.remove('text-stone-700', 'hover:bg-stone-100');
+          } else {
+            btn.classList.remove('active');
+            btn.classList.add('text-stone-700', 'hover:bg-stone-100');
+          }
+        }
+        if (view) {
+          if (key === sub) view.classList.remove('hidden');
+          else view.classList.add('hidden');
+        }
+      });
+
+      const bar = document.getElementById('ehoTaxMonthBar');
+      if (bar) {
+        if (sub === 'matrix') bar.classList.add('hidden');
+        else bar.classList.remove('hidden');
+      }
+
+      renderEhoCompliance();
+    }
+
+    function renderEhoTaxYearAndMonthSelectors() {
+      const yrWrap = document.getElementById('ehoTaxYearButtons');
+      if (yrWrap) {
+        yrWrap.innerHTML = '';
+        ehoData.taxYears.forEach(yr => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `px-3 py-1.5 rounded-lg text-xs font-bold border transition ${yr === ehoData.currentTaxYear ? 'bg-amber-700 text-white border-amber-800 shadow' : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-100'}`;
+          btn.textContent = yr;
+          btn.onclick = () => {
+            ehoData.currentTaxYear = yr;
+            renderEhoCompliance();
+            syncToFirebase();
+          };
+          yrWrap.appendChild(btn);
+        });
+      }
+
+      const mRow = document.getElementById('ehoMonthButtonsRow');
+      if (mRow) {
+        mRow.innerHTML = '';
+        UK_MONTH_NAMES.forEach(m => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `px-3.5 py-2 rounded-xl text-xs font-bold border transition ${m.toLowerCase() === ehoData.currentMonth.toLowerCase() ? 'bg-stone-900 text-white border-stone-900 shadow-md' : 'bg-white text-stone-800 border-stone-200 hover:bg-stone-50'}`;
+          btn.textContent = m;
+          btn.onclick = () => {
+            ehoData.currentMonth = m;
+            renderEhoCompliance();
+            syncToFirebase();
+          };
+          mRow.appendChild(btn);
+        });
+      }
+
+      const badgeText = `${ehoData.currentMonth} • ${ehoData.currentTaxYear}`;
+      ['ehoDiaryMonthBadge', 'ehoTempsMonthBadge', 'ehoCleaningMonthBadge'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = badgeText;
+      });
+    }
+
+    function addNewEhoTaxYearPrompt() {
+      const yr = prompt('Enter UK Tax Year (e.g. 2027/28):', '2027/28');
+      if (yr && yr.trim()) {
+        const clean = yr.trim();
+        if (!ehoData.taxYears.includes(clean)) ehoData.taxYears.unshift(clean);
+        ehoData.currentTaxYear = clean;
+        renderEhoCompliance();
+        syncToFirebase();
+      }
+    }
+
+    function renderEhoCompliance() {
+      renderEhoTaxYearAndMonthSelectors();
+      renderEhoDiaryTable();
+      renderEhoTempsTable();
+      renderEhoCleaningTable();
+      renderEhoAllergenMatrix();
+    }
+
+    function renderEhoDiaryTable() {
+      const tbody = document.getElementById('ehoDiaryTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      const rows = (ehoData.diary || []).filter(r => r.taxYear === ehoData.currentTaxYear && (r.month || '').toLowerCase() === ehoData.currentMonth.toLowerCase());
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-stone-400 italic">No SFBB diary entries for ${ehoData.currentMonth} (${ehoData.currentTaxYear}).</td></tr>`;
+        return;
+      }
+      rows.forEach(r => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="p-2.5 font-bold text-stone-900 whitespace-nowrap">${r.weekCommencing || '—'}</td>
+          <td class="p-2.5 text-stone-700">${r.notes || '—'}</td>
+          <td class="p-2.5 text-stone-700">${r.issues || 'None'}</td>
+          <td class="p-2.5 font-bold text-stone-800">${r.signedBy || 'AT'}</td>
+          <td class="p-2.5 text-right"><button type="button" onclick="deleteEhoItem('diary', '${r.id}')" class="text-rose-600 hover:text-rose-800 text-[11px] font-bold">Delete</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function addEhoDiaryEntry() {
+      const wk = prompt('Week commencing date (DD/MM/YYYY):', formatDateUK(new Date().toISOString().split('T')[0]));
+      if (!wk) return;
+      const notes = prompt('SFBB weekly diary checks & notes:', 'Safe food handling, allergen separation & hygiene checks completed.');
+      const issues = prompt('Any issues or corrective action taken?', 'None');
+      const by = prompt('Signed / Checked by initials:', 'AT') || 'AT';
+      ehoData.diary.push({
+        id: 'd_' + Date.now(),
+        taxYear: ehoData.currentTaxYear,
+        month: ehoData.currentMonth,
+        weekCommencing: wk.trim(),
+        notes: (notes || '').trim(),
+        issues: (issues || 'None').trim(),
+        signedBy: by.trim()
+      });
+      renderEhoDiaryTable();
+      syncToFirebase();
+    }
+
+    function renderEhoTempsTable() {
+      const tbody = document.getElementById('ehoTempsTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      const rows = (ehoData.temps || []).filter(r => r.taxYear === ehoData.currentTaxYear && (r.month || '').toLowerCase() === ehoData.currentMonth.toLowerCase());
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-stone-400 italic">No fridge/freezer temperature logs for ${ehoData.currentMonth} (${ehoData.currentTaxYear}).</td></tr>`;
+        return;
+      }
+      rows.forEach(r => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="p-2.5 font-bold text-stone-900 whitespace-nowrap">${r.date || '—'}</td>
+          <td class="p-2.5 font-semibold text-stone-800">${r.fridgeAM ?? '—'}°C</td>
+          <td class="p-2.5 font-semibold text-stone-800">${r.fridgePM ?? '—'}°C</td>
+          <td class="p-2.5 font-semibold text-sky-900">${r.freezerAM ?? '—'}°C</td>
+          <td class="p-2.5 font-semibold text-sky-900">${r.freezerPM ?? '—'}°C</td>
+          <td class="p-2.5 font-bold text-stone-800">${r.checkedBy || 'AT'}</td>
+          <td class="p-2.5 text-right"><button type="button" onclick="deleteEhoItem('temps', '${r.id}')" class="text-rose-600 hover:text-rose-800 text-[11px] font-bold">Delete</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function addEhoTempRow() {
+      const dt = prompt('Date (DD/MM/YYYY):', formatDateUK(new Date().toISOString().split('T')[0]));
+      if (!dt) return;
+      const fAM = prompt('Fridge 1 AM (°C):', '3');
+      const fPM = prompt('Fridge 1 PM (°C):', '4');
+      const frAM = prompt('Freezer 1 AM (°C):', '-20');
+      const frPM = prompt('Freezer 1 PM (°C):', '-20');
+      const by = prompt('Checked By:', 'AT') || 'AT';
+      ehoData.temps.push({
+        id: 't_' + Date.now(),
+        taxYear: ehoData.currentTaxYear,
+        month: ehoData.currentMonth,
+        date: dt.trim(),
+        fridgeAM: (fAM || '').trim(),
+        fridgePM: (fPM || '').trim(),
+        freezerAM: (frAM || '').trim(),
+        freezerPM: (frPM || '').trim(),
+        checkedBy: by.trim()
+      });
+      renderEhoTempsTable();
+      syncToFirebase();
+    }
+
+    function renderEhoCleaningTable() {
+      const tbody = document.getElementById('ehoCleaningTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      const rows = (ehoData.cleaning || []).filter(r => r.taxYear === ehoData.currentTaxYear && (r.month || '').toLowerCase() === ehoData.currentMonth.toLowerCase());
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="10" class="p-4 text-center text-stone-400 italic">No cleaning schedule entries for ${ehoData.currentMonth} (${ehoData.currentTaxYear}).</td></tr>`;
+        return;
+      }
+      const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+      rows.forEach(r => {
+        const dayCells = days.map(d => `<td class="p-2 text-center"><input type="checkbox" ${r[d] ? 'checked' : ''} onchange="toggleEhoCleaningDay('${r.id}', '${d}', this.checked)" class="w-4 h-4 accent-emerald-700"></td>`).join('');
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="p-2.5 font-bold text-stone-900">${r.area || '—'}</td>
+          <td class="p-2.5 text-stone-600">${r.frequency || 'Daily'}</td>
+          ${dayCells}
+          <td class="p-2.5 text-right"><button type="button" onclick="deleteEhoItem('cleaning', '${r.id}')" class="text-rose-600 hover:text-rose-800 text-[11px] font-bold">Delete</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function addEhoCleaningRow() {
+      const area = prompt('Area / Item to clean:', 'Worktops & Prep Counters');
+      if (!area || !area.trim()) return;
+      const freq = prompt('Frequency (e.g. Daily, Weekly, Monthly, After every use):', 'Daily') || 'Daily';
+      ehoData.cleaning.push({
+        id: 'c_' + Date.now(),
+        taxYear: ehoData.currentTaxYear,
+        month: ehoData.currentMonth,
+        area: area.trim(),
+        frequency: freq.trim(),
+        mon: false, tue: false, wed: false, thu: false, fri: false, sat: false, sun: false
+      });
+      renderEhoCleaningTable();
+      syncToFirebase();
+    }
+
+    function toggleEhoCleaningDay(id, dayKey, checked) {
+      const item = (ehoData.cleaning || []).find(x => x.id === id);
+      if (!item) return;
+      item[dayKey] = !!checked;
+      syncToFirebase();
+    }
+
+    function deleteEhoItem(bucket, id) {
+      if (!Array.isArray(ehoData[bucket])) return;
+      ehoData[bucket] = ehoData[bucket].filter(x => x.id !== id);
+      renderEhoCompliance();
+      syncToFirebase();
+    }
+
+    function handleEhoFileUpload(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const fName = file.name.toLowerCase();
+
+      if (fName.endsWith('.xlsx') || fName.endsWith('.xls')) {
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+          try {
+            const data = new Uint8Array(evt.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            importEhoWorkbook(workbook);
+          } catch (err) {
+            alert('Could not read spreadsheet: ' + err.message);
+          }
+          e.target.value = '';
+        };
+        reader.readAsArrayBuffer(file);
+      } else {
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+          importEhoCsvText(evt.target.result);
+          e.target.value = '';
+        };
+        reader.readAsText(file);
+      }
+    }
+
+    function importEhoWorkbook(workbook) {
+      let imported = 0;
+      workbook.SheetNames.forEach(sheetName => {
+        let matchedMonth = ehoData.currentMonth;
+        for (const m of UK_MONTH_NAMES) {
+          if (sheetName.toLowerCase().includes(m.toLowerCase()) || sheetName.toLowerCase().startsWith(m.slice(0, 3).toLowerCase())) {
+            matchedMonth = m;
+            break;
+          }
+        }
+        const ws = workbook.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        imported += consumeEhoMatrixRows(rows, matchedMonth);
+      });
+      renderEhoCompliance();
+      syncToFirebase();
+      alert(`Imported ${imported} EHO compliance log entries.`);
+    }
+
+    function importEhoCsvText(text) {
+      const lines = text.split(/
+?
+/).map(l => l.trim()).filter(Boolean);
+      const matrix = lines.map(l => l.split(l.includes('	') ? '	' : ',').map(c => c.replace(/^["']|["']$/g, '').trim()));
+      const imported = consumeEhoMatrixRows(matrix, ehoData.currentMonth);
+      renderEhoCompliance();
+      syncToFirebase();
+      alert(`Imported ${imported} EHO compliance log entries.`);
+    }
+
+    function consumeEhoMatrixRows(rows, monthName) {
+      if (!rows || rows.length === 0) return 0;
+      let count = 0;
+      const hdrJoin = rows[0].map(c => String(c).toLowerCase()).join(' ');
+
+      if (hdrJoin.includes('fridge') || hdrJoin.includes('freezer')) {
+        for (let r = 1; r < rows.length; r++) {
+          const row = rows[r];
+          if (!row || !row[0]) continue;
+          const dt = formatDateUK(row[0]);
+          const ty = getUKTaxYearFromDate(dt) || ehoData.currentTaxYear;
+          const mo = getMonthNameFromDate(dt) || monthName;
+          if (!ehoData.taxYears.includes(ty)) ehoData.taxYears.unshift(ty);
+          ehoData.temps.push({
+            id: 't_' + Date.now() + '_' + r,
+            taxYear: ty,
+            month: mo,
+            date: dt,
+            fridgeAM: String(row[1] ?? ''),
+            fridgePM: String(row[2] ?? ''),
+            freezerAM: String(row[3] ?? ''),
+            freezerPM: String(row[4] ?? ''),
+            checkedBy: String(row[5] ?? 'AT')
+          });
+          count++;
+        }
+      } else if (hdrJoin.includes('area') && (hdrJoin.includes('monday') || hdrJoin.includes('frequency'))) {
+        for (let r = 1; r < rows.length; r++) {
+          const row = rows[r];
+          const area = String(row[0] || '').trim();
+          if (!area || /^week commencing/i.test(area)) continue;
+          const isChecked = v => v === true || String(v).toLowerCase() === 'true' || String(v).trim() === '✓' || String(v).trim() === '✔' || String(v).trim().toLowerCase() === 'yes';
+          ehoData.cleaning.push({
+            id: 'c_' + Date.now() + '_' + r,
+            taxYear: ehoData.currentTaxYear,
+            month: monthName,
+            area,
+            frequency: String(row[1] || 'Daily'),
+            mon: isChecked(row[2]),
+            tue: isChecked(row[3]),
+            wed: isChecked(row[4]),
+            thu: isChecked(row[5]),
+            fri: isChecked(row[6]),
+            sat: isChecked(row[7]),
+            sun: isChecked(row[8])
+          });
+          count++;
+        }
+      } else {
+        for (let r = 1; r < rows.length; r++) {
+          const row = rows[r];
+          if (!row || !row[0]) continue;
+          ehoData.diary.push({
+            id: 'd_' + Date.now() + '_' + r,
+            taxYear: ehoData.currentTaxYear,
+            month: monthName,
+            weekCommencing: formatDateUK(row[0]),
+            notes: String(row[1] || ''),
+            issues: String(row[2] || 'None'),
+            signedBy: String(row[3] || 'AT')
+          });
+          count++;
+        }
+      }
+      return count;
+    }
+
+    function exportEhoMonthCSV() {
+      const ty = ehoData.currentTaxYear;
+      const mo = ehoData.currentMonth;
+      const lines = [`EHO Compliance Export - ${mo} (${ty})`];
+      lines.push('--- SFBB Weekly Diary ---');
+      lines.push('Week Commencing,Notes,Issues,Signed By');
+      (ehoData.diary || []).filter(r => r.taxYear === ty && (r.month || '').toLowerCase() === mo.toLowerCase()).forEach(r => {
+        lines.push(`"${r.weekCommencing}","${(r.notes || '').replace(/"/g, '""')}","${(r.issues || '').replace(/"/g, '""')}","${r.signedBy}"`);
+      });
+      lines.push('--- Fridge & Freezer Temps ---');
+      lines.push('Date,Fridge 1 AM,Fridge 1 PM,Freezer 1 AM,Freezer 1 PM,Checked By');
+      (ehoData.temps || []).filter(r => r.taxYear === ty && (r.month || '').toLowerCase() === mo.toLowerCase()).forEach(r => {
+        lines.push(`"${r.date}","${r.fridgeAM}","${r.fridgePM}","${r.freezerAM}","${r.freezerPM}","${r.checkedBy}"`);
+      });
+      downloadCsvString(lines.join('
+'), `EHO_${mo}_${ty.replace('/', '-')}.csv`);
+    }
+
+    function exportEhoYearCSV() {
+      const ty = ehoData.currentTaxYear;
+      const lines = [`EHO Compliance Full Year Export - ${ty}`];
+      lines.push('Section,Month,Date/Week,Details/Temps,Notes/CheckedBy');
+      (ehoData.diary || []).filter(r => r.taxYear === ty).forEach(r => {
+        lines.push(`Diary,"${r.month}","${r.weekCommencing}","${(r.notes || '').replace(/"/g, '""')}","${r.signedBy}"`);
+      });
+      (ehoData.temps || []).filter(r => r.taxYear === ty).forEach(r => {
+        lines.push(`Temps,"${r.month}","${r.date}","Fridge ${r.fridgeAM}/${r.fridgePM}C | Freezer ${r.freezerAM}/${r.freezerPM}C","${r.checkedBy}"`);
+      });
+      downloadCsvString(lines.join('
+'), `EHO_Full_Year_${ty.replace('/', '-')}.csv`);
+    }
+
+    function downloadCsvString(csvText, filename) {
+      const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+    }
+
+    function renderEhoAllergenMatrix() {
+      const head = document.getElementById('ehoAllergenMatrixHead');
+      const body = document.getElementById('ehoAllergenMatrixBody');
+      if (!head || !body) return;
+
+      if (selectedMatrixRecipeIds.length === 0 && recipes.length > 0) {
+        selectedMatrixRecipeIds = recipes.map(r => r.id);
+      }
+
+      const shortCols = ['Celery', 'Gluten', 'Crustaceans', 'Eggs', 'Fish', 'Lupin', 'Milk', 'Molluscs', 'Mustard', 'Peanuts', 'Sesame', 'Soy', 'Sulphites', 'Tree Nuts'];
+      head.innerHTML = `
+        <tr>
+          <th class="p-2.5">Market</th>
+          <th class="p-2.5">Recipe</th>
+          ${shortCols.map(c => `<th class="p-2 text-center">${c}</th>`).join('')}
+        </tr>
+      `;
+
+      body.innerHTML = '';
+      recipes.forEach(rec => {
+        const state = getRecipeAllergenState(rec);
+        const checked = selectedMatrixRecipeIds.includes(rec.id);
+        const cellsHtml = UK_14_ALLERGENS.map(aName => {
+          const mode = state[aName] || 'none';
+          if (mode === 'contains') return `<td class="p-2 text-center font-extrabold text-rose-700 bg-rose-50">YES</td>`;
+          if (mode === 'may') return `<td class="p-2 text-center font-bold text-amber-800 bg-amber-50">MAY</td>`;
+          return `<td class="p-2 text-center text-stone-300">—</td>`;
+        }).join('');
+
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-stone-50 transition";
+        tr.innerHTML = `
+          <td class="p-2.5"><input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleMatrixRecipeSelection('${rec.id}', this.checked)" class="w-4 h-4 accent-amber-700"></td>
+          <td class="p-2.5 font-bold text-stone-900">${rec.name}</td>
+          ${cellsHtml}
+        `;
+        body.appendChild(tr);
+      });
+    }
+
+    function toggleMatrixRecipeSelection(recId, isChecked) {
+      if (isChecked) {
+        if (!selectedMatrixRecipeIds.includes(recId)) selectedMatrixRecipeIds.push(recId);
+      } else {
+        selectedMatrixRecipeIds = selectedMatrixRecipeIds.filter(id => id !== recId);
+      }
+    }
+
+    function selectAllMatrixRecipes(all) {
+      selectedMatrixRecipeIds = all ? recipes.map(r => r.id) : [];
+      renderEhoAllergenMatrix();
+    }
+
+    function printSelectedMarketAllergenSheet() {
+      const chosen = recipes.filter(r => selectedMatrixRecipeIds.includes(r.id));
+      if (chosen.length === 0) return alert('Please tick at least one recipe to include in the printable market allergen sheet.');
+
+      const shortCols = ['Celery', 'Gluten', 'Crustaceans', 'Eggs', 'Fish', 'Lupin', 'Milk', 'Molluscs', 'Mustard', 'Peanuts', 'Sesame', 'Soy', 'Sulphites', 'Tree Nuts'];
+      const rowsHtml = chosen.map(rec => {
+        const state = getRecipeAllergenState(rec);
+        const tds = UK_14_ALLERGENS.map(a => {
+          const m = state[a] || 'none';
+          if (m === 'contains') return `<td style="text-align:center;font-weight:bold;color:#991b1b;background:#fee2e2;">YES</td>`;
+          if (m === 'may') return `<td style="text-align:center;font-weight:bold;color:#92400e;background:#fef3c7;">MAY</td>`;
+          return `<td style="text-align:center;color:#bbb;">—</td>`;
+        }).join('');
+        return `<tr><td style="font-weight:bold;">${rec.name}</td>${tds}</tr>`;
+      }).join('');
+
+      const win = window.open('', '_blank', 'width=960,height=700');
+      if (!win) return alert('Please allow pop-ups to open the printable market allergen sheet.');
+      win.document.write(`
+        <!DOCTYPE html>
+        <html><head><title>Market Allergen Matrix - Ashlie Bakes Cakes</title>
+        <style>
+          body { font-family: Arial, sans-serif; margin: 20px; color: #111; }
+          h1 { font-size: 20px; margin-bottom: 4px; }
+          p { font-size: 12px; color: #444; margin-top: 0; }
+          table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 11px; }
+          th, td { border: 1px solid #333; padding: 6px; }
+          th { background: #1c1917; color: #fff; }
+        </style></head><body>
+          <h1>Ashlie Bakes Cakes — Market Allergen Information</h1>
+          <p><strong>YES</strong> = Contains allergen • <strong>MAY</strong> = May contain / cross-contact risk • Please ask before ordering if you have an allergy.</p>
+          <table>
+            <thead><tr><th>Baked Item</th>${shortCols.map(c => `<th>${c}</th>`).join('')}</tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <script>window.onload = function(){ window.print(); };<\/script>
+        </body></html>
+      `);
+      win.document.close();
     }
 
     function deleteCurrentRecipe() {
