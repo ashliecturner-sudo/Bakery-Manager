@@ -3184,8 +3184,7 @@ Cool completely before slicing.</textarea>
       (ehoData.temps || []).filter(r => r.taxYear === ty && (r.month || '').toLowerCase() === mo.toLowerCase()).forEach(r => {
         lines.push(`"${r.date}","${r.fridgeAM}","${r.fridgePM}","${r.freezerAM}","${r.freezerPM}","${r.checkedBy}"`);
       });
-      downloadCsvString(lines.join('
-'), `EHO_${mo}_${ty.replace('/', '-')}.csv`);
+      downloadCsvString(lines.join('\n'), `EHO_${mo}_${ty.replace('/', '-')}.csv`);
     }
 
     function exportEhoYearCSV() {
@@ -3198,8 +3197,7 @@ Cool completely before slicing.</textarea>
       (ehoData.temps || []).filter(r => r.taxYear === ty).forEach(r => {
         lines.push(`Temps,"${r.month}","${r.date}","Fridge ${r.fridgeAM}/${r.fridgePM}C | Freezer ${r.freezerAM}/${r.freezerPM}C","${r.checkedBy}"`);
       });
-      downloadCsvString(lines.join('
-'), `EHO_Full_Year_${ty.replace('/', '-')}.csv`);
+      downloadCsvString(lines.join('\n'), `EHO_Full_Year_${ty.replace('/', '-')}.csv`);
     }
 
     function downloadCsvString(csvText, filename) {
