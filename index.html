@@ -1498,8 +1498,11 @@ Cool completely before slicing.</textarea>
             if (!ehoData.currentTaxYear) ehoData.currentTaxYear = '2026/27';
             if (!ehoData.currentMonth) ehoData.currentMonth = 'April';
             if (!ehoData.diary) ehoData.diary = [];
+            else if (!Array.isArray(ehoData.diary)) ehoData.diary = Object.values(ehoData.diary);
             if (!ehoData.temps) ehoData.temps = [];
+            else if (!Array.isArray(ehoData.temps)) ehoData.temps = Object.values(ehoData.temps);
             if (!ehoData.cleaning) ehoData.cleaning = [];
+            else if (!Array.isArray(ehoData.cleaning)) ehoData.cleaning = Object.values(ehoData.cleaning);
           }
 
           if (cloudData.recipes) {
@@ -1527,8 +1530,10 @@ Cool completely before slicing.</textarea>
           renderLowStockOnly();
           renderBakedStock();
           renderAccounts();
+          renderEhoCompliance();
           renderActiveRecipe();
           populateBakeOptions();
+          checkDailyTempLogGate();
           isRemoteUpdate = false;
         } else {
           syncToFirebase();
@@ -2836,11 +2841,21 @@ Cool completely before slicing.</textarea>
     }
 
     // --- DAILY MANDATORY TEMPERATURE LOG GATE ---
+    function getLocalTodayKey() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${d}/${m}/${y}`;
+    }
+
     function checkDailyTempLogGate() {
-      const todayUK = formatDateUK(new Date().toISOString().split('T')[0]);
-      const hasTodayTemp = (ehoData.temps || []).some(t =>
-        formatDateUK(t.date) === todayUK &&
-        (String(t.fridgeAM || '').trim() !== '' || String(t.fridgePM || '').trim() !== '' || String(t.freezerAM || '').trim() !== '' || String(t.freezerPM || '').trim() !== '')
+      const todayUK = getLocalTodayKey();
+      const savedTodayLocal = localStorage.getItem('ehoTempCompletedDate') === todayUK;
+      const tempsArr = Array.isArray(ehoData.temps) ? ehoData.temps : Object.values(ehoData.temps || {});
+      const hasTodayTemp = savedTodayLocal || tempsArr.some(t =>
+        t && formatDateUK(t.date) === todayUK &&
+        (String(t.fridgeAM ?? '').trim() !== '' || String(t.fridgePM ?? '').trim() !== '' || String(t.freezerAM ?? '').trim() !== '' || String(t.freezerPM ?? '').trim() !== '')
       );
       const modal = document.getElementById('dailyTempGateModal');
       if (!modal) return;
@@ -2875,7 +2890,10 @@ Cool completely before slicing.</textarea>
       ehoData.currentTaxYear = ty;
       ehoData.currentMonth = mo;
 
-      const existingTodayIdx = (ehoData.temps || []).findIndex(t => formatDateUK(t.date) === dateStr);
+      if (!Array.isArray(ehoData.temps)) {
+        ehoData.temps = Object.values(ehoData.temps || {});
+      }
+      const existingTodayIdx = ehoData.temps.findIndex(t => t && formatDateUK(t.date) === dateStr);
       const tempRowObj = {
         id: existingTodayIdx !== -1 ? ehoData.temps[existingTodayIdx].id : ('t_' + Date.now()),
         taxYear: ty,
@@ -2891,6 +2909,10 @@ Cool completely before slicing.</textarea>
         ehoData.temps[existingTodayIdx] = tempRowObj;
       } else {
         ehoData.temps.push(tempRowObj);
+      }
+
+      if (dateStr === getLocalTodayKey()) {
+        localStorage.setItem('ehoTempCompletedDate', dateStr);
       }
 
       const modal = document.getElementById('dailyTempGateModal');
