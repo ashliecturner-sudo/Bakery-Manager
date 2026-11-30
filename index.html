@@ -249,22 +249,19 @@
             <div id="recipeAllergenGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs"></div>
           </div>
 
-          <!-- NATASHA'S LAW (PPDS) LABEL UPLOAD, STORAGE & MUNBYN LABEL PRINTER -->
+          <!-- NATASHA'S LAW (PPDS) UPLOAD-ONLY LABEL VAULT & MUNBYN LABEL PRINTER -->
           <div class="bg-stone-50 border-2 border-stone-300 rounded-2xl p-5 space-y-4">
             <div class="flex flex-wrap justify-between items-center gap-3 border-b border-stone-200 pb-3">
               <div>
-                <span class="text-[11px] uppercase tracking-wider font-extrabold text-amber-800">PPDS / Natasha's Law Label Vault & Munbyn Print</span>
+                <span class="text-[11px] uppercase tracking-wider font-extrabold text-amber-800">Uploaded PPDS Label Vault & Munbyn Print</span>
                 <h3 class="text-lg font-bold text-stone-900 font-serif-title">Natasha's Law Compliant Labels</h3>
-                <p class="text-xs text-stone-600">Upload label artwork/PDF/image or auto-generate a Natasha's Law label from this recipe's ingredients & allergens, then print to your Munbyn label printer.</p>
+                <p class="text-xs text-stone-600">Upload your pre-made Natasha's Law label file or image to store on this recipe and print via your Munbyn label printer.</p>
               </div>
               <div class="flex flex-wrap items-center gap-2 text-xs">
                 <label for="natashaLabelFileInput" class="cursor-pointer bg-amber-700 hover:bg-amber-600 text-white px-3.5 py-2 rounded-lg font-bold shadow transition flex items-center gap-1.5">
-                  <span>📤</span> Upload Label
+                  <span>📤</span> Upload Label File
                 </label>
-                <input type="file" id="natashaLabelFileInput" accept="image/*,.pdf,.html,.txt" class="hidden" onchange="handleNatashaLabelUpload(event)">
-                <button type="button" onclick="generateNatashaLabelFromRecipe()" class="bg-stone-800 hover:bg-stone-700 text-white px-3.5 py-2 rounded-lg font-bold transition">
-                  ✨ Auto-Fill Label
-                </button>
+                <input type="file" id="natashaLabelFileInput" accept="image/*,.pdf" class="hidden" onchange="handleNatashaLabelUpload(event)">
                 <button type="button" onclick="printNatashaLabelForMunbyn()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg font-extrabold shadow transition flex items-center gap-1.5">
                   <span>🖨️</span> Print Munbyn Label
                 </button>
@@ -273,63 +270,45 @@
 
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
               <div class="space-y-3 bg-white p-4 rounded-xl border border-stone-200">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label for="munbynLabelSizeSelect" class="block font-bold text-stone-700 mb-1">Munbyn Label Format</label>
-                    <select id="munbynLabelSizeSelect" onchange="updateNatashaLabelField()" class="w-full border border-stone-300 rounded-lg p-2 bg-stone-50 font-bold">
-                      <option value="57mm x 32mm">57mm × 32mm Thermal</option>
-                      <option value="50mm x 30mm">50mm × 30mm Thermal</option>
-                      <option value="100mm x 150mm" selected>100mm × 150mm (4"×6" PPDS)</option>
-                      <option value="80mm x 50mm">80mm × 50mm Thermal</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label for="natashaBatchBestBeforeInput" class="block font-bold text-stone-700 mb-1">Best Before / Batch Info</label>
-                    <input type="text" id="natashaBatchBestBeforeInput" oninput="updateNatashaLabelField()" class="w-full border border-stone-300 rounded-lg p-2 bg-stone-50 font-bold" placeholder="e.g. Best Before: 05/12/2026 • Batch #01">
+                <div>
+                  <label for="munbynLabelSizeSelect" class="block font-bold text-stone-700 mb-1">Munbyn Label Size</label>
+                  <div class="flex gap-2">
+                    <select id="munbynLabelSizeSelect" onchange="updateMunbynSizeChoice()" class="flex-1 border border-stone-300 rounded-lg p-2 bg-stone-50 font-bold"></select>
+                    <button type="button" onclick="addCustomMunbynLabelSize()" class="bg-stone-200 hover:bg-stone-300 text-stone-800 px-3 py-2 rounded-lg font-bold shrink-0">+ Add Size</button>
                   </div>
                 </div>
 
                 <div>
-                  <label for="natashaLabelTitleInput" class="block font-bold text-stone-700 mb-1">Product Name on Label</label>
-                  <input type="text" id="natashaLabelTitleInput" oninput="updateNatashaLabelField()" class="w-full border border-stone-300 rounded-lg p-2 bg-stone-50 font-bold">
-                </div>
-
-                <div>
-                  <label for="natashaLabelIngredientsInput" class="block font-bold text-stone-700 mb-1">Full Ingredients List (with Allergens Highlighted)</label>
-                  <textarea id="natashaLabelIngredientsInput" rows="4" oninput="updateNatashaLabelField()" class="w-full border border-stone-300 rounded-lg p-2.5 bg-stone-50 font-medium" placeholder="Ingredients listed in descending order of weight..."></textarea>
+                  <label for="natashaBatchBestBeforeInput" class="block font-bold text-stone-700 mb-1">Best Before / Batch Reference (Optional)</label>
+                  <input type="text" id="natashaBatchBestBeforeInput" oninput="updateMunbynSizeChoice()" class="w-full border border-stone-300 rounded-lg p-2 bg-stone-50 font-bold" placeholder="e.g. Best Before: 05/12/2026 • Batch #01">
                 </div>
 
                 <div id="natashaUploadedAssetBar" class="hidden flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                  <span id="natashaUploadedAssetName" class="font-bold text-amber-950 truncate">Uploaded label file</span>
+                  <span id="natashaUploadedAssetName" class="font-bold text-amber-950 truncate">No label uploaded yet</span>
                   <button type="button" onclick="clearNatashaUploadedAsset()" class="text-rose-700 hover:text-rose-900 font-bold text-[11px]">Remove</button>
                 </div>
+                <p id="natashaNoLabelHint" class="text-[11px] text-stone-500">No label uploaded for this recipe yet. Use <strong>Upload Label File</strong> above to attach your label.</p>
               </div>
 
-              <!-- LIVE MUNBYN PPDS LABEL PREVIEW CARD -->
-              <div class="bg-white border-2 border-dashed border-stone-400 rounded-xl p-4 flex flex-col justify-between">
-                <div id="natashaLabelPreviewCard" class="space-y-2 text-stone-900">
-                  <div class="flex justify-between items-start border-b border-stone-300 pb-1.5">
-                    <div>
-                      <span class="text-[10px] font-extrabold uppercase tracking-wider text-stone-600 block">Ashlie Bakes Cakes • PPDS</span>
-                      <h4 id="previewLabelName" class="text-base font-extrabold text-stone-950">Gluten Free Plain Chocolate Brownie</h4>
-                    </div>
-                    <span id="previewLabelSizeTag" class="text-[10px] font-bold bg-stone-100 border border-stone-300 px-2 py-0.5 rounded">100mm × 150mm</span>
-                  </div>
-                  <div>
-                    <span class="text-[10px] font-extrabold uppercase text-stone-600 block">Ingredients:</span>
-                    <p id="previewLabelIngredients" class="text-xs leading-snug text-stone-800 mt-0.5"></p>
-                  </div>
-                  <div class="bg-amber-50 border border-amber-300 rounded-lg p-2">
-                    <span class="text-[10px] font-extrabold uppercase text-amber-950 block">Allergens:</span>
-                    <p id="previewLabelAllergens" class="text-xs font-extrabold text-stone-950 mt-0.5"></p>
-                  </div>
-                  <div id="previewLabelUploadedImgWrap" class="hidden pt-1">
-                    <img id="previewLabelUploadedImg" alt="Uploaded label artwork" class="max-h-32 rounded border border-stone-200 object-contain mx-auto">
-                  </div>
+              <!-- STORED UPLOADED LABEL PREVIEW -->
+              <div class="bg-white border-2 border-dashed border-stone-400 rounded-xl p-4 flex flex-col justify-between min-h-[190px]">
+                <div class="flex justify-between items-center border-b border-stone-200 pb-1.5 mb-2">
+                  <span class="text-[10px] font-extrabold uppercase tracking-wider text-stone-600">Stored Label Preview</span>
+                  <span id="previewLabelSizeTag" class="text-[10px] font-bold bg-stone-100 border border-stone-300 px-2 py-0.5 rounded">4" (101mm) x 2" (50mm)</span>
                 </div>
-                <div class="pt-2 border-t border-stone-100 flex justify-between items-center text-[11px] text-stone-500 mt-3">
-                  <span id="previewLabelBestBefore">Best Before: —</span>
-                  <span>Stored per recipe</span>
+                <div id="previewLabelUploadedImgWrap" class="hidden flex-1 flex items-center justify-center py-2">
+                  <img id="previewLabelUploadedImg" alt="Uploaded Natasha's Law label" class="max-h-40 max-w-full rounded border border-stone-200 object-contain">
+                </div>
+                <div id="previewLabelPdfPlaceholder" class="hidden flex-1 flex flex-col items-center justify-center text-center py-4 text-stone-700">
+                  <span class="text-2xl mb-1">📄</span>
+                  <span id="previewLabelPdfName" class="font-bold text-xs">Uploaded Label Document</span>
+                </div>
+                <div id="previewLabelEmptyState" class="flex-1 flex items-center justify-center text-center text-xs text-stone-400 italic py-4">
+                  Upload a label image or PDF to preview and print.
+                </div>
+                <div class="pt-2 border-t border-stone-100 flex justify-between items-center text-[11px] text-stone-500 mt-2">
+                  <span id="previewLabelBestBefore">Best Before / Batch: —</span>
+                  <span>Upload & Print Only</span>
                 </div>
               </div>
             </div>
@@ -999,6 +978,52 @@
 
       </div>
     </section>
+
+  <!-- MODAL: DAILY MANDATORY FRIDGE & FREEZER TEMPERATURE CHECK -->
+  <div id="dailyTempGateModal" class="hidden fixed inset-0 bg-stone-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border-2 border-amber-500">
+      <div class="border-b border-stone-200 pb-3">
+        <span class="text-[10px] font-extrabold uppercase tracking-wider bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full">Daily EHO Requirement</span>
+        <h3 class="text-xl font-bold text-stone-900 font-serif-title mt-1.5">🌡️ Daily Fridge & Freezer Temp Log</h3>
+        <p class="text-xs text-stone-600 mt-1">First time opening today (<span id="dailyTempGateDateLabel"></span>) — please log today's temperatures to continue into the app.</p>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label for="gateTempDate" class="block font-bold text-stone-700 mb-1">Date</label>
+          <input type="text" id="gateTempDate" class="w-full border border-stone-300 rounded-lg p-2 bg-stone-50 font-bold">
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="gateFridgeAM" class="block font-bold text-stone-700 mb-1">Fridge 1 AM (°C)</label>
+            <input type="number" step="0.1" id="gateFridgeAM" class="w-full border border-stone-300 rounded-lg p-2 font-bold" placeholder="e.g. 3">
+          </div>
+          <div>
+            <label for="gateFridgePM" class="block font-bold text-stone-700 mb-1">Fridge 1 PM (°C)</label>
+            <input type="number" step="0.1" id="gateFridgePM" class="w-full border border-stone-300 rounded-lg p-2 font-bold" placeholder="e.g. 4">
+          </div>
+          <div>
+            <label for="gateFreezerAM" class="block font-bold text-stone-700 mb-1">Freezer 1 AM (°C)</label>
+            <input type="number" step="0.1" id="gateFreezerAM" class="w-full border border-stone-300 rounded-lg p-2 font-bold" placeholder="e.g. -20">
+          </div>
+          <div>
+            <label for="gateFreezerPM" class="block font-bold text-stone-700 mb-1">Freezer 1 PM (°C)</label>
+            <input type="number" step="0.1" id="gateFreezerPM" class="w-full border border-stone-300 rounded-lg p-2 font-bold" placeholder="e.g. -20">
+          </div>
+        </div>
+        <div>
+          <label for="gateCheckedBy" class="block font-bold text-stone-700 mb-1">Checked By</label>
+          <input type="text" id="gateCheckedBy" value="AT" class="w-full border border-stone-300 rounded-lg p-2 font-bold">
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-stone-200 flex justify-end">
+        <button type="button" onclick="saveDailyTempGateAndContinue()" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold py-2.5 px-4 rounded-xl text-xs shadow transition">
+          ✅ Save Temperatures & Continue
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL: OCR RECEIPT SCANNING SPINNER -->
   <div id="ocrLoadingModal" class="hidden fixed inset-0 bg-stone-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -2562,10 +2587,13 @@ Cool completely before slicing.</textarea>
       'Sesame', 'Soybeans', 'Sulphur dioxide / sulphites', 'Tree nuts'
     ];
 
+    const DEFAULT_MUNBYN_SIZES = ['4" (101mm) x 2" (50mm)'];
+
     let ehoData = {
       taxYears: ['2026/27', '2025/26'],
       currentTaxYear: '2026/27',
       currentMonth: 'April',
+      customLabelSizes: ['4" (101mm) x 2" (50mm)'],
       diary: [
         { id: 'd_1', taxYear: '2026/27', month: 'April', weekCommencing: '06/04/2026', notes: 'SFBB 4-weekly / weekly checks completed; cross-contamination & allergen controls verified.', issues: 'None', signedBy: 'AT' }
       ],
@@ -2581,6 +2609,31 @@ Cool completely before slicing.</textarea>
 
     let ehoSubtab = 'diary';
     let selectedMatrixRecipeIds = [];
+
+    function getAvailableLabelSizes() {
+      const custom = Array.isArray(ehoData.customLabelSizes) ? ehoData.customLabelSizes.filter(Boolean) : [];
+      const merged = [...DEFAULT_MUNBYN_SIZES];
+      custom.forEach(s => {
+        if (!merged.includes(s)) merged.push(s);
+      });
+      return merged;
+    }
+
+    function addCustomMunbynLabelSize() {
+      const entered = prompt('Enter new label size (e.g. 57mm x 32mm or 4" x 6"):');
+      if (!entered || !entered.trim()) return;
+      const cleanSize = entered.trim();
+      if (!Array.isArray(ehoData.customLabelSizes)) ehoData.customLabelSizes = [...DEFAULT_MUNBYN_SIZES];
+      if (!ehoData.customLabelSizes.includes(cleanSize)) ehoData.customLabelSizes.push(cleanSize);
+
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (rec) {
+        if (!rec.natashaLabel) rec.natashaLabel = {};
+        rec.natashaLabel.munbynSize = cleanSize;
+        renderRecipeAllergensAndLabel(rec);
+      }
+      syncToFirebase();
+    }
 
     function getRecipeAllergenState(rec) {
       if (!rec.allergens || typeof rec.allergens !== 'object') {
@@ -2602,7 +2655,7 @@ Cool completely before slicing.</textarea>
       const mayContainList = [];
 
       UK_14_ALLERGENS.forEach(allName => {
-        const mode = state[allName] || 'none'; // 'none' | 'contains' | 'may'
+        const mode = state[allName] || 'none';
         if (mode === 'contains') presentList.push(allName);
         if (mode === 'may') mayContainList.push(allName);
 
@@ -2638,42 +2691,28 @@ Cool completely before slicing.</textarea>
         badges.appendChild(b0);
       }
 
-      // Natasha's Law Label UI sync
+      const sizes = getAvailableLabelSizes();
       if (!rec.natashaLabel || typeof rec.natashaLabel !== 'object') {
         rec.natashaLabel = {
-          productName: rec.name,
           bestBefore: '',
-          ingredientsText: '',
-          munbynSize: '100mm x 150mm',
+          munbynSize: sizes[0],
           uploadedDataUrl: '',
           uploadedFileName: ''
         };
       }
+      if (!sizes.includes(rec.natashaLabel.munbynSize)) {
+        rec.natashaLabel.munbynSize = sizes[0];
+      }
 
-      const nameInp = document.getElementById('natashaLabelTitleInput');
-      const bbInp = document.getElementById('natashaBatchBestBeforeInput');
-      const ingInp = document.getElementById('natashaLabelIngredientsInput');
       const sizeSel = document.getElementById('munbynLabelSizeSelect');
-      const assetBar = document.getElementById('natashaUploadedAssetBar');
-      const assetNameEl = document.getElementById('natashaUploadedAssetName');
-      const imgWrap = document.getElementById('previewLabelUploadedImgWrap');
-      const imgEl = document.getElementById('previewLabelUploadedImg');
+      if (sizeSel) {
+        sizeSel.innerHTML = sizes.map(sz => `<option value="${sz.replace(/"/g, '&quot;')}">${sz}</option>`).join('');
+        sizeSel.value = rec.natashaLabel.munbynSize;
+      }
 
-      if (nameInp && document.activeElement !== nameInp) nameInp.value = rec.natashaLabel.productName || rec.name;
-      if (bbInp && document.activeElement !== bbInp) bbInp.value = rec.natashaLabel.bestBefore || '';
-      if (ingInp && document.activeElement !== ingInp) ingInp.value = rec.natashaLabel.ingredientsText || '';
-      if (sizeSel && document.activeElement !== sizeSel) sizeSel.value = rec.natashaLabel.munbynSize || '100mm x 150mm';
-
-      if (rec.natashaLabel.uploadedDataUrl) {
-        if (assetBar) assetBar.classList.remove('hidden');
-        if (assetNameEl) assetNameEl.textContent = rec.natashaLabel.uploadedFileName || 'Uploaded label';
-        if (imgWrap && imgEl && rec.natashaLabel.uploadedDataUrl.startsWith('data:image/')) {
-          imgEl.src = rec.natashaLabel.uploadedDataUrl;
-          imgWrap.classList.remove('hidden');
-        }
-      } else {
-        if (assetBar) assetBar.classList.add('hidden');
-        if (imgWrap) imgWrap.classList.add('hidden');
+      const bbInp = document.getElementById('natashaBatchBestBeforeInput');
+      if (bbInp && document.activeElement !== bbInp) {
+        bbInp.value = rec.natashaLabel.bestBefore || '';
       }
 
       refreshNatashaLabelPreview(rec);
@@ -2689,33 +2728,14 @@ Cool completely before slicing.</textarea>
       syncToFirebase();
     }
 
-    function generateNatashaLabelFromRecipe() {
-      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec) return;
-      const tin = rec.tinSizes[activeTinIdx] || rec.tinSizes[0];
-      const fSel = document.getElementById('flavourSelect');
-      const chosenFlav = rec.flavours.find(f => f.name === (fSel ? fSel.value : '')) || rec.flavours[0];
-
-      const parts = (tin ? tin.ingredients : []).map(i => `${i.name} (${i.qty}${i.unit})`);
-      if (chosenFlav && chosenFlav.incName && chosenFlav.incQty > 0) {
-        parts.push(`${chosenFlav.incName} (${chosenFlav.incQty}g)`);
-      }
-
-      if (!rec.natashaLabel) rec.natashaLabel = {};
-      rec.natashaLabel.productName = `${rec.name}${chosenFlav && chosenFlav.name !== 'Plain / Base' ? ' - ' + chosenFlav.name : ''}`;
-      rec.natashaLabel.ingredientsText = parts.join(', ');
-      renderRecipeAllergensAndLabel(rec);
-      syncToFirebase();
-    }
-
-    function updateNatashaLabelField() {
+    function updateMunbynSizeChoice() {
       const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
       if (!rec) return;
       if (!rec.natashaLabel) rec.natashaLabel = {};
-      rec.natashaLabel.productName = document.getElementById('natashaLabelTitleInput').value;
-      rec.natashaLabel.bestBefore = document.getElementById('natashaBatchBestBeforeInput').value;
-      rec.natashaLabel.ingredientsText = document.getElementById('natashaLabelIngredientsInput').value;
-      rec.natashaLabel.munbynSize = document.getElementById('munbynLabelSizeSelect').value;
+      const sizeSel = document.getElementById('munbynLabelSizeSelect');
+      const bbInp = document.getElementById('natashaBatchBestBeforeInput');
+      if (sizeSel) rec.natashaLabel.munbynSize = sizeSel.value;
+      if (bbInp) rec.natashaLabel.bestBefore = bbInp.value;
       refreshNatashaLabelPreview(rec);
       syncToFirebase();
     }
@@ -2748,69 +2768,126 @@ Cool completely before slicing.</textarea>
 
     function refreshNatashaLabelPreview(rec) {
       const lbl = rec.natashaLabel || {};
-      const state = getRecipeAllergenState(rec);
-      const contains = UK_14_ALLERGENS.filter(a => state[a] === 'contains');
-      const may = UK_14_ALLERGENS.filter(a => state[a] === 'may');
-
-      let allergenLine = 'None declared';
-      if (contains.length > 0) allergenLine = `CONTAINS: ${contains.join(', ')}`;
-      if (may.length > 0) allergenLine += `${contains.length > 0 ? ' • ' : ''}May contain: ${may.join(', ')}`;
-
-      const nameEl = document.getElementById('previewLabelName');
-      const sizeEl = document.getElementById('previewLabelSizeTag');
-      const ingEl = document.getElementById('previewLabelIngredients');
-      const allEl = document.getElementById('previewLabelAllergens');
+      const sizeText = lbl.munbynSize || '4" (101mm) x 2" (50mm)';
+      const sizeTag = document.getElementById('previewLabelSizeTag');
       const bbEl = document.getElementById('previewLabelBestBefore');
+      const assetBar = document.getElementById('natashaUploadedAssetBar');
+      const assetNameEl = document.getElementById('natashaUploadedAssetName');
+      const noLabelHint = document.getElementById('natashaNoLabelHint');
+      const imgWrap = document.getElementById('previewLabelUploadedImgWrap');
+      const imgEl = document.getElementById('previewLabelUploadedImg');
+      const pdfBox = document.getElementById('previewLabelPdfPlaceholder');
+      const pdfName = document.getElementById('previewLabelPdfName');
+      const emptyEl = document.getElementById('previewLabelEmptyState');
 
-      if (nameEl) nameEl.textContent = lbl.productName || rec.name;
-      if (sizeEl) sizeEl.textContent = lbl.munbynSize || '100mm x 150mm';
-      if (ingEl) ingEl.textContent = lbl.ingredientsText || 'Enter or auto-fill ingredients list';
-      if (allEl) allEl.textContent = allergenLine;
+      if (sizeTag) sizeTag.textContent = sizeText;
       if (bbEl) bbEl.textContent = lbl.bestBefore ? `Best Before / Batch: ${lbl.bestBefore}` : 'Best Before / Batch: —';
+
+      const hasAsset = Boolean(lbl.uploadedDataUrl);
+      if (assetBar) assetBar.classList.toggle('hidden', !hasAsset);
+      if (noLabelHint) noLabelHint.classList.toggle('hidden', hasAsset);
+      if (emptyEl) emptyEl.classList.toggle('hidden', hasAsset);
+
+      if (hasAsset) {
+        if (assetNameEl) assetNameEl.textContent = lbl.uploadedFileName || 'Uploaded label';
+        if (lbl.uploadedDataUrl.startsWith('data:image/')) {
+          if (imgEl) imgEl.src = lbl.uploadedDataUrl;
+          if (imgWrap) imgWrap.classList.remove('hidden');
+          if (pdfBox) pdfBox.classList.add('hidden');
+        } else {
+          if (pdfName) pdfName.textContent = lbl.uploadedFileName || 'Uploaded Label File';
+          if (pdfBox) pdfBox.classList.remove('hidden');
+          if (imgWrap) imgWrap.classList.add('hidden');
+        }
+      } else {
+        if (imgWrap) imgWrap.classList.add('hidden');
+        if (pdfBox) pdfBox.classList.add('hidden');
+      }
     }
 
     function printNatashaLabelForMunbyn() {
       const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
       if (!rec) return;
       const lbl = rec.natashaLabel || {};
-      const state = getRecipeAllergenState(rec);
-      const contains = UK_14_ALLERGENS.filter(a => state[a] === 'contains');
-      const may = UK_14_ALLERGENS.filter(a => state[a] === 'may');
-      let allergenLine = 'None declared';
-      if (contains.length > 0) allergenLine = `CONTAINS: ${contains.join(', ')}`;
-      if (may.length > 0) allergenLine += `${contains.length > 0 ? ' • ' : ''}May contain: ${may.join(', ')}`;
+      if (!lbl.uploadedDataUrl) {
+        return alert('Please upload a label file first before printing to your Munbyn label printer.');
+      }
 
-      const sizeText = lbl.munbynSize || '100mm x 150mm';
-      const imgHtml = (lbl.uploadedDataUrl && lbl.uploadedDataUrl.startsWith('data:image/'))
-        ? `<div style="margin-top:8px;text-align:center;"><img src="${lbl.uploadedDataUrl}" style="max-height:110px;max-width:100%;object-fit:contain;"></div>`
-        : '';
+      const sizeText = lbl.munbynSize || '4" (101mm) x 2" (50mm)';
+      const bodyContent = lbl.uploadedDataUrl.startsWith('data:image/')
+        ? `<img src="${lbl.uploadedDataUrl}" style="max-width:100%;max-height:100%;object-fit:contain;display:block;margin:0 auto;">`
+        : `<div style="padding:12px;font-family:Arial,sans-serif;font-size:12px;"><strong>Uploaded Label File:</strong> ${lbl.uploadedFileName || 'Label'}<br><a href="${lbl.uploadedDataUrl}" target="_blank">Open uploaded label document</a></div>`;
 
-      const win = window.open('', '_blank', 'width=460,height=600');
+      const win = window.open('', '_blank', 'width=460,height=420');
       if (!win) return alert('Please allow pop-ups to open the Munbyn label print window.');
       win.document.write(`
         <!DOCTYPE html>
-        <html><head><title>Munbyn Label - ${lbl.productName || rec.name}</title>
+        <html><head><title>Munbyn Label - ${sizeText}</title>
         <style>
-          body { font-family: Arial, sans-serif; margin: 12px; color: #111; }
-          .label-box { border: 2px solid #111; border-radius: 6px; padding: 10px; max-width: 360px; }
-          .brand { font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; }
-          h1 { font-size: 16px; margin: 4px 0 8px 0; }
-          .sec { margin-top: 8px; font-size: 11px; line-height: 1.35; }
-          .allergens { margin-top: 8px; padding: 6px; border: 1.5px solid #111; background: #f5f5f5; font-size: 11px; font-weight: bold; }
-          .meta { margin-top: 8px; font-size: 10px; color: #333; }
+          @page { margin: 2mm; }
+          body { margin: 0; padding: 4px; display: flex; align-items: center; justify-content: center; min-height: 95vh; }
+          .wrap { width: 100%; text-align: center; }
         </style></head><body>
-          <div class="label-box">
-            <div class="brand">Ashlie Bakes Cakes • Natasha's Law (PPDS) • ${sizeText}</div>
-            <h1>${lbl.productName || rec.name}</h1>
-            <div class="sec"><strong>Ingredients:</strong> ${lbl.ingredientsText || ''}</div>
-            <div class="allergens">${allergenLine}</div>
-            <div class="meta">${lbl.bestBefore || ''}</div>
-            ${imgHtml}
-          </div>
+          <div class="wrap">${bodyContent}</div>
           <script>window.onload = function(){ window.print(); };<\/script>
         </body></html>
       `);
       win.document.close();
+    }
+
+    // --- DAILY MANDATORY TEMPERATURE LOG GATE ---
+    function checkDailyTempLogGate() {
+      const todayUK = formatDateUK(new Date().toISOString().split('T')[0]);
+      const hasTodayTemp = (ehoData.temps || []).some(t => formatDateUK(t.date) === todayUK);
+      const modal = document.getElementById('dailyTempGateModal');
+      if (!modal) return;
+
+      if (!hasTodayTemp) {
+        const lbl = document.getElementById('dailyTempGateDateLabel');
+        const dtInp = document.getElementById('gateTempDate');
+        if (lbl) lbl.textContent = todayUK;
+        if (dtInp) dtInp.value = todayUK;
+        modal.classList.remove('hidden');
+      } else {
+        modal.classList.add('hidden');
+      }
+    }
+
+    function saveDailyTempGateAndContinue() {
+      const dtRaw = (document.getElementById('gateTempDate') && document.getElementById('gateTempDate').value.trim()) || formatDateUK(new Date().toISOString().split('T')[0]);
+      const dateStr = formatDateUK(dtRaw);
+      const fAM = (document.getElementById('gateFridgeAM') && document.getElementById('gateFridgeAM').value.trim()) || '';
+      const fPM = (document.getElementById('gateFridgePM') && document.getElementById('gateFridgePM').value.trim()) || '';
+      const frAM = (document.getElementById('gateFreezerAM') && document.getElementById('gateFreezerAM').value.trim()) || '';
+      const frPM = (document.getElementById('gateFreezerPM') && document.getElementById('gateFreezerPM').value.trim()) || '';
+      const by = (document.getElementById('gateCheckedBy') && document.getElementById('gateCheckedBy').value.trim()) || 'AT';
+
+      if (!fAM && !fPM && !frAM && !frPM) {
+        return alert('Please enter at least one fridge or freezer temperature reading for today.');
+      }
+
+      const ty = getUKTaxYearFromDate(dateStr);
+      const mo = getMonthNameFromDate(dateStr);
+      if (!ehoData.taxYears.includes(ty)) ehoData.taxYears.unshift(ty);
+      ehoData.currentTaxYear = ty;
+      ehoData.currentMonth = mo;
+
+      ehoData.temps.push({
+        id: 't_' + Date.now(),
+        taxYear: ty,
+        month: mo,
+        date: dateStr,
+        fridgeAM: fAM,
+        fridgePM: fPM,
+        freezerAM: frAM,
+        freezerPM: frPM,
+        checkedBy: by
+      });
+
+      const modal = document.getElementById('dailyTempGateModal');
+      if (modal) modal.classList.add('hidden');
+      renderEhoTempsTable();
+      syncToFirebase();
     }
 
     // --- EHO COMPLIANCE TAB FUNCTIONS ---
@@ -2855,6 +2932,7 @@ Cool completely before slicing.</textarea>
           btn.onclick = () => {
             ehoData.currentTaxYear = yr;
             renderEhoCompliance();
+          checkDailyTempLogGate();
             syncToFirebase();
           };
           yrWrap.appendChild(btn);
@@ -3088,8 +3166,9 @@ Cool completely before slicing.</textarea>
         imported += consumeEhoMatrixRows(rows, matchedMonth);
       });
       renderEhoCompliance();
+      checkDailyTempLogGate();
       syncToFirebase();
-      alert(`Imported ${imported} EHO compliance log entries.`);
+      alert(`Backfilled ${imported} EHO compliance log entries.`);
     }
 
     function importEhoCsvText(text) {
@@ -3097,13 +3176,22 @@ Cool completely before slicing.</textarea>
       const matrix = lines.map(l => l.split(l.includes('	') ? '	' : ',').map(c => c.replace(/^["']|["']$/g, '').trim()));
       const imported = consumeEhoMatrixRows(matrix, ehoData.currentMonth);
       renderEhoCompliance();
+      checkDailyTempLogGate();
       syncToFirebase();
-      alert(`Imported ${imported} EHO compliance log entries.`);
+      alert(`Backfilled ${imported} EHO compliance log entries.`);
     }
 
     function consumeEhoMatrixRows(rows, monthName) {
       if (!rows || rows.length === 0) return 0;
       let count = 0;
+      let explicitMonthFromSheet = '';
+      for (const m of UK_MONTH_NAMES) {
+        if ((monthName || '').toLowerCase().includes(m.toLowerCase())) {
+          explicitMonthFromSheet = m;
+          break;
+        }
+      }
+
       const hdrJoin = rows[0].map(c => String(c).toLowerCase()).join(' ');
 
       if (hdrJoin.includes('fridge') || hdrJoin.includes('freezer')) {
@@ -3112,10 +3200,10 @@ Cool completely before slicing.</textarea>
           if (!row || !row[0]) continue;
           const dt = formatDateUK(row[0]);
           const ty = getUKTaxYearFromDate(dt) || ehoData.currentTaxYear;
-          const mo = getMonthNameFromDate(dt) || monthName;
+          const mo = explicitMonthFromSheet || getMonthNameFromDate(dt) || ehoData.currentMonth;
           if (!ehoData.taxYears.includes(ty)) ehoData.taxYears.unshift(ty);
           ehoData.temps.push({
-            id: 't_' + Date.now() + '_' + r,
+            id: 't_' + Date.now() + '_' + r + '_' + Math.random().toString(36).substr(2, 3),
             taxYear: ty,
             month: mo,
             date: dt,
@@ -3134,9 +3222,9 @@ Cool completely before slicing.</textarea>
           if (!area || /^week commencing/i.test(area)) continue;
           const isChecked = v => v === true || String(v).toLowerCase() === 'true' || String(v).trim() === '✓' || String(v).trim() === '✔' || String(v).trim().toLowerCase() === 'yes';
           ehoData.cleaning.push({
-            id: 'c_' + Date.now() + '_' + r,
+            id: 'c_' + Date.now() + '_' + r + '_' + Math.random().toString(36).substr(2, 3),
             taxYear: ehoData.currentTaxYear,
-            month: monthName,
+            month: explicitMonthFromSheet || ehoData.currentMonth,
             area,
             frequency: String(row[1] || 'Daily'),
             mon: isChecked(row[2]),
@@ -3153,11 +3241,15 @@ Cool completely before slicing.</textarea>
         for (let r = 1; r < rows.length; r++) {
           const row = rows[r];
           if (!row || !row[0]) continue;
+          const wk = formatDateUK(row[0]);
+          const ty = getUKTaxYearFromDate(wk) || ehoData.currentTaxYear;
+          const mo = explicitMonthFromSheet || getMonthNameFromDate(wk) || ehoData.currentMonth;
+          if (!ehoData.taxYears.includes(ty)) ehoData.taxYears.unshift(ty);
           ehoData.diary.push({
-            id: 'd_' + Date.now() + '_' + r,
-            taxYear: ehoData.currentTaxYear,
-            month: monthName,
-            weekCommencing: formatDateUK(row[0]),
+            id: 'd_' + Date.now() + '_' + r + '_' + Math.random().toString(36).substr(2, 3),
+            taxYear: ty,
+            month: mo,
+            weekCommencing: wk,
             notes: String(row[1] || ''),
             issues: String(row[2] || 'None'),
             signedBy: String(row[3] || 'AT')
@@ -5223,6 +5315,7 @@ Cool completely before slicing.</textarea>
       renderLowStockOnly();
       renderBakedStock();
       renderAccounts();
+      checkDailyTempLogGate();
     });
   </script>
 </body>
