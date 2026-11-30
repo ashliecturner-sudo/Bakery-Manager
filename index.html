@@ -1780,24 +1780,26 @@
       }
     }
 
-    function processMultiTabWorkbook(workbook, fileName) {
+        function processMultiTabWorkbook(workbook, fileName) {
       if (!workbook || !workbook.SheetNames || workbook.SheetNames.length === 0) {
         return alert('No sheets found inside the workbook.');
       }
 
-      // Try to detect Tax Year from file name (e.g. "Accounts 2026-27" or "2026_27")
+      // Try to detect Tax Year from file name (e.g. "ABC Invoices 26 27" or "2026-27")
       let detectedTaxYear = accountsData.currentTaxYear;
-      const yrMatch = fileName.match(/20\d{2}[-_/](\d{2}|20\d{2})/);
+      const yrMatch = fileName.match(/(20\d{2}|\d{2})[-_\s](\d{2})/);
       if (yrMatch) {
-        const p1 = yrMatch[0].slice(0, 4);
-        const p2 = yrMatch[0].slice(-2);
+        let p1 = yrMatch[1];
+        if (p1.length === 2) p1 = '20' + p1;
+        const p2 = yrMatch[2];
         detectedTaxYear = `${p1}/${p2}`;
         if (!accountsData.taxYears.includes(detectedTaxYear)) {
           accountsData.taxYears.unshift(detectedTaxYear);
         }
       }
 
-      let totalImported = 0;
+      let totalExpensesImported = 0;
+      let totalIncomeImported = 0;
       let sheetSummary = [];
 
       workbook.SheetNames.forEach(sheetName => {
@@ -1814,107 +1816,164 @@
         if (!matchedMonth) matchedMonth = cleanSheetName;
 
         const worksheet = workbook.Sheets[sheetName];
-        // Convert sheet to array of rows
         const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
         if (!rows || rows.length < 2) return;
 
-        let sheetImported = 0;
+        // Inspect Row 0 or 1 for column headers
+        let headerRowIdx = 0;
+        let expDateCol = -1, expRetailerCol = -1, expCostCol = -1;
+        let incDateCol = -1, incInvoiceCol = -1, incAmountCol = -1, incCustomerCol = -1;
 
-        rows.forEach((row, rowIdx) => {
-          if (rowIdx === 0) return; // Skip header row
-          if (!row || row.length === 0) return;
+        // Find header row
+        for (let r = 0; r < Math.min(5, rows.length); r++) {
+          const rowStr = rows[r].map(c => String(c).toLowerCase()).join(' ');
+          if (rowStr.includes('receipt') || rowStr.includes('retailer') || rowStr.includes('cost') || rowStr.includes('payment') || rowStr.includes('invoice')) {
+            headerRowIdx = r;
+            break;
+          }
+        }
 
-          let dateStr = '';
-          let party = '';
-          let desc = '';
-          let invNum = '';
-          let amt = 0;
-          let rowType = 'expense';
-
-          // Inspect each cell in the row
-          row.forEach(cell => {
-            const str = String(cell).trim();
-            if (!str) return;
-
-            // Check if cell is an Excel serial date number
-            if (!dateStr && typeof cell === 'number' && cell > 35000 && cell < 55000) {
-              const jsDate = new Date(Math.round((cell - 25569) * 86400 * 1000));
-              dateStr = jsDate.toISOString().split('T')[0];
-            }
-            // Check if cell is formatted date text (YYYY-MM-DD or DD/MM/YYYY)
-            else if (!dateStr && (/\d{4}-\d{1,2}-\d{1,2}/.test(str) || /\d{1,2}\/\d{1,2}\/\d{2,4}/.test(str))) {
-              if (str.includes('/')) {
-                const parts = str.split('/');
-                if (parts.length === 3) {
-                  const yr = parts[2].length === 2 ? '20' + parts[2] : parts[2];
-                  dateStr = `${yr}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-                }
-              } else {
-                dateStr = str;
-              }
-            }
-            // Check for amount
-            else if (amt === 0 && (typeof cell === 'number' || /[£$€]?-?\d+\.\d{2}|[£$€]?-?\d+/.test(str))) {
-              const numVal = typeof cell === 'number' ? cell : parseFloat(str.replace(/[£$€, ]/g, ''));
-              if (!isNaN(numVal) && numVal !== 0) {
-                amt = Math.abs(numVal);
-                if (numVal < 0 || str.toLowerCase().includes('spend') || str.toLowerCase().includes('paid')) {
-                  rowType = 'expense';
-                } else if (cleanSheetName.toLowerCase().includes('income') || cleanSheetName.toLowerCase().includes('sale')) {
-                  rowType = 'income';
-                } else {
-                  rowType = numVal > 0 ? 'income' : 'expense';
-                }
-              }
-            }
-            // Check for invoice number
-            else if (!invNum && (str.toLowerCase().startsWith('inv') || /^[A-Z]{2,4}-\d+/.test(str))) {
-              invNum = str;
-            }
-            // Assign to party or description
-            else if (!party && str.length > 1 && !/^[0-9]+$/.test(str)) {
-              party = str;
-            } else if (!desc && str.length > 1) {
-              desc = str;
-            }
-          });
-
-          if (amt > 0) {
-            const finalTaxYear = dateStr ? getUKTaxYearFromDate(dateStr) : detectedTaxYear;
-            const finalMonth = dateStr ? getMonthNameFromDate(dateStr) : matchedMonth;
-
-            if (!accountsData.taxYears.includes(finalTaxYear)) {
-              accountsData.taxYears.unshift(finalTaxYear);
-            }
-
-            accountsData.records.push({
-              id: 'acc_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
-              type: rowType,
-              date: dateStr || new Date().toISOString().split('T')[0],
-              entity: party || (rowType === 'income' ? 'Customer' : 'Supplier'),
-              invoiceNum: invNum,
-              desc: desc || `Imported from ${sheetName}`,
-              amount: amt,
-              taxYear: finalTaxYear,
-              month: finalMonth
-            });
-            sheetImported++;
-            totalImported++;
+        const headers = rows[headerRowIdx].map(c => String(c).trim().toLowerCase());
+        
+        headers.forEach((h, idx) => {
+          if (h.includes('receipt') || (h.includes('date') && expDateCol === -1)) {
+            expDateCol = idx;
+          } else if (h.includes('retailer') || h.includes('supplier') || h.includes('vendor')) {
+            expRetailerCol = idx;
+          } else if (h.includes('cost') || (h.includes('expense') && expCostCol === -1)) {
+            expCostCol = idx;
+          } else if (h.includes('payment') || (h.includes('date') && incDateCol === -1 && idx > expDateCol)) {
+            incDateCol = idx;
+          } else if (h.includes('invoice') || h.includes('inv')) {
+            incInvoiceCol = idx;
+          } else if (h.includes('amount') || h.includes('income') || (h.includes('total') && incAmountCol === -1 && idx > expCostCol)) {
+            incAmountCol = idx;
+          } else if (h.includes('customer') || h.includes('client')) {
+            incCustomerCol = idx;
           }
         });
 
-        if (sheetImported > 0) {
-          sheetSummary.push(`${sheetName}: ${sheetImported} rows`);
+        // Default side-by-side fallback if headers were slightly different (Cols 0,1,2 = Expense; Cols 4,5,6 = Income)
+        if (expCostCol === -1 && rows[headerRowIdx].length >= 3) {
+          expDateCol = 0; expRetailerCol = 1; expCostCol = 2;
+        }
+        if (incAmountCol === -1 && rows[headerRowIdx].length >= 7) {
+          incDateCol = 4; incInvoiceCol = 5; incAmountCol = 6;
+        }
+
+        let mExpenseCount = 0;
+        let mIncomeCount = 0;
+
+        for (let r = headerRowIdx + 1; r < rows.length; r++) {
+          const row = rows[r];
+          if (!row || row.length === 0) continue;
+
+          // Helper to parse cell value to date string
+          const parseCellDate = (val) => {
+            if (!val) return '';
+            if (typeof val === 'number' && val > 35000 && val < 55000) {
+              const jsDate = new Date(Math.round((val - 25569) * 86400 * 1000));
+              return jsDate.toISOString().split('T')[0];
+            }
+            const s = String(val).trim();
+            if (/\d{4}-\d{1,2}-\d{1,2}/.test(s)) return s;
+            if (/\d{1,2}\/\d{1,2}\/\d{2,4}/.test(s)) {
+              const parts = s.split('/');
+              const yr = parts[2].length === 2 ? '20' + parts[2] : parts[2];
+              return `${yr}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+            }
+            return '';
+          };
+
+          // Helper to parse cell value to positive number
+          const parseCellNum = (val) => {
+            if (typeof val === 'number') return Math.abs(val);
+            if (!val) return 0;
+            const clean = String(val).replace(/[£$€,\s]/g, '');
+            const num = parseFloat(clean);
+            return (!isNaN(num) && num > 0) ? num : 0;
+          };
+
+          // 1. EXTRACT LEFT SIDE: EXPENSE (Receipt Date, Retailer, Cost)
+          if (expCostCol !== -1) {
+            const expAmt = parseCellNum(row[expCostCol]);
+            const expRetailer = expRetailerCol !== -1 ? String(row[expRetailerCol] || '').trim() : '';
+            const expDate = expDateCol !== -1 ? parseCellDate(row[expDateCol]) : '';
+
+            if (expAmt > 0 || (expRetailer && expRetailer.toLowerCase() !== 'total')) {
+              if (expAmt > 0) {
+                const finalDate = expDate || new Date().toISOString().split('T')[0];
+                const finalTaxYear = expDate ? getUKTaxYearFromDate(expDate) : detectedTaxYear;
+                const finalMonth = expDate ? getMonthNameFromDate(expDate) : matchedMonth;
+
+                if (!accountsData.taxYears.includes(finalTaxYear)) {
+                  accountsData.taxYears.unshift(finalTaxYear);
+                }
+
+                accountsData.records.push({
+                  id: 'acc_exp_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+                  type: 'expense',
+                  date: finalDate,
+                  entity: expRetailer || 'Retailer / Supplier',
+                  invoiceNum: '',
+                  desc: expRetailer ? `Spend at ${expRetailer}` : `Expense - ${sheetName}`,
+                  amount: expAmt,
+                  taxYear: finalTaxYear,
+                  month: finalMonth
+                });
+                mExpenseCount++;
+                totalExpensesImported++;
+              }
+            }
+          }
+
+          // 2. EXTRACT RIGHT SIDE: INCOME (Payment Date, Invoice #, Amount)
+          if (incAmountCol !== -1) {
+            const incAmt = parseCellNum(row[incAmountCol]);
+            const incInv = incInvoiceCol !== -1 ? String(row[incInvoiceCol] || '').trim() : '';
+            const incDate = incDateCol !== -1 ? parseCellDate(row[incDateCol]) : '';
+            const incCust = incCustomerCol !== -1 ? String(row[incCustomerCol] || '').trim() : '';
+
+            if (incAmt > 0 || incInv) {
+              if (incAmt > 0) {
+                const finalDate = incDate || new Date().toISOString().split('T')[0];
+                const finalTaxYear = incDate ? getUKTaxYearFromDate(incDate) : detectedTaxYear;
+                const finalMonth = incDate ? getMonthNameFromDate(incDate) : matchedMonth;
+
+                if (!accountsData.taxYears.includes(finalTaxYear)) {
+                  accountsData.taxYears.unshift(finalTaxYear);
+                }
+
+                accountsData.records.push({
+                  id: 'acc_inc_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+                  type: 'income',
+                  date: finalDate,
+                  entity: incCust || (incInv ? `Invoice #${incInv}` : 'Customer'),
+                  invoiceNum: incInv,
+                  desc: incInv ? `Invoice #${incInv} payment` : `Income - ${sheetName}`,
+                  amount: incAmt,
+                  taxYear: finalTaxYear,
+                  month: finalMonth
+                });
+                mIncomeCount++;
+                totalIncomeImported++;
+              }
+            }
+          }
+        }
+
+        if (mExpenseCount > 0 || mIncomeCount > 0) {
+          sheetSummary.push(`${sheetName}: ${mExpenseCount} expenses, ${mIncomeCount} income`);
         }
       });
 
-      if (totalImported > 0) {
+      if (totalExpensesImported > 0 || totalIncomeImported > 0) {
         accountsData.currentTaxYear = detectedTaxYear;
         syncToFirebase();
         renderAccounts();
-        alert(`Successfully imported ${totalImported} transactions across ${sheetSummary.length} monthly sheets!\n\n` + sheetSummary.join('\n'));
+        alert(`Successfully imported:\n• ${totalExpensesImported} Expenses (Left Side)\n• ${totalIncomeImported} Income Sales (Right Side)\nAcross ${sheetSummary.length} monthly sheets!\n\n` + sheetSummary.join('\n'));
       } else {
-        alert('Could not detect transaction amounts from the sheets. Make sure your sheets have columns for Date, Description/Supplier, and Amount.');
+        alert('Could not detect expense and income amounts from the spreadsheet. Check that columns have Cost (£) and Amount (£).');
       }
     }
 
@@ -1949,7 +2008,7 @@
 
         // Split by Tab or Comma (respecting simple quotes)
         const delim = line.includes('\t') ? '\t' : ',';
-        const cols = line.split(delim).map(c => c.trim().replace(/^["']|["']$/g, ''));
+        const cols = line.split(delim).map(c => c.trim());
         if (cols.length < 2) return;
 
         let dateStr = '';
