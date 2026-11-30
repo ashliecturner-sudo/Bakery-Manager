@@ -19,6 +19,7 @@
     .nav-tab.active { background-color: #7c2d12; color: #ffffff; }
     .nav-tab-alert.active { background-color: #b91c1c; color: #ffffff; }
     .tin-btn.active { background-color: #b45309; color: #ffffff; font-weight: 700; }
+    .storage-pill.active { background-color: #7c2d12; color: #ffffff; }
     button, select, input { min-height: 40px; touch-action: manipulation; }
   </style>
 </head>
@@ -31,7 +32,7 @@
         <div class="w-10 h-10 rounded-full bg-amber-600 flex items-center justify-center text-white text-xl font-bold font-serif-title">🎂</div>
         <div>
           <h1 class="text-lg sm:text-xl font-bold text-white font-serif-title">Ashlie Bakes Cakes</h1>
-          <p class="text-xs text-amber-200">Commercial Bakery Manager & Real-Time Sync</p>
+          <p class="text-xs text-amber-200">Commercial Bakery Manager, Costing & Real-Time Sync</p>
         </div>
       </div>
       
@@ -48,14 +49,14 @@
     <!-- MAIN APP NAVIGATION -->
     <div class="bg-stone-800 border-t border-stone-700">
       <div class="max-w-7xl mx-auto px-4 flex gap-1 overflow-x-auto text-xs sm:text-sm py-1.5">
-        <button type="button" onclick="switchTab('recipes')" id="tabBtn-recipes" class="nav-tab active px-3.5 py-2 rounded-lg font-medium whitespace-nowrap">📖 Recipes & Formulas</button>
+        <button type="button" onclick="switchTab('recipes')" id="tabBtn-recipes" class="nav-tab active px-3.5 py-2 rounded-lg font-medium whitespace-nowrap">📖 Recipes & Costing</button>
         <button type="button" onclick="switchTab('baking')" id="tabBtn-baking" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">👩‍🍳 I Am Baking!</button>
         <button type="button" onclick="switchTab('inventory')" id="tabBtn-inventory" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">📦 All Raw Stock</button>
         <button type="button" onclick="switchTab('lowstock')" id="tabBtn-lowstock" class="nav-tab nav-tab-alert px-3.5 py-2 rounded-lg font-medium text-red-300 hover:bg-stone-700 whitespace-nowrap flex items-center gap-1.5">
           <span>🚨 Low Stock Only</span>
           <span id="navLowStockPill" class="bg-red-600 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full">0</span>
         </button>
-        <button type="button" onclick="switchTab('shed')" id="tabBtn-shed" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">🏪 Shed & B2B</button>
+        <button type="button" onclick="switchTab('baked')" id="tabBtn-baked" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">🍰 Baked Stock</button>
       </div>
     </div>
   </header>
@@ -109,13 +110,13 @@
       </div>
     </section>
 
-    <!-- TAB 1: RECIPES & FORMULAS -->
+    <!-- TAB 1: RECIPES, FORMULAS & PRICING CALCULATOR -->
     <section id="tab-recipes" class="space-y-5">
       <div class="bg-white p-4 rounded-xl shadow-sm border border-stone-200 flex flex-wrap justify-between items-center gap-3">
         <div class="flex flex-wrap items-center gap-3">
           <div class="flex items-center gap-2">
             <label class="font-bold text-stone-700 text-xs uppercase">Recipe:</label>
-            <select id="recipeSelect" onchange="renderActiveRecipe()" class="border border-stone-300 bg-stone-50 rounded-lg px-3 py-2 text-xs font-bold"></select>
+            <select id="recipeSelect" onchange="onRecipeChanged()" class="border border-stone-300 bg-stone-50 rounded-lg px-3 py-2 text-xs font-bold"></select>
           </div>
           <div class="flex items-center gap-2">
             <label class="font-bold text-stone-700 text-xs uppercase">Flavour:</label>
@@ -145,8 +146,9 @@
         </div>
 
         <div class="p-6 space-y-6">
+          <!-- FORMULA INGREDIENTS & LIVE COST PER ITEM -->
           <div>
-            <h3 class="text-base font-bold text-stone-900 mb-2">Formula Ingredients (<span id="selectedTinLabel">9-inch Square Tray Bake</span>)</h3>
+            <h3 class="text-base font-bold text-stone-900 mb-2">Formula Ingredients & Cost (<span id="selectedTinLabel">9-inch Square Tray Bake</span>)</h3>
             <div class="overflow-x-auto">
               <table class="w-full text-left text-sm border-collapse">
                 <thead class="bg-stone-100 text-stone-600 text-xs uppercase">
@@ -154,6 +156,7 @@
                     <th class="p-3">Ingredient</th>
                     <th class="p-3">Recipe Quantity</th>
                     <th class="p-3">Stock on Hand</th>
+                    <th class="p-3">Cost for Recipe</th>
                   </tr>
                 </thead>
                 <tbody id="recipeIngredientsBody" class="divide-y divide-stone-100"></tbody>
@@ -161,6 +164,77 @@
             </div>
           </div>
 
+          <!-- RECIPE COSTING & SELLING PRICE CALCULATOR -->
+          <div class="bg-amber-50/70 border-2 border-amber-200 rounded-2xl p-5 space-y-5">
+            <div class="flex flex-wrap justify-between items-center gap-3 border-b border-amber-200 pb-3">
+              <div>
+                <span class="text-[11px] uppercase tracking-wider font-extrabold text-amber-800">Pricing & Profit Algorithm</span>
+                <h3 class="text-lg font-bold text-stone-900 font-serif-title">Bake Cost & Selling Price Calculator</h3>
+                <p class="text-xs text-stone-600">Enter your hourly rate, hours worked, overheads, profit target, and slices per bake.</p>
+              </div>
+
+              <!-- WHOLE BAKE VS PER SLICE TOGGLE -->
+              <div class="inline-flex rounded-xl bg-white p-1 border border-amber-300 shadow-sm text-xs font-bold">
+                <button type="button" id="modeBtn-bake" onclick="setPriceDisplayMode('bake')" class="px-3.5 py-1.5 rounded-lg bg-amber-700 text-white transition">Whole Bake</button>
+                <button type="button" id="modeBtn-slice" onclick="setPriceDisplayMode('slice')" class="px-3.5 py-1.5 rounded-lg text-stone-700 hover:bg-amber-50 transition">Per Slice</button>
+              </div>
+            </div>
+
+            <!-- INPUT CONTROLS -->
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+              <div>
+                <label class="block font-bold text-stone-700 mb-1">Rate per Hour (£)</label>
+                <input type="number" step="0.01" min="0" id="costRatePerHour" oninput="updateRecipeCostingInputs()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="12.00">
+              </div>
+              <div>
+                <label class="block font-bold text-stone-700 mb-1">No. of Hours</label>
+                <input type="number" step="0.1" min="0" id="costHours" oninput="updateRecipeCostingInputs()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="1.5">
+              </div>
+              <div>
+                <label class="block font-bold text-stone-700 mb-1">Overheads (£)</label>
+                <input type="number" step="0.01" min="0" id="costOverheads" oninput="updateRecipeCostingInputs()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="2.50">
+              </div>
+              <div>
+                <label class="block font-bold text-stone-700 mb-1">Profit Target (£)</label>
+                <input type="number" step="0.01" min="0" id="costProfit" oninput="updateRecipeCostingInputs()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="15.00">
+              </div>
+              <div>
+                <label class="block font-bold text-stone-700 mb-1">Slices per Bake</label>
+                <input type="number" step="1" min="1" id="costSlices" oninput="updateRecipeCostingInputs()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="16">
+              </div>
+            </div>
+
+            <!-- BREAKDOWN CARDS -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <div class="bg-white rounded-xl p-3.5 border border-stone-200 shadow-xs">
+                <span class="text-[11px] uppercase font-bold text-stone-500 block">Ingredients Cost</span>
+                <span id="outIngredientsCost" class="text-lg font-extrabold text-stone-900 mt-0.5 block">£0.00</span>
+                <span id="outIngredientsSub" class="text-[11px] text-stone-500">Per bake</span>
+              </div>
+              <div class="bg-white rounded-xl p-3.5 border border-stone-200 shadow-xs">
+                <span class="text-[11px] uppercase font-bold text-stone-500 block">Labour & Overheads</span>
+                <span id="outLabourOverheads" class="text-lg font-extrabold text-stone-900 mt-0.5 block">£0.00</span>
+                <span id="outLabourOverheadsSub" class="text-[11px] text-stone-500">Labour + Overheads</span>
+              </div>
+              <div class="bg-white rounded-xl p-3.5 border border-stone-300 shadow-xs">
+                <span class="text-[11px] uppercase font-bold text-stone-600 block">Total Cost to Make</span>
+                <span id="outTotalCost" class="text-lg font-extrabold text-amber-900 mt-0.5 block">£0.00</span>
+                <span id="outTotalCostSub" class="text-[11px] text-stone-500">Ingredients + Labour + Overheads</span>
+              </div>
+              <div class="bg-white rounded-xl p-3.5 border border-emerald-200 shadow-xs">
+                <span class="text-[11px] uppercase font-bold text-emerald-700 block">Profit Included</span>
+                <span id="outProfitValue" class="text-lg font-extrabold text-emerald-700 mt-0.5 block">£0.00</span>
+                <span id="outProfitSub" class="text-[11px] text-emerald-600">Target profit</span>
+              </div>
+              <div class="bg-stone-900 text-white rounded-xl p-3.5 border border-stone-800 shadow-sm">
+                <span id="outSellPriceLabel" class="text-[11px] uppercase font-bold text-amber-300 block">Suggested Sell Price</span>
+                <span id="outSellPrice" class="text-xl font-extrabold text-white mt-0.5 block">£0.00</span>
+                <span id="outSellPriceBoth" class="text-[11px] text-amber-200 mt-0.5 block">Bake: £0.00 • Slice: £0.00</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- PRODUCTION METHOD -->
           <div>
             <h3 class="text-base font-bold text-stone-900 mb-2">Production Method</h3>
             <ol id="recipeMethodList" class="list-decimal pl-5 space-y-2 text-sm text-stone-700"></ol>
@@ -175,10 +249,10 @@
         <div>
           <span class="text-xs uppercase tracking-wider text-amber-700 font-bold">Production Run</span>
           <h2 class="text-2xl font-bold text-stone-900 font-serif-title mt-1">Log a Bake & Auto-Deduct Inventory</h2>
-          <p class="text-xs text-stone-500 mt-1">Deducts exact ingredients automatically and credits finished slices to your Shed Stock across all devices instantly.</p>
+          <p class="text-xs text-stone-500 mt-1">Deducts exact ingredients automatically and credits finished slices to Fresh or Frozen Baked Stock across all devices instantly.</p>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
           <div>
             <label class="block font-bold text-stone-700 mb-1 uppercase">1. Item</label>
             <select id="bakeRecipeSelect" onchange="populateBakeOptions()" class="w-full border border-stone-300 rounded-lg p-2.5 bg-stone-50 font-bold"></select>
@@ -190,6 +264,13 @@
           <div>
             <label class="block font-bold text-stone-700 mb-1 uppercase">3. Tin Size</label>
             <select id="bakeTinSelect" onchange="renderBakePreview()" class="w-full border border-stone-300 rounded-lg p-2.5 bg-stone-50 font-bold"></select>
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1 uppercase">4. Credit To Stock</label>
+            <select id="bakeStorageSelect" class="w-full border border-stone-300 rounded-lg p-2.5 bg-stone-50 font-bold">
+              <option value="fresh">☀️ Fresh Stock</option>
+              <option value="frozen">❄️ Frozen Stock</option>
+            </select>
           </div>
         </div>
 
@@ -216,13 +297,13 @@
       </div>
     </section>
 
-    <!-- TAB 3: RAW STOCK INVENTORY (ALL ITEMS) -->
+    <!-- TAB 3: RAW STOCK INVENTORY (ALL ITEMS + INGREDIENT PACKAGE PRICING) -->
     <section id="tab-inventory" class="hidden space-y-5">
       <div class="bg-white p-5 rounded-2xl shadow-sm border border-stone-200 space-y-4">
         <div class="flex flex-wrap justify-between items-center gap-3">
           <div>
-            <h2 class="text-xl font-bold text-stone-900 font-serif-title">All Raw Ingredients Stock</h2>
-            <p class="text-xs text-stone-500">Full inventory list. Edit quantities directly; changes sync automatically.</p>
+            <h2 class="text-xl font-bold text-stone-900 font-serif-title">All Raw Ingredients Stock & Package Pricing</h2>
+            <p class="text-xs text-stone-500">Enter each ingredient's price and package size (e.g. £1.00 for 100g) to calculate exact recipe ingredient costs.</p>
           </div>
           <div class="flex items-center gap-2">
             <button type="button" onclick="switchTab('lowstock')" class="bg-red-50 hover:bg-red-100 border border-red-200 text-red-800 text-xs px-3.5 py-2 rounded-lg font-bold transition">
@@ -239,8 +320,10 @@
             <thead class="bg-stone-100 text-stone-600 text-xs uppercase font-semibold">
               <tr>
                 <th class="p-3">Ingredient</th>
-                <th class="p-3">Current Stock (Click to Edit)</th>
-                <th class="p-3">Min Alert Threshold</th>
+                <th class="p-3">Current Stock</th>
+                <th class="p-3">Pack Price (£)</th>
+                <th class="p-3">Pack Size</th>
+                <th class="p-3">Unit Rate</th>
                 <th class="p-3">Status</th>
                 <th class="p-3 text-right">Actions</th>
               </tr>
@@ -251,14 +334,41 @@
       </div>
     </section>
 
-    <!-- TAB 4: SHED & B2B INVENTORY -->
-    <section id="tab-shed" class="hidden space-y-5">
-      <div class="bg-white p-5 rounded-2xl shadow-sm border border-stone-200 space-y-4">
-        <div class="flex flex-wrap justify-between items-center gap-3">
+    <!-- TAB 4: BAKED STOCK (FRESH & FROZEN) -->
+    <section id="tab-baked" class="hidden space-y-5">
+      <div class="bg-white p-5 rounded-2xl shadow-sm border border-stone-200 space-y-5">
+        <div class="flex flex-wrap justify-between items-start gap-4 border-b border-stone-100 pb-4">
           <div>
-            <span class="text-xs uppercase tracking-wider text-amber-700 font-bold">Baked Goods</span>
-            <h2 class="text-xl font-bold text-stone-900 font-serif-title mt-1">Honesty Shed & B2B Stock</h2>
-            <p class="text-xs text-stone-500">Log sales or restocks. Tapping updates instantly on all connected devices.</p>
+            <span class="text-xs uppercase tracking-wider text-amber-700 font-bold">Finished Bakes</span>
+            <h2 class="text-2xl font-bold text-stone-900 font-serif-title mt-1">Baked Stock — Fresh & Frozen</h2>
+            <p class="text-xs text-stone-500 mt-1">Track and count Fresh and Frozen stock separately across all devices in real time.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200 text-xs font-bold">
+              <button type="button" id="bakedFilter-all" onclick="setBakedFilter('all')" class="storage-pill active px-3 py-1.5 rounded-lg transition">All Bakes</button>
+              <button type="button" id="bakedFilter-fresh" onclick="setBakedFilter('fresh')" class="storage-pill px-3 py-1.5 rounded-lg text-stone-700 hover:bg-white transition">☀️ Fresh</button>
+              <button type="button" id="bakedFilter-frozen" onclick="setBakedFilter('frozen')" class="storage-pill px-3 py-1.5 rounded-lg text-stone-700 hover:bg-white transition">❄️ Frozen</button>
+            </div>
+            <button type="button" onclick="openNewBakedModal()" class="bg-amber-700 hover:bg-amber-600 text-white text-xs px-3.5 py-2 rounded-lg font-bold shadow transition">
+              + Add Baked Item
+            </button>
+          </div>
+        </div>
+
+        <!-- SUMMARY COUNTERS FOR FRESH VS FROZEN -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5">
+            <span class="uppercase font-bold text-emerald-800 block text-[11px]">☀️ Total Fresh Count</span>
+            <span id="totalFreshCount" class="text-2xl font-extrabold text-emerald-950 mt-1 block">0</span>
+          </div>
+          <div class="bg-sky-50/70 border border-sky-200 rounded-xl p-3.5">
+            <span class="uppercase font-bold text-sky-800 block text-[11px]">❄️ Total Frozen Count</span>
+            <span id="totalFrozenCount" class="text-2xl font-extrabold text-sky-950 mt-1 block">0</span>
+          </div>
+          <div class="bg-stone-100 border border-stone-200 rounded-xl p-3.5">
+            <span class="uppercase font-bold text-stone-700 block text-[11px]">🍰 Combined Baked Stock</span>
+            <span id="totalCombinedBakedCount" class="text-2xl font-extrabold text-stone-900 mt-1 block">0</span>
           </div>
         </div>
 
@@ -266,12 +376,13 @@
           <table class="w-full text-left text-sm border-collapse">
             <thead class="bg-stone-100 text-stone-600 text-xs uppercase font-semibold">
               <tr>
-                <th class="p-3">Product Name</th>
-                <th class="p-3">In Stock</th>
-                <th class="p-3 text-right">Log Sale / Restock</th>
+                <th class="p-3">Baked Product</th>
+                <th class="p-3">☀️ Fresh Count</th>
+                <th class="p-3">❄️ Frozen Count</th>
+                <th class="p-3 text-right">Adjust / Move Stock</th>
               </tr>
             </thead>
-            <tbody id="shedBody" class="divide-y divide-stone-100"></tbody>
+            <tbody id="bakedStockBody" class="divide-y divide-stone-100"></tbody>
           </table>
         </div>
       </div>
@@ -298,6 +409,16 @@
             <input type="text" id="newIngUnit" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="g">
           </div>
         </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">Pack Price (£)</label>
+            <input type="number" step="0.01" id="newIngPackPrice" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="1.00">
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">Pack Size (in unit)</label>
+            <input type="number" step="0.01" id="newIngPackSize" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="100">
+          </div>
+        </div>
         <div>
           <label class="block font-bold text-stone-700 mb-1">Low Alert Threshold</label>
           <input type="number" id="newIngThreshold" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="500">
@@ -310,31 +431,58 @@
     </div>
   </div>
 
+  <!-- MODAL: ADD NEW BAKED STOCK ITEM -->
+  <div id="newBakedModal" class="hidden fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl border border-stone-200">
+      <h3 class="text-base font-bold text-stone-900 font-serif-title">+ Add Baked Stock Item</h3>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-stone-700 mb-1">Baked Product Name</label>
+          <input type="text" id="newBakedName" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" placeholder="e.g. GF Jam Sponge Slices">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">☀️ Starting Fresh</label>
+            <input type="number" id="newBakedFresh" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="0">
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">❄️ Starting Frozen</label>
+            <input type="number" id="newBakedFrozen" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="0">
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2 border-t">
+        <button type="button" onclick="closeNewBakedModal()" class="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600">Cancel</button>
+        <button type="button" onclick="submitNewBakedItem()" class="bg-amber-700 hover:bg-amber-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow">Save Baked Item</button>
+      </div>
+    </div>
+  </div>
+
   <!-- APPLICATION LOGIC & FIREBASE REALTIME CONNECTION -->
   <script>
     let inventory = [
-      { id: 'ing_1', name: 'Butter', stock: 400, threshold: 1000, unit: 'g' },
-      { id: 'ing_2', name: 'Stork', stock: 800, threshold: 1000, unit: 'g' },
-      { id: 'ing_3', name: 'Caster Sugar', stock: 800, threshold: 1500, unit: 'g' },
-      { id: 'ing_4', name: 'Light Brown Sugar', stock: 2000, threshold: 1000, unit: 'g' },
-      { id: 'ing_5', name: 'GF Plain Flour', stock: 3500, threshold: 1500, unit: 'g' },
-      { id: 'ing_6', name: 'GF Self-Raising Flour', stock: 600, threshold: 1500, unit: 'g' },
-      { id: 'ing_7', name: 'Eggs', stock: 6, threshold: 12, unit: 'units' },
-      { id: 'ing_8', name: 'Dark Chocolate', stock: 750, threshold: 1000, unit: 'g' },
-      { id: 'ing_9', name: 'Cocoa Powder', stock: 100, threshold: 250, unit: 'g' },
-      { id: 'ing_10', name: 'Vegetable Glycerine', stock: 40, threshold: 100, unit: 'ml' },
-      { id: 'ing_11', name: 'Potassium Sorbate', stock: 35, threshold: 50, unit: 'g' },
-      { id: 'ing_12', name: 'Golden Syrup', stock: 1200, threshold: 500, unit: 'g' },
-      { id: 'ing_13', name: 'Corn Flour', stock: 500, threshold: 200, unit: 'g' },
-      { id: 'ing_14', name: "Reese's Peanut Butter Cups", stock: 800, threshold: 300, unit: 'g' },
-      { id: 'ing_15', name: 'Fudge Pieces', stock: 600, threshold: 250, unit: 'g' },
-      { id: 'ing_16', name: 'White Chocolate Drops', stock: 750, threshold: 300, unit: 'g' }
+      { id: 'ing_1', name: 'Butter', stock: 400, threshold: 1000, unit: 'g', packPrice: 2.00, packSize: 250 },
+      { id: 'ing_2', name: 'Stork', stock: 800, threshold: 1000, unit: 'g', packPrice: 1.50, packSize: 500 },
+      { id: 'ing_3', name: 'Caster Sugar', stock: 800, threshold: 1500, unit: 'g', packPrice: 1.20, packSize: 1000 },
+      { id: 'ing_4', name: 'Light Brown Sugar', stock: 2000, threshold: 1000, unit: 'g', packPrice: 1.40, packSize: 500 },
+      { id: 'ing_5', name: 'GF Plain Flour', stock: 3500, threshold: 1500, unit: 'g', packPrice: 2.20, packSize: 1000 },
+      { id: 'ing_6', name: 'GF Self-Raising Flour', stock: 600, threshold: 1500, unit: 'g', packPrice: 2.20, packSize: 1000 },
+      { id: 'ing_7', name: 'Eggs', stock: 6, threshold: 12, unit: 'units', packPrice: 2.40, packSize: 6 },
+      { id: 'ing_8', name: 'Dark Chocolate', stock: 750, threshold: 1000, unit: 'g', packPrice: 3.50, packSize: 500 },
+      { id: 'ing_9', name: 'Cocoa Powder', stock: 100, threshold: 250, unit: 'g', packPrice: 1.80, packSize: 250 },
+      { id: 'ing_10', name: 'Vegetable Glycerine', stock: 40, threshold: 100, unit: 'ml', packPrice: 1.50, packSize: 200 },
+      { id: 'ing_11', name: 'Potassium Sorbate', stock: 35, threshold: 50, unit: 'g', packPrice: 2.50, packSize: 100 },
+      { id: 'ing_12', name: 'Golden Syrup', stock: 1200, threshold: 500, unit: 'g', packPrice: 1.80, packSize: 454 },
+      { id: 'ing_13', name: 'Corn Flour', stock: 500, threshold: 200, unit: 'g', packPrice: 1.10, packSize: 500 },
+      { id: 'ing_14', name: "Reese's Peanut Butter Cups", stock: 800, threshold: 300, unit: 'g', packPrice: 4.00, packSize: 200 },
+      { id: 'ing_15', name: 'Fudge Pieces', stock: 600, threshold: 250, unit: 'g', packPrice: 2.50, packSize: 500 },
+      { id: 'ing_16', name: 'White Chocolate Drops', stock: 750, threshold: 300, unit: 'g', packPrice: 3.00, packSize: 500 }
     ];
 
-    let shedStock = [
-      { id: 's1', name: 'Triple Chocolate Brownie Slices', stock: 12 },
-      { id: 's2', name: "Reese's Brownie Slices", stock: 8 },
-      { id: 's3', name: 'Whole Brownie Tray (B2B)', stock: 2 }
+    let bakedStock = [
+      { id: 'b1', name: 'Triple Chocolate Brownie Slices', fresh: 12, frozen: 6 },
+      { id: 'b2', name: "Reese's Brownie Slices", fresh: 8, frozen: 4 },
+      { id: 'b3', name: 'Whole Brownie Tray', fresh: 2, frozen: 1 }
     ];
 
     let recipes = [
@@ -343,6 +491,11 @@
         name: 'Gluten Free Plain Chocolate Brownie',
         ovenTemp: '160°C Fan',
         bakeTime: '20-30 mins',
+        ratePerHour: 12.00,
+        hours: 1.5,
+        overheads: 2.50,
+        profit: 15.00,
+        slicesPerBake: 16,
         tinSizes: [
           {
             name: '9-inch Square Tray Bake',
@@ -393,6 +546,8 @@
     ];
 
     let activeTinIdx = 0;
+    let bakedFilter = 'all';
+    let priceDisplayMode = 'bake';
     let isRemoteUpdate = false;
 
     const firebaseConfig = {
@@ -417,13 +572,37 @@
         const cloudData = snapshot.val();
         if (cloudData && cloudData.inventory) {
           isRemoteUpdate = true;
-          inventory = cloudData.inventory;
-          if (cloudData.shedStock) shedStock = cloudData.shedStock;
-          if (cloudData.recipes) recipes = cloudData.recipes;
-          
+          inventory = cloudData.inventory.map(item => ({
+            ...item,
+            packPrice: typeof item.packPrice === 'number' ? item.packPrice : 0,
+            packSize: typeof item.packSize === 'number' && item.packSize > 0 ? item.packSize : 100
+          }));
+
+          if (cloudData.bakedStock) {
+            bakedStock = cloudData.bakedStock;
+          } else if (cloudData.shedStock) {
+            bakedStock = cloudData.shedStock.map(s => ({
+              id: s.id,
+              name: s.name,
+              fresh: typeof s.stock === 'number' ? s.stock : 0,
+              frozen: 0
+            }));
+          }
+
+          if (cloudData.recipes) {
+            recipes = cloudData.recipes.map(r => ({
+              ...r,
+              ratePerHour: typeof r.ratePerHour === 'number' ? r.ratePerHour : 12,
+              hours: typeof r.hours === 'number' ? r.hours : 1.5,
+              overheads: typeof r.overheads === 'number' ? r.overheads : 2.5,
+              profit: typeof r.profit === 'number' ? r.profit : 15,
+              slicesPerBake: typeof r.slicesPerBake === 'number' && r.slicesPerBake > 0 ? r.slicesPerBake : 16
+            }));
+          }
+
           renderInventory();
           renderLowStockOnly();
-          renderShed();
+          renderBakedStock();
           renderActiveRecipe();
           populateBakeOptions();
           isRemoteUpdate = false;
@@ -448,10 +627,24 @@
       if (isRemoteUpdate || !bakeryRef) return;
       bakeryRef.set({
         inventory: inventory,
-        shedStock: shedStock,
+        bakedStock: bakedStock,
         recipes: recipes,
         lastUpdated: new Date().toISOString()
       }).catch(err => console.error("Firebase write error:", err));
+    }
+
+    function formatGBP(val) {
+      const num = isNaN(val) ? 0 : val;
+      return '£' + num.toFixed(2);
+    }
+
+    function getIngredientUnitCost(ingName) {
+      const inv = inventory.find(i => i.name.toLowerCase() === ingName.toLowerCase());
+      if (!inv) return 0;
+      const price = parseFloat(inv.packPrice) || 0;
+      const size = parseFloat(inv.packSize) || 0;
+      if (size <= 0) return 0;
+      return price / size;
     }
 
     function openLowStockPage() {
@@ -477,7 +670,7 @@
       if (tab === 'baking') populateBakeSelectors();
       if (tab === 'inventory') renderInventory();
       if (tab === 'lowstock') renderLowStockOnly();
-      if (tab === 'shed') renderShed();
+      if (tab === 'baked') renderBakedStock();
     }
 
     function renderLowStockOnly() {
@@ -528,15 +721,16 @@
         const deficit = Math.max(0, i.threshold - i.stock);
         lines.push(`• ${i.name}: ${i.stock}${i.unit} in stock (Min ${i.threshold}${i.unit}, short by ${deficit}${i.unit})`);
       });
-      navigator.clipboard.writeText(lines.join('\\n')).then(() => {
+      navigator.clipboard.writeText(lines.join('\n')).then(() => {
         alert('Low stock reorder list copied to clipboard!');
       }).catch(() => {
-        alert(lines.join('\\n'));
+        alert(lines.join('\n'));
       });
     }
 
     function initSelectors() {
       const rSel = document.getElementById('recipeSelect');
+      const prev = rSel.value;
       rSel.innerHTML = '';
       recipes.forEach(rec => {
         const opt = document.createElement('option');
@@ -544,6 +738,26 @@
         opt.textContent = rec.name;
         rSel.appendChild(opt);
       });
+      if (prev && recipes.some(r => r.id === prev)) rSel.value = prev;
+    }
+
+    function onRecipeChanged() {
+      activeTinIdx = 0;
+      renderActiveRecipe();
+    }
+
+    function setPriceDisplayMode(mode) {
+      priceDisplayMode = mode;
+      const btnBake = document.getElementById('modeBtn-bake');
+      const btnSlice = document.getElementById('modeBtn-slice');
+      if (mode === 'bake') {
+        btnBake.className = 'px-3.5 py-1.5 rounded-lg bg-amber-700 text-white transition';
+        btnSlice.className = 'px-3.5 py-1.5 rounded-lg text-stone-700 hover:bg-amber-50 transition';
+      } else {
+        btnSlice.className = 'px-3.5 py-1.5 rounded-lg bg-amber-700 text-white transition';
+        btnBake.className = 'px-3.5 py-1.5 rounded-lg text-stone-700 hover:bg-amber-50 transition';
+      }
+      recalculateRecipeCosting();
     }
 
     function renderActiveRecipe() {
@@ -584,24 +798,34 @@
 
       const tbody = document.getElementById('recipeIngredientsBody');
       tbody.innerHTML = '';
+
+      let ingredientsTotalCost = 0;
+
       tin.ingredients.forEach(ing => {
         const stockObj = inventory.find(i => i.name.toLowerCase() === ing.name.toLowerCase());
+        const lineCost = (parseFloat(ing.qty) || 0) * getIngredientUnitCost(ing.name);
+        ingredientsTotalCost += lineCost;
+
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td class="p-3 font-semibold">${ing.name}</td>
           <td class="p-3">${ing.qty} ${ing.unit}</td>
           <td class="p-3 text-xs">${stockObj ? `${stockObj.stock} ${stockObj.unit}` : '—'}</td>
+          <td class="p-3 font-bold text-stone-800">${formatGBP(lineCost)}</td>
         `;
         tbody.appendChild(tr);
       });
 
       if (chosenFlav.incName && chosenFlav.incQty > 0) {
+        const incCost = (parseFloat(chosenFlav.incQty) || 0) * getIngredientUnitCost(chosenFlav.incName);
+        ingredientsTotalCost += incCost;
         const trF = document.createElement('tr');
         trF.className = 'bg-amber-50 font-bold';
         trF.innerHTML = `
           <td class="p-3 text-amber-950">✨ ${chosenFlav.incName}</td>
           <td class="p-3 text-amber-950">${chosenFlav.incQty} g</td>
           <td class="p-3 text-xs text-amber-800">Flavour Inclusion</td>
+          <td class="p-3 text-amber-950">${formatGBP(incCost)}</td>
         `;
         tbody.appendChild(trF);
       }
@@ -613,6 +837,76 @@
         li.textContent = st;
         mList.appendChild(li);
       });
+
+      document.getElementById('costRatePerHour').value = rec.ratePerHour ?? 12;
+      document.getElementById('costHours').value = rec.hours ?? 1.5;
+      document.getElementById('costOverheads').value = rec.overheads ?? 2.5;
+      document.getElementById('costProfit').value = rec.profit ?? 15;
+      document.getElementById('costSlices').value = rec.slicesPerBake ?? 16;
+
+      recalculateRecipeCosting(ingredientsTotalCost);
+    }
+
+    function updateRecipeCostingInputs() {
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (!rec) return;
+
+      rec.ratePerHour = parseFloat(document.getElementById('costRatePerHour').value) || 0;
+      rec.hours = parseFloat(document.getElementById('costHours').value) || 0;
+      rec.overheads = parseFloat(document.getElementById('costOverheads').value) || 0;
+      rec.profit = parseFloat(document.getElementById('costProfit').value) || 0;
+      rec.slicesPerBake = Math.max(1, parseInt(document.getElementById('costSlices').value) || 1);
+
+      recalculateRecipeCosting();
+      syncToFirebase();
+    }
+
+    function recalculateRecipeCosting(precomputedIngCost) {
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (!rec) return;
+
+      let ingCostBake = typeof precomputedIngCost === 'number' ? precomputedIngCost : 0;
+      if (typeof precomputedIngCost !== 'number') {
+        const fSel = document.getElementById('flavourSelect');
+        const chosenFlav = rec.flavours.find(f => f.name === fSel.value) || rec.flavours[0];
+        const tin = rec.tinSizes[activeTinIdx] || rec.tinSizes[0];
+        tin.ingredients.forEach(ing => {
+          ingCostBake += (parseFloat(ing.qty) || 0) * getIngredientUnitCost(ing.name);
+        });
+        if (chosenFlav && chosenFlav.incName && chosenFlav.incQty > 0) {
+          ingCostBake += (parseFloat(chosenFlav.incQty) || 0) * getIngredientUnitCost(chosenFlav.incName);
+        }
+      }
+
+      const rate = parseFloat(document.getElementById('costRatePerHour').value) || 0;
+      const hours = parseFloat(document.getElementById('costHours').value) || 0;
+      const overheadsBake = parseFloat(document.getElementById('costOverheads').value) || 0;
+      const profitBake = parseFloat(document.getElementById('costProfit').value) || 0;
+      const slices = Math.max(1, parseInt(document.getElementById('costSlices').value) || 1);
+
+      const labourBake = rate * hours;
+      const labourOverheadsBake = labourBake + overheadsBake;
+      const totalCostBake = ingCostBake + labourOverheadsBake;
+      const sellPriceBake = totalCostBake + profitBake;
+
+      const divisor = priceDisplayMode === 'slice' ? slices : 1;
+      const suffix = priceDisplayMode === 'slice' ? `Per slice (${slices} slices)` : 'Whole bake';
+
+      document.getElementById('outIngredientsCost').textContent = formatGBP(ingCostBake / divisor);
+      document.getElementById('outIngredientsSub').textContent = suffix;
+
+      document.getElementById('outLabourOverheads').textContent = formatGBP(labourOverheadsBake / divisor);
+      document.getElementById('outLabourOverheadsSub').textContent = `Labour ${formatGBP(labourBake / divisor)} + Overheads ${formatGBP(overheadsBake / divisor)}`;
+
+      document.getElementById('outTotalCost').textContent = formatGBP(totalCostBake / divisor);
+      document.getElementById('outTotalCostSub').textContent = suffix;
+
+      document.getElementById('outProfitValue').textContent = formatGBP(profitBake / divisor);
+      document.getElementById('outProfitSub').textContent = suffix;
+
+      document.getElementById('outSellPriceLabel').textContent = priceDisplayMode === 'slice' ? 'Sell Price Per Slice' : 'Sell Price Whole Bake';
+      document.getElementById('outSellPrice').textContent = formatGBP(sellPriceBake / divisor);
+      document.getElementById('outSellPriceBoth').textContent = `Bake: ${formatGBP(sellPriceBake)} • Slice (${slices}): ${formatGBP(sellPriceBake / slices)}`;
     }
 
     function populateBakeSelectors() {
@@ -676,6 +970,8 @@
       const rec = recipes.find(r => r.id === document.getElementById('bakeRecipeSelect').value) || recipes[0];
       const tin = rec.tinSizes[parseInt(document.getElementById('bakeTinSelect').value) || 0] || rec.tinSizes[0];
       const flav = rec.flavours.find(f => f.name === document.getElementById('bakeFlavourSelect').value) || rec.flavours[0];
+      const storageType = document.getElementById('bakeStorageSelect').value === 'frozen' ? 'frozen' : 'fresh';
+      const qtyAdded = rec.slicesPerBake || 16;
 
       const list = [...tin.ingredients];
       if (flav.incName && flav.incQty > 0) list.push({ name: flav.incName, qty: flav.incQty, unit: 'g' });
@@ -685,14 +981,22 @@
         if (invItem) invItem.stock = Math.max(0, invItem.stock - item.qty);
       });
 
-      const shedName = `${flav.name} ${rec.name} Slices`;
-      const sItem = shedStock.find(s => s.name === shedName);
-      if (sItem) sItem.stock += 18;
-      else shedStock.push({ id: 's_' + Date.now(), name: shedName, stock: 18 });
+      const bakedName = `${flav.name} ${rec.name} Slices`;
+      const bItem = bakedStock.find(s => s.name === bakedName);
+      if (bItem) {
+        bItem[storageType] = (bItem[storageType] || 0) + qtyAdded;
+      } else {
+        bakedStock.push({
+          id: 'b_' + Date.now(),
+          name: bakedName,
+          fresh: storageType === 'fresh' ? qtyAdded : 0,
+          frozen: storageType === 'frozen' ? qtyAdded : 0
+        });
+      }
 
       syncToFirebase();
-      alert(`Bake logged! Deducted ingredients and credited 18 slices of ${shedName}.`);
-      switchTab('inventory');
+      alert(`Bake logged! Deducted ingredients and added ${qtyAdded} ${storageType.toUpperCase()} to ${bakedName}.`);
+      switchTab('baked');
     }
 
     function renderInventory() {
@@ -700,17 +1004,33 @@
       tbody.innerHTML = '';
       inventory.forEach(item => {
         const isLow = item.stock <= item.threshold;
+        const packPrice = parseFloat(item.packPrice) || 0;
+        const packSize = parseFloat(item.packSize) || 100;
+        const unitCost = packSize > 0 ? packPrice / packSize : 0;
+
         const tr = document.createElement('tr');
         tr.className = "hover:bg-stone-50 transition";
         tr.innerHTML = `
           <td class="p-3 font-semibold text-stone-900">${isLow ? '⚠️ ' : ''}${item.name}</td>
           <td class="p-3">
             <div class="flex items-center gap-1.5">
-              <input type="number" value="${item.stock}" onchange="updateStock('${item.id}', this.value)" class="w-24 border border-stone-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-amber-500">
+              <input type="number" step="any" value="${item.stock}" onchange="updateStock('${item.id}', this.value)" class="w-24 border border-stone-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-amber-500">
               <span class="text-xs text-stone-500 font-medium">${item.unit}</span>
             </div>
           </td>
-          <td class="p-3 text-xs text-stone-600">${item.threshold} ${item.unit}</td>
+          <td class="p-3">
+            <div class="flex items-center gap-1">
+              <span class="text-xs font-bold text-stone-500">£</span>
+              <input type="number" step="0.01" min="0" value="${packPrice}" onchange="updateIngredientPricing('${item.id}', this.value, null)" class="w-20 border border-amber-300 bg-amber-50/50 rounded px-2 py-1 text-xs font-bold outline-none focus:ring-2 focus:ring-amber-500">
+            </div>
+          </td>
+          <td class="p-3">
+            <div class="flex items-center gap-1">
+              <input type="number" step="any" min="0.01" value="${packSize}" onchange="updateIngredientPricing('${item.id}', null, this.value)" class="w-20 border border-stone-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-amber-500">
+              <span class="text-xs text-stone-500 font-medium">${item.unit}</span>
+            </div>
+          </td>
+          <td class="p-3 text-xs font-bold text-stone-700">${formatGBP(unitCost)} / ${item.unit}</td>
           <td class="p-3 text-xs">
             <span class="px-2.5 py-0.5 rounded-full font-bold ${isLow ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}">
               ${isLow ? 'Reorder Needed' : 'In Stock'}
@@ -726,6 +1046,16 @@
       updateLowStockBadge();
     }
 
+    function updateIngredientPricing(id, newPrice, newSize) {
+      const item = inventory.find(i => i.id === id);
+      if (!item) return;
+      if (newPrice !== null) item.packPrice = Math.max(0, parseFloat(newPrice) || 0);
+      if (newSize !== null) item.packSize = Math.max(0.01, parseFloat(newSize) || 100);
+      syncToFirebase();
+      renderInventory();
+      renderActiveRecipe();
+    }
+
     function updateStock(id, val) {
       const item = inventory.find(i => i.id === id);
       if (item) {
@@ -733,6 +1063,7 @@
         syncToFirebase();
         renderInventory();
         renderLowStockOnly();
+        renderActiveRecipe();
       }
     }
 
@@ -743,6 +1074,7 @@
         syncToFirebase();
         renderInventory();
         renderLowStockOnly();
+        renderActiveRecipe();
       }
     }
 
@@ -752,6 +1084,7 @@
         syncToFirebase();
         renderInventory();
         renderLowStockOnly();
+        renderActiveRecipe();
       }
     }
 
@@ -772,31 +1105,129 @@
       }
     }
 
-    function renderShed() {
-      const tbody = document.getElementById('shedBody');
+    function setBakedFilter(filter) {
+      bakedFilter = filter;
+      ['all', 'fresh', 'frozen'].forEach(key => {
+        const el = document.getElementById('bakedFilter-' + key);
+        if (el) {
+          if (key === filter) {
+            el.classList.add('active');
+            el.classList.remove('text-stone-700', 'hover:bg-white');
+          } else {
+            el.classList.remove('active');
+            el.classList.add('text-stone-700', 'hover:bg-white');
+          }
+        }
+      });
+      renderBakedStock();
+    }
+
+    function renderBakedStock() {
+      const tbody = document.getElementById('bakedStockBody');
+      if (!tbody) return;
       tbody.innerHTML = '';
-      shedStock.forEach(s => {
+
+      let sumFresh = 0;
+      let sumFrozen = 0;
+      bakedStock.forEach(s => {
+        sumFresh += parseInt(s.fresh) || 0;
+        sumFrozen += parseInt(s.frozen) || 0;
+      });
+
+      document.getElementById('totalFreshCount').textContent = String(sumFresh);
+      document.getElementById('totalFrozenCount').textContent = String(sumFrozen);
+      document.getElementById('totalCombinedBakedCount').textContent = String(sumFresh + sumFrozen);
+
+      bakedStock.forEach(s => {
+        const freshVal = parseInt(s.fresh) || 0;
+        const frozenVal = parseInt(s.frozen) || 0;
+
         const tr = document.createElement('tr');
         tr.className = "hover:bg-stone-50 transition";
         tr.innerHTML = `
           <td class="p-3 font-semibold text-stone-900">${s.name}</td>
-          <td class="p-3 font-bold text-base text-amber-950">${s.stock}</td>
-          <td class="p-3 text-right">
-            <button type="button" onclick="changeShed('${s.id}', -1)" class="bg-stone-100 hover:bg-stone-200 border border-stone-300 px-3 py-1 rounded font-bold text-xs text-stone-800 transition">-1 Sold</button>
-            <button type="button" onclick="changeShed('${s.id}', 1)" class="bg-stone-100 hover:bg-stone-200 border border-stone-300 px-3 py-1 rounded font-bold text-xs text-stone-800 ml-1 transition">+1</button>
+          <td class="p-3">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">☀️ Fresh</span>
+              <input type="number" min="0" value="${freshVal}" onchange="setBakedCategoryCount('${s.id}', 'fresh', this.value)" class="w-20 border border-emerald-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-emerald-500">
+            </div>
+          </td>
+          <td class="p-3">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold text-sky-800 bg-sky-100 px-2 py-0.5 rounded-full">❄️ Frozen</span>
+              <input type="number" min="0" value="${frozenVal}" onchange="setBakedCategoryCount('${s.id}', 'frozen', this.value)" class="w-20 border border-sky-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-sky-500">
+            </div>
+          </td>
+          <td class="p-3 text-right space-x-1">
+            ${bakedFilter !== 'frozen' ? `
+              <button type="button" onclick="changeBaked('${s.id}', 'fresh', -1)" class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded font-bold text-xs text-emerald-900 transition">-1 Fresh</button>
+              <button type="button" onclick="changeBaked('${s.id}', 'fresh', 1)" class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded font-bold text-xs text-emerald-900 transition">+1 Fresh</button>
+            ` : ''}
+            ${bakedFilter !== 'fresh' ? `
+              <button type="button" onclick="changeBaked('${s.id}', 'frozen', -1)" class="bg-sky-50 hover:bg-sky-100 border border-sky-300 px-2.5 py-1 rounded font-bold text-xs text-sky-900 transition">-1 Frozen</button>
+              <button type="button" onclick="changeBaked('${s.id}', 'frozen', 1)" class="bg-sky-50 hover:bg-sky-100 border border-sky-300 px-2.5 py-1 rounded font-bold text-xs text-sky-900 transition">+1 Frozen</button>
+            ` : ''}
+            <button type="button" onclick="moveBakedStock('${s.id}', 'freshToFrozen')" title="Move 1 Fresh to Frozen" class="bg-stone-100 hover:bg-stone-200 border border-stone-300 px-2.5 py-1 rounded font-bold text-xs text-stone-800 transition">Fresh → ❄️ Freeze</button>
+            <button type="button" onclick="moveBakedStock('${s.id}', 'frozenToFresh')" title="Move 1 Frozen to Fresh" class="bg-stone-100 hover:bg-stone-200 border border-stone-300 px-2.5 py-1 rounded font-bold text-xs text-stone-800 transition">Frozen → ☀️ Thaw</button>
           </td>
         `;
         tbody.appendChild(tr);
       });
     }
 
-    function changeShed(id, delta) {
-      const s = shedStock.find(x => x.id === id);
-      if (s) {
-        s.stock = Math.max(0, s.stock + delta);
-        syncToFirebase();
-        renderShed();
+    function setBakedCategoryCount(id, category, val) {
+      const s = bakedStock.find(x => x.id === id);
+      if (!s) return;
+      s[category] = Math.max(0, parseInt(val) || 0);
+      syncToFirebase();
+      renderBakedStock();
+    }
+
+    function changeBaked(id, category, delta) {
+      const s = bakedStock.find(x => x.id === id);
+      if (!s) return;
+      s[category] = Math.max(0, (parseInt(s[category]) || 0) + delta);
+      syncToFirebase();
+      renderBakedStock();
+    }
+
+    function moveBakedStock(id, direction) {
+      const s = bakedStock.find(x => x.id === id);
+      if (!s) return;
+      if (direction === 'freshToFrozen' && (parseInt(s.fresh) || 0) > 0) {
+        s.fresh = (parseInt(s.fresh) || 0) - 1;
+        s.frozen = (parseInt(s.frozen) || 0) + 1;
+      } else if (direction === 'frozenToFresh' && (parseInt(s.frozen) || 0) > 0) {
+        s.frozen = (parseInt(s.frozen) || 0) - 1;
+        s.fresh = (parseInt(s.fresh) || 0) + 1;
       }
+      syncToFirebase();
+      renderBakedStock();
+    }
+
+    function openNewBakedModal() {
+      document.getElementById('newBakedName').value = '';
+      document.getElementById('newBakedFresh').value = '0';
+      document.getElementById('newBakedFrozen').value = '0';
+      document.getElementById('newBakedModal').classList.remove('hidden');
+    }
+
+    function closeNewBakedModal() {
+      document.getElementById('newBakedModal').classList.add('hidden');
+    }
+
+    function submitNewBakedItem() {
+      const name = document.getElementById('newBakedName').value.trim();
+      if (!name) return alert('Product name required');
+      bakedStock.push({
+        id: 'b_' + Date.now(),
+        name: name,
+        fresh: Math.max(0, parseInt(document.getElementById('newBakedFresh').value) || 0),
+        frozen: Math.max(0, parseInt(document.getElementById('newBakedFrozen').value) || 0)
+      });
+      syncToFirebase();
+      closeNewBakedModal();
+      renderBakedStock();
     }
 
     function openNewItemModal() {
@@ -814,12 +1245,15 @@
         name: name,
         stock: parseFloat(document.getElementById('newIngStock').value) || 0,
         unit: document.getElementById('newIngUnit').value.trim() || 'g',
+        packPrice: parseFloat(document.getElementById('newIngPackPrice').value) || 0,
+        packSize: Math.max(0.01, parseFloat(document.getElementById('newIngPackSize').value) || 100),
         threshold: parseFloat(document.getElementById('newIngThreshold').value) || 500
       });
       syncToFirebase();
       closeNewItemModal();
       renderInventory();
       renderLowStockOnly();
+      renderActiveRecipe();
     }
 
     window.addEventListener('DOMContentLoaded', () => {
@@ -827,7 +1261,7 @@
       renderActiveRecipe();
       renderInventory();
       renderLowStockOnly();
-      renderShed();
+      renderBakedStock();
     });
   </script>
 </body>
