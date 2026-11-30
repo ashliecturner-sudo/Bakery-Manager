@@ -454,6 +454,9 @@
             <button type="button" onclick="openPasteModal()" class="bg-stone-800 hover:bg-stone-700 text-white text-xs px-3.5 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
               <span>📋</span> Paste Rows
             </button>
+            <button type="button" onclick="recalculateLiveAccounts(true)" class="bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs px-3.5 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
+              <span>🔄</span> Recalculate Live
+            </button>
             <button type="button" onclick="exportTaxYearCSV()" class="bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 text-xs px-3.5 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
               <span>📥</span> Export Year
             </button>
@@ -553,7 +556,7 @@
                   <tr>
                     <th class="p-2.5">Date of Spend</th>
                     <th class="p-2.5">Supplier / Vendor</th>
-                    <th class="p-2.5">Category / Item</th>
+                    <th class="p-2.5">HMRC Category & Details</th>
                     <th class="p-2.5 text-right">Amount (£)</th>
                     <th class="p-2.5 text-right">Action</th>
                   </tr>
@@ -581,7 +584,10 @@
         <div id="accounts-annual-view" class="hidden space-y-6">
           <div class="border-b border-stone-200 pb-3">
             <span class="text-xs uppercase font-extrabold text-amber-700">Tax Year Overview (<span id="annualYearLabel">2026/27</span>)</span>
-            <h3 class="text-2xl font-bold text-stone-900 font-serif-title mt-0.5">Annual Performance & Running Tax Reserve</h3>
+            <div class="flex flex-wrap justify-between items-center gap-2 mt-0.5">
+              <h3 class="text-2xl font-bold text-stone-900 font-serif-title">HMRC MTD Summary & Running Tax Reserve</h3>
+              <span id="liveRecalcStatus" class="text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-full">Live from active entries</span>
+            </div>
             <p class="text-xs text-stone-600 mt-1">Calculates your real-time UK Sole Trader Income Tax and Class 4 National Insurance liability based on net profits.</p>
           </div>
 
@@ -640,6 +646,32 @@
                 <span class="text-stone-600 ml-1">Transfer this running total into a separate tax savings account to stay prepared.</span>
               </div>
               <span id="safeTaxPotDisplay" class="font-extrabold text-base text-amber-900">£0.00</span>
+            </div>
+          </div>
+
+                    <!-- HMRC ALLOWABLE EXPENSES BREAKDOWN (SA103 / MTD CATEGORIES) -->
+          <div class="space-y-3 bg-stone-50 p-4 sm:p-5 rounded-2xl border border-stone-200">
+            <div class="flex flex-wrap justify-between items-center gap-2 border-b border-stone-200 pb-2">
+              <div>
+                <h4 class="text-sm font-bold text-stone-900 font-serif-title">🇬🇧 HMRC Allowable Expense Categories Breakdown</h4>
+                <p class="text-xs text-stone-500">Totals matched to HMRC Self Assessment (SA103) & Making Tax Digital boxes.</p>
+              </div>
+              <span id="hmrcExpTotalPill" class="text-xs font-extrabold text-rose-800 bg-rose-50 border border-rose-200 px-3 py-1 rounded-full">Total: £0.00</span>
+            </div>
+
+            <div class="overflow-x-auto border border-stone-200 rounded-xl bg-white">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-stone-100 text-stone-700 uppercase font-semibold">
+                  <tr>
+                    <th class="p-2.5">HMRC Expense Category</th>
+                    <th class="p-2.5">Examples for Bakery</th>
+                    <th class="p-2.5 text-right">Items</th>
+                    <th class="p-2.5 text-right">Total (£)</th>
+                    <th class="p-2.5 text-right">% of Expenses</th>
+                  </tr>
+                </thead>
+                <tbody id="hmrcCategorySummaryBody" class="divide-y divide-stone-100"></tbody>
+              </table>
             </div>
           </div>
 
@@ -762,8 +794,24 @@
         </div>
 
         <div>
-          <label for="accDescription" class="block font-bold text-stone-700 mb-1">Category / Description</label>
-          <input type="text" id="accDescription" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Baking Ingredients, Custom Cake, Shed Sales">
+          <label for="accCategorySelect" id="accCategoryLabel" class="block font-bold text-stone-700 mb-1">HMRC Expense Category</label>
+          <select id="accCategorySelect" class="w-full border border-stone-300 rounded-lg p-2 bg-stone-50 font-bold outline-none focus:ring-2 focus:ring-amber-500 text-xs">
+            <option value="Ingredients & Raw Materials">🥖 Ingredients & Raw Materials (Flour, butter, chocolate, sugar)</option>
+            <option value="Packaging & Sundries">📦 Packaging & Sundries (Boxes, boards, bags, labels, ribbons)</option>
+            <option value="Equipment & Tools">🥣 Equipment & Tools (Tins, mixers, thermometer, fridge)</option>
+            <option value="Premises & Kitchen Utilities">⚡ Premises & Kitchen Utilities (Gas, electricity, water, kitchen space)</option>
+            <option value="Marketing & Advertising">📱 Marketing & Advertising (Social media ads, website, flyers, props)</option>
+            <option value="Travel, Mileage & Delivery">🚗 Travel, Mileage & Delivery (Fuel, delivery mileage, postage)</option>
+            <option value="Admin, Insurance & Hygiene">📋 Admin, Insurance & Hygiene (Public liability, hygiene certificate, software)</option>
+            <option value="Repairs & Maintenance">🔧 Repairs & Maintenance (Oven servicing, mixer maintenance)</option>
+            <option value="Bank & Payment Processing Fees">💳 Bank & Payment Processing Fees (SumUp, Stripe fees, bank charges)</option>
+            <option value="Other Allowable Business Expenses">💼 Other Allowable Business Expenses</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="accDescription" class="block font-bold text-stone-700 mb-1">Item Description / Notes</label>
+          <input type="text" id="accDescription" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Tesco chocolate & butter, Cake boxes 10 inch">
         </div>
 
         <div>
@@ -1333,6 +1381,40 @@
     }
 
 
+    function detectHMRCCategory(party, desc, type) {
+      if (type === 'income') {
+        const s = ((party || '') + ' ' + (desc || '')).toLowerCase();
+        if (s.includes('shed')) return 'Honesty Shed Sales';
+        if (s.includes('b2b') || s.includes('wholesale')) return 'Wholesale & B2B Orders';
+        if (s.includes('wedding') || s.includes('birthday') || s.includes('celebration') || s.includes('event')) return 'Custom Event & Celebration Bakes';
+        return 'Direct Cake & Traybake Sales';
+      }
+
+      const str = ((party || '') + ' ' + (desc || '')).toLowerCase();
+      if (str.includes('fridge') || str.includes('oven') || str.includes('mixer') || str.includes('tin') || str.includes('thermometer') || str.includes('scale') || str.includes('equipment') || str.includes('tool')) {
+        return 'Equipment & Tools';
+      }
+      if (str.includes('packaging') || str.includes('box') || str.includes('board') || str.includes('bag') || str.includes('label') || str.includes('ribbon') || str.includes('parchment') || str.includes('cupcake case')) {
+        return 'Packaging & Sundries';
+      }
+      if (str.includes('gas') || str.includes('electric') || str.includes('power') || str.includes('water') || str.includes('utility')) {
+        return 'Premises & Kitchen Utilities';
+      }
+      if (str.includes('tiktok') || str.includes('instagram') || str.includes('ad') || str.includes('canva') || str.includes('flyer') || str.includes('photo') || str.includes('website') || str.includes('domain')) {
+        return 'Marketing & Advertising';
+      }
+      if (str.includes('mileage') || str.includes('fuel') || str.includes('delivery') || str.includes('postage') || str.includes('royal mail') || str.includes('courier')) {
+        return 'Travel, Mileage & Delivery';
+      }
+      if (str.includes('sumup') || str.includes('stripe') || str.includes('square') || str.includes('fee') || str.includes('charge')) {
+        return 'Bank & Payment Processing Fees';
+      }
+      if (str.includes('insurance') || str.includes('hygiene') || str.includes('ncass') || str.includes('certificate') || str.includes('council')) {
+        return 'Admin, Insurance & Hygiene';
+      }
+      return 'Ingredients & Raw Materials';
+    }
+
     // ----------------------------------------------------
     // ACCOUNTS, UK TAX YEARS & RUNNING TOTALS ENGINE
     // ----------------------------------------------------
@@ -1346,9 +1428,9 @@
       currentTaxYear: '2026/27',
       currentMonth: 'April',
       records: [
-        { id: 'acc_1', type: 'income', date: '2026-04-12', entity: 'Kerry McGovern', invoiceNum: 'INV-101', desc: 'Gluten Free Brownie Tray', amount: 36.00, taxYear: '2026/27', month: 'April' },
-        { id: 'acc_2', type: 'expense', date: '2026-04-14', entity: 'Callebaut / Supplier', invoiceNum: '', desc: 'Dark Chocolate Callets', amount: 48.50, taxYear: '2026/27', month: 'April' },
-        { id: 'acc_3', type: 'income', date: '2026-04-20', entity: 'Honesty Shed Sales', invoiceNum: 'SHED-04', desc: 'Brownie & Flapjack Slices', amount: 82.00, taxYear: '2026/27', month: 'April' }
+        { id: 'acc_1', type: 'income', date: '2026-04-12', entity: 'Kerry McGovern', invoiceNum: 'INV-101', category: 'Direct Cake & Traybake Sales', desc: 'Gluten Free Brownie Tray', amount: 36.00, taxYear: '2026/27', month: 'April' },
+        { id: 'acc_2', type: 'expense', date: '2026-04-14', entity: 'Callebaut / Supplier', invoiceNum: '', category: 'Ingredients & Raw Materials', desc: 'Dark Chocolate Callets', amount: 48.50, taxYear: '2026/27', month: 'April' },
+        { id: 'acc_3', type: 'income', date: '2026-04-20', entity: 'Honesty Shed Sales', invoiceNum: 'SHED-04', category: 'Honesty Shed Sales', desc: 'Brownie & Flapjack Slices', amount: 82.00, taxYear: '2026/27', month: 'April' }
       ]
     };
 
@@ -1422,17 +1504,57 @@
       if (!container) return;
       container.innerHTML = '';
       accountsData.taxYears.forEach(yr => {
+        const wrap = document.createElement('div');
+        wrap.className = 'inline-flex items-center rounded-lg border overflow-hidden transition ' + (yr === accountsData.currentTaxYear ? 'border-amber-800 shadow bg-amber-700 text-white' : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100');
+
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `px-3 py-1.5 rounded-lg text-xs font-bold border transition ${yr === accountsData.currentTaxYear ? 'bg-amber-700 text-white border-amber-800 shadow' : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-100'}`;
+        btn.className = 'px-2.5 py-1.5 text-xs font-bold';
         btn.textContent = yr;
         btn.onclick = () => {
           accountsData.currentTaxYear = yr;
           syncToFirebase();
           renderAccounts();
         };
-        container.appendChild(btn);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.title = `Delete tax year ${yr}`;
+        delBtn.setAttribute('aria-label', `Delete tax year ${yr}`);
+        delBtn.className = 'px-1.5 py-1.5 text-xs font-extrabold border-l ' + (yr === accountsData.currentTaxYear ? 'border-amber-800 hover:bg-red-700 text-amber-100 hover:text-white' : 'border-stone-300 hover:bg-red-600 text-stone-400 hover:text-white');
+        delBtn.textContent = '×';
+        delBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          deleteTaxYear(yr);
+        };
+
+        wrap.appendChild(btn);
+        if (accountsData.taxYears.length > 1) {
+          wrap.appendChild(delBtn);
+        }
+        container.appendChild(wrap);
       });
+    }
+
+    function deleteTaxYear(yr) {
+      if (accountsData.taxYears.length <= 1) {
+        return alert('You must keep at least one tax year tab.');
+      }
+      const hasRecords = (accountsData.records || []).some(r => r.taxYear === yr);
+      const msg = hasRecords
+        ? `Delete tax year "${yr}" AND all saved income/expense entries inside it?`
+        : `Delete tax year tab "${yr}"?`;
+      if (!confirm(msg)) return;
+
+      accountsData.taxYears = accountsData.taxYears.filter(y => y !== yr);
+      accountsData.records = getNormalizedRecords().filter(r => r.taxYear !== yr);
+
+      if (accountsData.currentTaxYear === yr) {
+        accountsData.currentTaxYear = accountsData.taxYears[0] || '2026/27';
+      }
+
+      syncToFirebase();
+      renderAccounts();
     }
 
     function addNewTaxYearPrompt() {
@@ -1454,7 +1576,7 @@
       row.innerHTML = '';
 
       UK_MONTH_NAMES.forEach(m => {
-        const mRecords = (accountsData.records || []).filter(r => r.taxYear === accountsData.currentTaxYear && r.month.toLowerCase() === m.toLowerCase());
+        const mRecords = getNormalizedRecords().filter(r => r.taxYear === accountsData.currentTaxYear && r.month.toLowerCase() === m.toLowerCase());
         const mIncome = mRecords.filter(r => r.type === 'income').reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
         const mExpense = mRecords.filter(r => r.type === 'expense').reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
         const hasData = mRecords.length > 0;
@@ -1498,7 +1620,7 @@
         expenseWrap.classList.remove('hidden');
       }
 
-      const activeRecords = (accountsData.records || []).filter(r => 
+      const activeRecords = getNormalizedRecords().filter(r => 
         r.taxYear === accountsData.currentTaxYear && 
         r.month.toLowerCase() === accountsData.currentMonth.toLowerCase()
       );
@@ -1543,13 +1665,17 @@
       expenseItems.forEach(item => {
         const val = parseFloat(item.amount) || 0;
         expenseSum += val;
+        const catName = item.category || 'Ingredients & Raw Materials';
         const tr = document.createElement('tr');
         tr.className = "hover:bg-rose-50/40 transition";
         tr.innerHTML = `
-          <td class="p-2.5 font-medium text-stone-700">${item.date}</td>
+          <td class="p-2.5 font-medium text-stone-700 whitespace-nowrap">${item.date}</td>
           <td class="p-2.5 font-bold text-stone-900">${item.entity || '—'}</td>
-          <td class="p-2.5 text-stone-600">${item.desc || '—'}</td>
-          <td class="p-2.5 text-right font-extrabold text-rose-700">${formatGBP(val)}</td>
+          <td class="p-2.5">
+            <span class="inline-block bg-rose-100 text-rose-800 font-bold px-2 py-0.5 rounded-full text-[10px] mb-0.5">${catName}</span>
+            <span class="block text-stone-600 text-xs">${item.desc && item.desc !== catName ? item.desc : ''}</span>
+          </td>
+          <td class="p-2.5 text-right font-extrabold text-rose-700 text-sm">${formatGBP(val)}</td>
           <td class="p-2.5 text-right">
             <button type="button" onclick="deleteAccountRecord('${item.id}')" class="text-rose-600 hover:text-rose-800 text-[11px] font-bold">Delete</button>
           </td>
@@ -1574,7 +1700,9 @@
       renderTaxYearButtons();
       document.getElementById('annualYearLabel').textContent = accountsData.currentTaxYear;
 
-      const yearRecords = (accountsData.records || []).filter(r => r.taxYear === accountsData.currentTaxYear);
+      const allLive = getNormalizedRecords();
+      const yearRecords = allLive.filter(r => r.taxYear === accountsData.currentTaxYear);
+
       let totalAnnualIncome = 0;
       let totalAnnualExpenses = 0;
 
@@ -1600,28 +1728,24 @@
 
       document.getElementById('annualTotalIncomeDisplay').textContent = formatGBP(totalAnnualIncome);
       document.getElementById('annualTotalExpenseDisplay').textContent = formatGBP(totalAnnualExpenses);
-      
+
       const netProfitEl = document.getElementById('annualNetProfitDisplay');
       netProfitEl.textContent = formatGBP(netProfit);
       netProfitEl.className = `text-2xl font-extrabold mt-1 block ${netProfit >= 0 ? 'text-stone-900' : 'text-rose-600'}`;
       document.getElementById('annualProfitMarginDisplay').textContent = `${profitMargin.toFixed(1)}% Profit Margin`;
 
-      // UK Sole Trader Tax Calculation Engine (Standard Personal Allowance £12,570, Basic Rate 20%, Class 4 NIC 6%)
+      // UK Sole Trader / HMRC MTD Running Tax Calculation
       const personalAllowance = 12570;
-      const basicRateBand = 37700; // up to £50,270
+      const basicRateBand = 37700;
 
-      let taxableProfit = Math.max(0, netProfit - personalAllowance);
+      const taxableProfit = Math.max(0, netProfit - personalAllowance);
       let incomeTax = 0;
       let class4NIC = 0;
 
       if (taxableProfit > 0) {
         const basicPortion = Math.min(taxableProfit, basicRateBand);
         const higherPortion = Math.max(0, taxableProfit - basicRateBand);
-
-        // 20% on basic, 40% on higher
         incomeTax = (basicPortion * 0.20) + (higherPortion * 0.40);
-
-        // Class 4 NICs: 6% between £12,570 and £50,270, 2% above
         class4NIC = (basicPortion * 0.06) + (higherPortion * 0.02);
       }
 
@@ -1633,22 +1757,80 @@
       document.getElementById('calcClass4NICAmount').textContent = formatGBP(class4NIC);
       document.getElementById('safeTaxPotDisplay').textContent = formatGBP(totalRunningTaxDue);
 
-      // Render 12-Month Comparison Table
+      const statusEl = document.getElementById('liveRecalcStatus');
+      if (statusEl) {
+        statusEl.textContent = `Live from ${yearRecords.length} active entries in ${accountsData.currentTaxYear}`;
+      }
+
+      // Calculate and Render HMRC Categories Breakdown Table
+      const HMRC_EXPENSE_CATS = [
+        { name: 'Ingredients & Raw Materials', desc: 'Flour, butter, sugar, chocolate, eggs, flavorings' },
+        { name: 'Packaging & Sundries', desc: 'Cake boxes, boards, bags, labels, ribbons' },
+        { name: 'Equipment & Tools', desc: 'Tins, mixers, thermometer, fridge, small tools' },
+        { name: 'Premises & Kitchen Utilities', desc: 'Gas, electricity, water, kitchen space' },
+        { name: 'Marketing & Advertising', desc: 'TikTok ads, website hosting, flyers, photo props' },
+        { name: 'Travel, Mileage & Delivery', desc: 'Fuel, delivery mileage allowance, postage' },
+        { name: 'Admin, Insurance & Hygiene', desc: 'Public liability, hygiene certificate, software' },
+        { name: 'Repairs & Maintenance', desc: 'Oven servicing, mixer maintenance' },
+        { name: 'Bank & Payment Processing Fees', desc: 'SumUp, Stripe fees, bank charges' },
+        { name: 'Other Allowable Business Expenses', desc: 'Sundry allowable costs' }
+      ];
+
+      const catBody = document.getElementById('hmrcCategorySummaryBody');
+      if (catBody) {
+        catBody.innerHTML = '';
+        const catMap = {};
+        HMRC_EXPENSE_CATS.forEach(c => catMap[c.name] = { count: 0, total: 0, desc: c.desc });
+
+        yearRecords.filter(r => r.type === 'expense').forEach(r => {
+          const cat = r.category || 'Ingredients & Raw Materials';
+          if (!catMap[cat]) catMap[cat] = { count: 0, total: 0, desc: 'Allowable bakery expense' };
+          catMap[cat].count++;
+          catMap[cat].total += (parseFloat(r.amount) || 0);
+        });
+
+        const catKeys = Object.keys(catMap);
+        catKeys.forEach(catName => {
+          const item = catMap[catName];
+          if (item.total > 0 || HMRC_EXPENSE_CATS.some(c => c.name === catName && ['Ingredients & Raw Materials', 'Packaging & Sundries', 'Equipment & Tools'].includes(c.name))) {
+            const pct = totalAnnualExpenses > 0 ? (item.total / totalAnnualExpenses) * 100 : 0;
+            const tr = document.createElement('tr');
+            tr.className = "hover:bg-rose-50/30 transition";
+            tr.innerHTML = `
+              <td class="p-2.5 font-bold text-stone-900">${catName}</td>
+              <td class="p-2.5 text-stone-500">${item.desc}</td>
+              <td class="p-2.5 text-right font-medium text-stone-700">${item.count}</td>
+              <td class="p-2.5 text-right font-extrabold text-rose-700 text-sm">${formatGBP(item.total)}</td>
+              <td class="p-2.5 text-right font-bold text-stone-600">${pct.toFixed(1)}%</td>
+            `;
+            catBody.appendChild(tr);
+          }
+        });
+
+        const totalPill = document.getElementById('hmrcExpTotalPill');
+        if (totalPill) totalPill.textContent = `Total: ${formatGBP(totalAnnualExpenses)}`;
+      }
+
+      // Render 12-Month Comparison Table with cumulative Income, Expense, and Net running totals
       const summaryBody = document.getElementById('annualMonthlySummaryTableBody');
       summaryBody.innerHTML = '';
+      let runningInc = 0;
+      let runningExp = 0;
       let runningYTD = 0;
 
       UK_MONTH_NAMES.forEach(m => {
         const item = summaryMap[m.toLowerCase()];
         const netMonth = item.income - item.expense;
+        runningInc += item.income;
+        runningExp += item.expense;
         runningYTD += netMonth;
 
         const tr = document.createElement('tr');
         tr.className = "hover:bg-stone-50 transition";
         tr.innerHTML = `
           <td class="p-2.5 font-bold text-stone-900">${m}</td>
-          <td class="p-2.5 text-right font-extrabold text-emerald-700">${formatGBP(item.income)}</td>
-          <td class="p-2.5 text-right font-extrabold text-rose-700">${formatGBP(item.expense)}</td>
+          <td class="p-2.5 text-right font-semibold text-emerald-700">${formatGBP(item.income)} <span class="text-[10px] text-stone-400 block">Run: ${formatGBP(runningInc)}</span></td>
+          <td class="p-2.5 text-right font-semibold text-rose-700">${formatGBP(item.expense)} <span class="text-[10px] text-stone-400 block">Run: ${formatGBP(runningExp)}</span></td>
           <td class="p-2.5 text-right font-bold ${netMonth >= 0 ? 'text-stone-800' : 'text-rose-600'}">${formatGBP(netMonth)}</td>
           <td class="p-2.5 text-right font-extrabold text-sm ${runningYTD >= 0 ? 'text-emerald-800' : 'text-rose-700'}">${formatGBP(runningYTD)}</td>
         `;
@@ -1681,15 +1863,43 @@
       document.getElementById('accDescription').value = '';
       document.getElementById('accAmount').value = '';
 
+      const catLabel = document.getElementById('accCategoryLabel');
+      const catSelect = document.getElementById('accCategorySelect');
+
       if (type === 'income') {
         title.textContent = '+ Add Income / Sale';
         entityLabel.textContent = 'Who It Was From (Customer / Source)';
         invoiceWrap.classList.remove('hidden');
+        if (catLabel) catLabel.textContent = 'Income Category';
+        if (catSelect) {
+          catSelect.innerHTML = `
+            <option value="Direct Cake & Traybake Sales">🎂 Direct Cake & Traybake Sales</option>
+            <option value="Honesty Shed Sales">🏪 Honesty Shed Sales</option>
+            <option value="Wholesale & B2B Orders">🏢 Wholesale & B2B Orders</option>
+            <option value="Custom Event & Celebration Bakes">🎉 Custom Event & Celebration Bakes</option>
+            <option value="Other Income">💰 Other Business Income</option>
+          `;
+        }
         submitBtn.className = 'bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow';
       } else {
         title.textContent = '+ Add Expense / Spend';
         entityLabel.textContent = 'Supplier / Vendor';
         invoiceWrap.classList.add('hidden');
+        if (catLabel) catLabel.textContent = 'HMRC Expense Category';
+        if (catSelect) {
+          catSelect.innerHTML = `
+            <option value="Ingredients & Raw Materials">🥖 Ingredients & Raw Materials (Flour, butter, chocolate, sugar)</option>
+            <option value="Packaging & Sundries">📦 Packaging & Sundries (Boxes, boards, bags, labels, ribbons)</option>
+            <option value="Equipment & Tools">🥣 Equipment & Tools (Tins, mixers, thermometer, fridge)</option>
+            <option value="Premises & Kitchen Utilities">⚡ Premises & Kitchen Utilities (Gas, electricity, water, kitchen space)</option>
+            <option value="Marketing & Advertising">📱 Marketing & Advertising (Social media ads, website, flyers, props)</option>
+            <option value="Travel, Mileage & Delivery">🚗 Travel, Mileage & Delivery (Fuel, delivery mileage, postage)</option>
+            <option value="Admin, Insurance & Hygiene">📋 Admin, Insurance & Hygiene (Public liability, hygiene certificate, software)</option>
+            <option value="Repairs & Maintenance">🔧 Repairs & Maintenance (Oven servicing, mixer maintenance)</option>
+            <option value="Bank & Payment Processing Fees">💳 Bank & Payment Processing Fees (SumUp, Stripe fees, bank charges)</option>
+            <option value="Other Allowable Business Expenses">💼 Other Allowable Business Expenses</option>
+          `;
+        }
         submitBtn.className = 'bg-rose-700 hover:bg-rose-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow';
       }
 
@@ -1704,6 +1914,7 @@
       const dateStr = document.getElementById('accEntryDate').value;
       const entity = document.getElementById('accEntityName').value.trim();
       const invoiceNum = document.getElementById('accInvoiceNum').value.trim();
+      const category = (document.getElementById('accCategorySelect') && document.getElementById('accCategorySelect').value) || (currentModalType === 'income' ? 'Direct Cake & Traybake Sales' : 'Ingredients & Raw Materials');
       const desc = document.getElementById('accDescription').value.trim();
       const amount = parseFloat(document.getElementById('accAmount').value) || 0;
 
@@ -1723,7 +1934,8 @@
         date: dateStr,
         entity: entity || (currentModalType === 'income' ? 'Customer' : 'Supplier'),
         invoiceNum: invoiceNum,
-        desc: desc,
+        category: category,
+        desc: desc || category,
         amount: amount,
         taxYear: derivedTaxYear,
         month: derivedMonth
@@ -1737,11 +1949,37 @@
       renderAccounts();
     }
 
+    function getNormalizedRecords() {
+      if (!accountsData || !accountsData.records) return [];
+      if (Array.isArray(accountsData.records)) {
+        return accountsData.records.filter(r => r && typeof r === 'object');
+      }
+      return Object.values(accountsData.records).filter(r => r && typeof r === 'object');
+    }
+
+    function recalculateLiveAccounts(showToast = true) {
+      accountsData.records = getNormalizedRecords();
+      if (!Array.isArray(accountsData.taxYears) || accountsData.taxYears.length === 0) {
+        accountsData.taxYears = ['2026/27'];
+      }
+      if (!accountsData.currentTaxYear || !accountsData.taxYears.includes(accountsData.currentTaxYear)) {
+        accountsData.currentTaxYear = accountsData.taxYears[0];
+      }
+      renderAccounts();
+      if (showToast) {
+        const yearCount = accountsData.records.filter(r => r.taxYear === accountsData.currentTaxYear).length;
+        const statusEl = document.getElementById('liveRecalcStatus');
+        if (statusEl) {
+          statusEl.textContent = `Updated from ${yearCount} live entries (${accountsData.currentTaxYear})`;
+        }
+      }
+    }
+
     function deleteAccountRecord(id) {
       if (confirm('Delete this transaction?')) {
-        accountsData.records = (accountsData.records || []).filter(r => r.id !== id);
+        accountsData.records = getNormalizedRecords().filter(r => r.id !== id);
         syncToFirebase();
-        renderAccounts();
+        recalculateLiveAccounts(false);
       }
     }
 
@@ -1910,12 +2148,14 @@
                   accountsData.taxYears.unshift(finalTaxYear);
                 }
 
+                const assignedCat = detectHMRCCategory(expRetailer, expRetailer, 'expense');
                 accountsData.records.push({
                   id: 'acc_exp_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
                   type: 'expense',
                   date: finalDate,
                   entity: expRetailer || 'Retailer / Supplier',
                   invoiceNum: '',
+                  category: assignedCat,
                   desc: expRetailer ? `Spend at ${expRetailer}` : `Expense - ${sheetName}`,
                   amount: expAmt,
                   taxYear: finalTaxYear,
@@ -1944,12 +2184,14 @@
                   accountsData.taxYears.unshift(finalTaxYear);
                 }
 
+                const assignedCat = detectHMRCCategory(incCust || (incInv ? `Invoice #${incInv}` : ''), `Invoice #${incInv}`, 'income');
                 accountsData.records.push({
                   id: 'acc_inc_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
                   type: 'income',
                   date: finalDate,
                   entity: incCust || (incInv ? `Invoice #${incInv}` : 'Customer'),
                   invoiceNum: incInv,
+                  category: assignedCat,
                   desc: incInv ? `Invoice #${incInv} payment` : `Income - ${sheetName}`,
                   amount: incAmt,
                   taxYear: finalTaxYear,
@@ -2067,13 +2309,15 @@
             accountsData.taxYears.unshift(dTaxYear);
           }
 
+          const assignedCat = detectHMRCCategory(party, desc, type);
           accountsData.records.push({
             id: 'acc_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
             type: type,
             date: dateStr,
             entity: party || (type === 'income' ? 'Customer' : 'Supplier'),
             invoiceNum: invNum,
-            desc: desc || 'Imported row',
+            category: assignedCat,
+            desc: desc || assignedCat,
             amount: amt,
             taxYear: dTaxYear,
             month: dMonth
@@ -2092,10 +2336,10 @@
     }
 
     function exportTaxYearCSV() {
-      const yearRecords = (accountsData.records || []).filter(r => r.taxYear === accountsData.currentTaxYear);
+      const yearRecords = getNormalizedRecords().filter(r => r.taxYear === accountsData.currentTaxYear);
       if (yearRecords.length === 0) return alert('No records to export for this tax year.');
 
-      const headers = ['Type', 'Date', 'Month', 'UK Tax Year', 'Supplier / Customer', 'Invoice Number', 'Category / Description', 'Amount (£)'];
+      const headers = ['Type', 'Date', 'Month', 'UK Tax Year', 'Supplier / Customer', 'Invoice Number', 'HMRC Category', 'Description / Notes', 'Amount (£)'];
       const rows = yearRecords.map(r => [
         r.type.toUpperCase(),
         r.date,
@@ -2103,6 +2347,7 @@
         r.taxYear,
         `"${(r.entity || '').replace(/"/g, '""')}"`,
         `"${(r.invoiceNum || '').replace(/"/g, '""')}"`,
+        `"${(r.category || '').replace(/"/g, '""')}"`,
         `"${(r.desc || '').replace(/"/g, '""')}"`,
         (parseFloat(r.amount) || 0).toFixed(2)
       ]);
