@@ -11,6 +11,8 @@
   
   <!-- SheetJS library for reading multi-tab Excel/Google Sheets workbooks -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+  <!-- Tesseract.js for free on-device OCR receipt scanning -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- Official Google Firebase Realtime Libraries -->
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
@@ -444,8 +446,13 @@
             <p class="text-xs text-stone-500 mt-1">Track monthly commercial income and expenses, calculate running UK tax liability, and import records from Google Sheets.</p>
           </div>
 
-          <!-- UPLOAD GOOGLE SHEETS / CSV BUTTON -->
+          <!-- ACCOUNTS TOOLBAR: RECEIPT SCANNER & GOOGLE SHEETS IMPORTER -->
           <div class="flex flex-wrap items-center gap-2">
+            <label for="receiptCameraInput" class="cursor-pointer bg-amber-600 hover:bg-amber-500 text-stone-900 text-xs px-3.5 py-2 rounded-lg font-extrabold shadow transition flex items-center gap-1.5">
+              <span>📸</span> Scan Receipt
+            </label>
+            <input type="file" id="receiptCameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleReceiptCapture(event)">
+
             <label for="sheetFileInput" class="cursor-pointer bg-emerald-700 hover:bg-emerald-600 text-white text-xs px-3.5 py-2 rounded-lg font-bold shadow transition flex items-center gap-1.5">
               <span>📤</span> Upload Sheet / CSV
             </label>
@@ -698,6 +705,18 @@
       </div>
     </section>
 
+  
+  <!-- MODAL: OCR RECEIPT SCANNING SPINNER -->
+  <div id="ocrLoadingModal" class="hidden fixed inset-0 bg-stone-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-6 text-center space-y-3 shadow-2xl border border-stone-200">
+      <div class="w-12 h-12 mx-auto rounded-full bg-amber-100 flex items-center justify-center text-2xl animate-spin">
+        ⏳
+      </div>
+      <h3 class="text-base font-bold text-stone-900 font-serif-title">Reading Receipt...</h3>
+      <p id="ocrStatusText" class="text-xs text-stone-500 font-medium">Extracting supplier, date, and £ total on device...</p>
+    </div>
+  </div>
+
   </main>
 
   <!-- MODAL: ADD NEW INGREDIENT -->
@@ -817,6 +836,18 @@
         <div>
           <label for="accAmount" class="block font-bold text-stone-700 mb-1">Amount (£)</label>
           <input type="number" step="0.01" min="0.01" id="accAmount" class="w-full border border-stone-300 rounded-lg p-2 text-sm font-extrabold outline-none focus:ring-2 focus:ring-amber-500" placeholder="0.00">
+        </div>
+
+        <!-- OPTIONAL RAW STOCK UPDATE PROMPT FOR MULTI-ITEM INVOICES / RECEIPTS -->
+        <div id="receiptStockPromptBox" class="hidden bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label class="flex items-center gap-2 font-extrabold text-amber-950 cursor-pointer">
+              <input type="checkbox" id="updateStockFromReceiptCheckbox" checked class="w-4 h-4 accent-amber-700 rounded">
+              <span>📦 Update Raw Stock with detected items?</span>
+            </label>
+          </div>
+          <p class="text-[11px] text-amber-800">Uncheck any item you do not want added to your raw stock inventory:</p>
+          <div id="receiptMatchedItemsList" class="space-y-1.5 max-h-40 overflow-y-auto pr-1"></div>
         </div>
       </div>
 
@@ -1428,9 +1459,9 @@
       currentTaxYear: '2026/27',
       currentMonth: 'April',
       records: [
-        { id: 'acc_1', type: 'income', date: '2026-04-12', entity: 'Kerry McGovern', invoiceNum: 'INV-101', category: 'Direct Cake & Traybake Sales', desc: 'Gluten Free Brownie Tray', amount: 36.00, taxYear: '2026/27', month: 'April' },
-        { id: 'acc_2', type: 'expense', date: '2026-04-14', entity: 'Callebaut / Supplier', invoiceNum: '', category: 'Ingredients & Raw Materials', desc: 'Dark Chocolate Callets', amount: 48.50, taxYear: '2026/27', month: 'April' },
-        { id: 'acc_3', type: 'income', date: '2026-04-20', entity: 'Honesty Shed Sales', invoiceNum: 'SHED-04', category: 'Honesty Shed Sales', desc: 'Brownie & Flapjack Slices', amount: 82.00, taxYear: '2026/27', month: 'April' }
+        { id: 'acc_1', type: 'income', date: '12/04/2026', entity: 'Kerry McGovern', invoiceNum: 'INV-101', category: 'Direct Cake & Traybake Sales', desc: 'Gluten Free Brownie Tray', amount: 36.00, taxYear: '2026/27', month: 'April' },
+        { id: 'acc_2', type: 'expense', date: '14/04/2026', entity: 'Callebaut / Supplier', invoiceNum: '', category: 'Ingredients & Raw Materials', desc: 'Dark Chocolate Callets', amount: 48.50, taxYear: '2026/27', month: 'April' },
+        { id: 'acc_3', type: 'income', date: '20/04/2026', entity: 'Honesty Shed Sales', invoiceNum: 'SHED-04', category: 'Honesty Shed Sales', desc: 'Brownie & Flapjack Slices', amount: 82.00, taxYear: '2026/27', month: 'April' }
       ]
     };
 
@@ -1438,14 +1469,64 @@
     let monthCatFilter = 'all'; // 'all', 'income', 'expenses'
     let currentModalType = 'expense';
 
+
+    // ----------------------------------------------------
+    // UK DATE FORMATTING & NORMALIZATION HELPERS (DD/MM/YYYY)
+    // ----------------------------------------------------
+    function formatDateUK(dateStr) {
+      if (!dateStr) return '';
+      const s = String(dateStr).trim();
+      // If already in DD/MM/YYYY format
+      if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) return s;
+
+      // If YYYY-MM-DD
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+        const [y, m, d] = s.split('-');
+        return `${d}/${m}/${y}`;
+      }
+
+      // If D/M/YYYY or DD/MM/YY
+      if (/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(s)) {
+        const parts = s.split('/');
+        const d = parts[0].padStart(2, '0');
+        const m = parts[1].padStart(2, '0');
+        const y = parts[2].length === 2 ? '20' + parts[2] : parts[2];
+        return `${d}/${m}/${y}`;
+      }
+
+      const parsed = new Date(s);
+      if (!isNaN(parsed.getTime())) {
+        const d = String(parsed.getDate()).padStart(2, '0');
+        const m = String(parsed.getMonth() + 1).padStart(2, '0');
+        const y = parsed.getFullYear();
+        return `${d}/${m}/${y}`;
+      }
+      return s;
+    }
+
+    function parseUKDateToISO(dateStr) {
+      if (!dateStr) return '';
+      const s = String(dateStr).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      if (/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(s)) {
+        const parts = s.split('/');
+        const d = parts[0].padStart(2, '0');
+        const m = parts[1].padStart(2, '0');
+        const y = parts[2].length === 2 ? '20' + parts[2] : parts[2];
+        return `${y}-${m}-${d}`;
+      }
+      return s;
+    }
+
     function getUKTaxYearFromDate(dateStr) {
       if (!dateStr) return accountsData.currentTaxYear;
-      const d = new Date(dateStr);
+      const iso = parseUKDateToISO(dateStr);
+      const d = new Date(iso);
       if (isNaN(d.getTime())) return accountsData.currentTaxYear;
       const year = d.getFullYear();
-      const month = d.getMonth() + 1; // 1-12
+      const month = d.getMonth() + 1;
       const day = d.getDate();
-      // UK tax year starts April 6
+      // UK tax year starts 6 April
       if (month > 4 || (month === 4 && day >= 6)) {
         return `${year}/${String(year + 1).slice(-2)}`;
       } else {
@@ -1455,9 +1536,266 @@
 
     function getMonthNameFromDate(dateStr) {
       if (!dateStr) return 'April';
-      const d = new Date(dateStr);
+      const iso = parseUKDateToISO(dateStr);
+      const d = new Date(iso);
       if (isNaN(d.getTime())) return 'April';
       return d.toLocaleString('en-GB', { month: 'long' });
+    }
+
+    // ----------------------------------------------------
+    // IN-BROWSER RECEIPT CAMERA SCANNER (TESSERACT.JS)
+    // ----------------------------------------------------
+    async function handleReceiptCapture(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const modal = document.getElementById('ocrLoadingModal');
+      const statusEl = document.getElementById('ocrStatusText');
+      if (modal) modal.classList.remove('hidden');
+      if (statusEl) statusEl.textContent = 'Reading receipt image on device...';
+
+      try {
+        if (typeof Tesseract === 'undefined') {
+          throw new Error('Tesseract OCR library is still loading. Please check your internet connection.');
+        }
+
+        const result = await Tesseract.recognize(file, 'eng', {
+          logger: m => {
+            if (m.status === 'recognizing text' && statusEl) {
+              const pct = Math.round((m.progress || 0) * 100);
+              statusEl.textContent = `Scanning receipt: ${pct}%...`;
+            }
+          }
+        });
+
+        const text = result && result.data ? result.data.text : '';
+        if (!text || text.trim().length === 0) {
+          throw new Error('No readable text found. Please ensure the receipt is clear and well lit.');
+        }
+
+        parseReceiptTextAndOpenModal(text);
+      } catch (err) {
+        console.error('OCR Error:', err);
+        alert('Receipt Scanner: ' + (err.message || 'Could not scan image.'));
+      } finally {
+        if (modal) modal.classList.add('hidden');
+        e.target.value = '';
+      }
+    }
+
+    function parseReceiptTextAndOpenModal(rawText) {
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+
+      // 1. Detect Supplier / Retailer
+      const KNOWN_SUPPLIERS = [
+        'Tesco', 'Bookers', 'Booker', 'Lidl', 'Aldi', 'Asda', 'Sainsbury', 'Sainsbury\'s',
+        'Morrisons', 'Waitrose', 'Marks & Spencer', 'M&S', 'Iceland', 'Callebaut',
+        'Nisbets', 'Amazon', 'Costco', 'Makro', 'Co-op', 'Vinted', 'B&M', 'Home Bargains'
+      ];
+
+      let detectedSupplier = '';
+      const fullTextLower = rawText.toLowerCase();
+
+      for (const supp of KNOWN_SUPPLIERS) {
+        if (fullTextLower.includes(supp.toLowerCase())) {
+          detectedSupplier = supp;
+          break;
+        }
+      }
+
+      if (!detectedSupplier && lines.length > 0) {
+        // Fallback to the first non-numeric header line
+        for (let i = 0; i < Math.min(3, lines.length); i++) {
+          const l = lines[i];
+          if (l.length >= 3 && !/^[0-9£$€.,\/\-\s]+$/.test(l)) {
+            detectedSupplier = l.slice(0, 30);
+            break;
+          }
+        }
+      }
+      if (!detectedSupplier) detectedSupplier = 'Retailer / Supplier';
+
+      // 2. Detect UK Date (DD/MM/YYYY or DD-MM-YYYY or text dates)
+      let detectedDateUK = '';
+      const dateMatch = rawText.match(/\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})\b/);
+      if (dateMatch) {
+        const d = dateMatch[1].padStart(2, '0');
+        const m = dateMatch[2].padStart(2, '0');
+        const y = dateMatch[3].length === 2 ? '20' + dateMatch[3] : dateMatch[3];
+        // Ensure month is <= 12
+        if (parseInt(m, 10) <= 12) {
+          detectedDateUK = `${d}/${m}/${y}`;
+        }
+      }
+
+      if (!detectedDateUK) {
+        // Fallback to today formatted as DD/MM/YYYY
+        detectedDateUK = formatDateUK(new Date().toISOString().split('T')[0]);
+      }
+
+      // 3. Detect Cost / Total (£)
+      let detectedTotal = 0;
+      // Search for lines containing "total", "balance", "amount due", "gbp", "subtotal"
+      for (const line of lines) {
+        const lLow = line.toLowerCase();
+        if (lLow.includes('total') || lLow.includes('balance') || lLow.includes('amount') || lLow.includes('due') || lLow.includes('card') || lLow.includes('visa')) {
+          const numMatch = line.match(/[£$€]?\s*(\d+[.,]\d{2})/);
+          if (numMatch) {
+            const val = parseFloat(numMatch[1].replace(',', '.'));
+            if (!isNaN(val) && val > detectedTotal) {
+              detectedTotal = val;
+            }
+          }
+        }
+      }
+
+      // If still zero, find the largest currency number in the entire receipt
+      if (detectedTotal === 0) {
+        const allNums = rawText.match(/[£$€]?\s*(\d+[.,]\d{2})/g);
+        if (allNums) {
+          allNums.forEach(n => {
+            const clean = parseFloat(n.replace(/[£$€,\s]/g, ''));
+            if (!isNaN(clean) && clean > detectedTotal && clean < 5000) {
+              detectedTotal = clean;
+            }
+          });
+        }
+      }
+
+      // 4. Detect HMRC Category
+      const detectedCat = detectHMRCCategory(detectedSupplier, rawText, 'expense');
+
+      // 5. Open Add Expense Modal with prefilled values
+      openAddEntryModal('expense');
+
+      const dateInput = document.getElementById('accEntryDate');
+      if (dateInput) {
+        dateInput.value = parseUKDateToISO(detectedDateUK);
+      }
+      const entityInput = document.getElementById('accEntityName');
+      if (entityInput) {
+        entityInput.value = detectedSupplier;
+      }
+      const catSelect = document.getElementById('accCategorySelect');
+      if (catSelect) {
+        catSelect.value = detectedCat;
+      }
+      const descInput = document.getElementById('accDescription');
+      if (descInput) {
+        descInput.value = `Scanned receipt from ${detectedSupplier}`;
+      }
+      const amtInput = document.getElementById('accAmount');
+      if (amtInput && detectedTotal > 0) {
+        amtInput.value = detectedTotal.toFixed(2);
+      }
+
+      // 6. Scan lines for matching raw stock ingredients (multi-item Booker invoices / receipts)
+      detectReceiptStockMatches(lines);
+    }
+
+    function onReceiptItemSelectChange(rowIdx) {
+      const sel = document.querySelector(`.receipt-item-name[data-row-idx="${rowIdx}"]`);
+      const unitSpan = document.getElementById(`receiptItemUnit-${rowIdx}`);
+      if (!sel || !unitSpan) return;
+      const invItem = inventory.find(i => i.id === sel.value);
+      if (invItem) {
+        unitSpan.textContent = invItem.unit;
+      }
+    }
+
+    function detectReceiptStockMatches(lines) {
+      const stockBox = document.getElementById('receiptStockPromptBox');
+      const matchedList = document.getElementById('receiptMatchedItemsList');
+      if (!stockBox || !matchedList) return;
+
+      matchedList.innerHTML = '';
+      const matches = [];
+
+      const ALIASES = {
+        'butter': ['butter'],
+        'stork': ['stork', 'margarine'],
+        'caster sugar': ['caster sugar', 'caster'],
+        'light brown sugar': ['brown sugar', 'light brown'],
+        'gf plain flour': ['plain flour', 'gf plain', 'gluten free flour'],
+        'gf self-raising flour': ['self raising', 'self-raising', 'sr flour'],
+        'eggs': ['egg', 'eggs'],
+        'dark chocolate': ['dark choc', 'dark chocolate', 'callets'],
+        'cocoa powder': ['cocoa'],
+        'vegetable glycerine': ['glycerine', 'glycerol'],
+        'potassium sorbate': ['sorbate'],
+        'golden syrup': ['golden syrup', 'syrup'],
+        'corn flour': ['cornflour', 'corn flour'],
+        "reese's peanut butter cups": ['reese', "reese's", 'peanut butter cup'],
+        'fudge pieces': ['fudge'],
+        'white chocolate drops': ['white choc', 'white chocolate']
+      };
+
+      inventory.forEach(invItem => {
+        const invNameLow = invItem.name.toLowerCase();
+        const terms = [invNameLow, ...(ALIASES[invNameLow] || [])];
+
+        for (const line of lines) {
+          const lineLow = line.toLowerCase();
+          const hit = terms.some(t => t && lineLow.includes(t));
+          if (hit) {
+            // Try to extract quantity from the line (e.g. 500g, 1kg, 2kg, 12, 200ml)
+            let qty = invItem.unit === 'units' ? 6 : 500;
+            const kgMatch = lineLow.match(/(\d+(?:\.\d+)?)\s*kg/);
+            const gMatch = lineLow.match(/(\d+(?:\.\d+)?)\s*g/);
+            const mlMatch = lineLow.match(/(\d+(?:\.\d+)?)\s*ml/);
+            const unitMatch = lineLow.match(/(\d+)\s*(?:x|pack|pk|units|eggs)?/);
+
+            if (kgMatch) {
+              qty = parseFloat(kgMatch[1]) * 1000;
+            } else if (gMatch) {
+              qty = parseFloat(gMatch[1]);
+            } else if (mlMatch) {
+              qty = parseFloat(mlMatch[1]);
+            } else if (invItem.unit === 'units' && unitMatch) {
+              qty = parseFloat(unitMatch[1]) || 6;
+            }
+
+            if (!matches.some(m => m.id === invItem.id)) {
+              matches.push({
+                id: invItem.id,
+                name: invItem.name,
+                unit: invItem.unit,
+                qty: qty
+              });
+            }
+            break;
+          }
+        }
+      });
+
+      if (matches.length > 0) {
+        stockBox.classList.remove('hidden');
+        matches.forEach((m, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex flex-wrap items-center justify-between gap-2 bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-[11px]';
+
+          const optionsHtml = inventory.map(inv =>
+            `<option value="${inv.id}" data-unit="${inv.unit}" ${inv.id === m.id ? 'selected' : ''}>${inv.name} (${inv.unit})</option>`
+          ).join('');
+
+          row.innerHTML = `
+            <div class="flex items-center gap-1.5 flex-1 min-w-[150px]">
+              <input type="checkbox" class="receipt-item-cb w-3.5 h-3.5 accent-emerald-700" data-row-idx="${idx}" checked>
+              <select aria-label="Raw stock item name" class="receipt-item-name flex-1 border border-stone-300 rounded px-1.5 py-0.5 bg-stone-50 font-bold text-stone-800 text-[11px]" data-row-idx="${idx}" onchange="onReceiptItemSelectChange(${idx})">
+                ${optionsHtml}
+              </select>
+            </div>
+            <div class="flex items-center gap-1">
+              <span class="text-stone-500 font-bold">+</span>
+              <input type="number" step="any" min="0" value="${m.qty}" aria-label="Stock quantity to add" class="receipt-item-qty w-16 border border-stone-300 rounded px-1.5 py-0.5 font-bold text-right" data-row-idx="${idx}">
+              <span id="receiptItemUnit-${idx}" class="text-stone-500 font-semibold w-8">${m.unit}</span>
+            </div>
+          `;
+          matchedList.appendChild(row);
+        });
+      } else {
+        stockBox.classList.add('hidden');
+      }
     }
 
     function setAccountsSubview(view) {
@@ -1637,7 +1975,7 @@
         const tr = document.createElement('tr');
         tr.className = "hover:bg-emerald-50/40 transition";
         tr.innerHTML = `
-          <td class="p-2.5 font-medium text-stone-700">${item.date}</td>
+          <td class="p-2.5 font-medium text-stone-700 whitespace-nowrap">${formatDateUK(item.date)}</td>
           <td class="p-2.5 font-bold text-stone-900">${item.entity || '—'}</td>
           <td class="p-2.5 font-mono text-emerald-800 font-bold">${item.invoiceNum || '—'}</td>
           <td class="p-2.5 text-stone-600">${item.desc || '—'}</td>
@@ -1669,7 +2007,7 @@
         const tr = document.createElement('tr');
         tr.className = "hover:bg-rose-50/40 transition";
         tr.innerHTML = `
-          <td class="p-2.5 font-medium text-stone-700 whitespace-nowrap">${item.date}</td>
+          <td class="p-2.5 font-medium text-stone-700 whitespace-nowrap">${formatDateUK(item.date)}</td>
           <td class="p-2.5 font-bold text-stone-900">${item.entity || '—'}</td>
           <td class="p-2.5">
             <span class="inline-block bg-rose-100 text-rose-800 font-bold px-2 py-0.5 rounded-full text-[10px] mb-0.5">${catName}</span>
@@ -1862,6 +2200,12 @@
       document.getElementById('accInvoiceNum').value = '';
       document.getElementById('accDescription').value = '';
       document.getElementById('accAmount').value = '';
+      const stockBox = document.getElementById('receiptStockPromptBox');
+      const matchedList = document.getElementById('receiptMatchedItemsList');
+      const masterCb = document.getElementById('updateStockFromReceiptCheckbox');
+      if (stockBox) stockBox.classList.add('hidden');
+      if (matchedList) matchedList.innerHTML = '';
+      if (masterCb) masterCb.checked = true;
 
       const catLabel = document.getElementById('accCategoryLabel');
       const catSelect = document.getElementById('accCategorySelect');
@@ -1911,7 +2255,8 @@
     }
 
     function submitAccountEntry() {
-      const dateStr = document.getElementById('accEntryDate').value;
+      const rawDate = document.getElementById('accEntryDate').value;
+      const dateStr = formatDateUK(rawDate);
       const entity = document.getElementById('accEntityName').value.trim();
       const invoiceNum = document.getElementById('accInvoiceNum').value.trim();
       const category = (document.getElementById('accCategorySelect') && document.getElementById('accCategorySelect').value) || (currentModalType === 'income' ? 'Direct Cake & Traybake Sales' : 'Ingredients & Raw Materials');
@@ -1944,9 +2289,36 @@
       accountsData.currentTaxYear = derivedTaxYear;
       accountsData.currentMonth = derivedMonth;
 
+      // Apply optional raw stock updates from receipt/invoice using chosen item & edited quantity
+      let stockAddedSummary = [];
+      const masterCb = document.getElementById('updateStockFromReceiptCheckbox');
+      if (currentModalType === 'expense' && masterCb && masterCb.checked) {
+        const cbs = document.querySelectorAll('.receipt-item-cb');
+        cbs.forEach(cb => {
+          if (cb.checked) {
+            const rIdx = cb.getAttribute('data-row-idx');
+            const nameSel = document.querySelector(`.receipt-item-name[data-row-idx="${rIdx}"]`);
+            const qtyInput = document.querySelector(`.receipt-item-qty[data-row-idx="${rIdx}"]`);
+            const chosenId = nameSel ? nameSel.value : '';
+            const addAmt = qtyInput ? (parseFloat(qtyInput.value) || 0) : 0;
+            const invItem = inventory.find(i => i.id === chosenId);
+            if (invItem && addAmt > 0) {
+              invItem.stock = (parseFloat(invItem.stock) || 0) + addAmt;
+              stockAddedSummary.push(`+${addAmt}${invItem.unit} ${invItem.name}`);
+            }
+          }
+        });
+      }
+
       syncToFirebase();
       closeAccountsModal();
+      renderInventory();
+      renderLowStockOnly();
       renderAccounts();
+
+      if (stockAddedSummary.length > 0) {
+        alert('Expense saved and Raw Stock updated: ' + stockAddedSummary.join(', '));
+      }
     }
 
     function getNormalizedRecords() {
@@ -2140,7 +2512,7 @@
 
             if (expAmt > 0 || (expRetailer && expRetailer.toLowerCase() !== 'total')) {
               if (expAmt > 0) {
-                const finalDate = expDate || new Date().toISOString().split('T')[0];
+                const finalDate = formatDateUK(expDate || new Date().toISOString().split('T')[0]);
                 const finalTaxYear = expDate ? getUKTaxYearFromDate(expDate) : detectedTaxYear;
                 const finalMonth = expDate ? getMonthNameFromDate(expDate) : matchedMonth;
 
@@ -2176,7 +2548,7 @@
 
             if (incAmt > 0 || incInv) {
               if (incAmt > 0) {
-                const finalDate = incDate || new Date().toISOString().split('T')[0];
+                const finalDate = formatDateUK(incDate || new Date().toISOString().split('T')[0]);
                 const finalTaxYear = incDate ? getUKTaxYearFromDate(incDate) : detectedTaxYear;
                 const finalMonth = incDate ? getMonthNameFromDate(incDate) : matchedMonth;
 
@@ -2342,7 +2714,7 @@
       const headers = ['Type', 'Date', 'Month', 'UK Tax Year', 'Supplier / Customer', 'Invoice Number', 'HMRC Category', 'Description / Notes', 'Amount (£)'];
       const rows = yearRecords.map(r => [
         r.type.toUpperCase(),
-        r.date,
+        formatDateUK(r.date),
         r.month,
         r.taxYear,
         `"${(r.entity || '').replace(/"/g, '""')}"`,
