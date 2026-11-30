@@ -2856,289 +2856,6 @@ Cool completely before slicing.</textarea>
           <div class="wrap">${bodyContent}</div>
           <script>window.onload = function(){ window.print(); };<\/script>
         
-  <!-- MODAL: BULK / SINGLE RECIPE PDF REVIEW & IMPORT -->
-  <div id="pdfRecipeImportModal" class="hidden fixed inset-0 bg-stone-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl max-w-3xl w-full p-5 sm:p-6 space-y-4 shadow-2xl border border-stone-200 my-8 max-h-[90vh] overflow-y-auto">
-      <div class="flex justify-between items-center border-b border-stone-200 pb-3">
-        <div>
-          <h3 class="text-lg font-bold text-stone-900 font-serif-title">📄 Import Recipes from PDF(s)</h3>
-          <p class="text-xs text-stone-500">Review detected recipe names, oven/bake times, ingredients, and method steps from one or multiple PDFs before adding.</p>
-        </div>
-        <button type="button" onclick="closePdfRecipeImportModal()" class="text-stone-400 hover:text-stone-600 font-bold text-sm">✕</button>
-      </div>
-
-      <div id="pdfRecipePreviewList" class="space-y-4 text-xs"></div>
-
-      <div class="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-stone-200">
-        <span id="pdfRecipeImportCountLabel" class="text-xs font-bold text-stone-600">0 PDF recipe(s) ready</span>
-        <div class="flex gap-2">
-          <button type="button" onclick="closePdfRecipeImportModal()" class="px-4 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600">Cancel</button>
-          <button type="button" onclick="confirmImportedPdfRecipes()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-5 py-2 rounded-lg text-xs font-extrabold shadow transition">✓ Add Selected Recipe(s)</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    let pendingPdfRecipeDrafts = [];
-
-    function closePdfRecipeImportModal() {
-      pendingPdfRecipeDrafts = [];
-      const mod = document.getElementById('pdfRecipeImportModal');
-      if (mod) mod.classList.add('hidden');
-    }
-
-    async function extractTextFromSinglePdf(file) {
-      if (window.pdfjsLib && typeof window.pdfjsLib.getDocument === 'function') {
-        if (window.pdfjsLib.GlobalWorkerOptions) {
-          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-        }
-        const buf = await file.arrayBuffer();
-        const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
-        let fullText = '';
-        for (let p = 1; p <= pdf.numPages; p++) {
-          const page = await pdf.getPage(p);
-          const content = await page.getTextContent();
-          // Group text items roughly by y-coordinate to preserve lines
-          const items = (content.items || []).map(it => ({
-            str: it.str || '',
-            x: it.transform ? it.transform[4] : 0,
-            y: it.transform ? Math.round(it.transform[5]) : 0
-          })).filter(it => it.str.trim());
-          items.sort((a, b) => (b.y - a.y) || (a.x - b.x));
-          let curY = null;
-          let lineParts = [];
-          const lines = [];
-          items.forEach(it => {
-            if (curY === null || Math.abs(it.y - curY) <= 4) {
-              lineParts.push(it.str.trim());
-              if (curY === null) curY = it.y;
-            } else {
-              if (lineParts.length) lines.push(lineParts.join(' '));
-              lineParts = [it.str.trim()];
-              curY = it.y;
-            }
-          });
-          if (lineParts.length) lines.push(lineParts.join(' '));
-          fullText += lines.join('\n') + '\n';
-        }
-        return fullText.trim();
-      }
-      return '';
-    }
-
-    function parseRecipeTextToDraft(rawText, fileName) {
-      const cleanFileTitle = String(fileName || 'Imported Recipe')
-        .replace(/\.pdf$/i, '')
-        .replace(/[_-]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-      const lines = String(rawText || '')
-        .split(/\r?\n/)
-        .map(l => l.replace(/\s+/g, ' ').trim())
-        .filter(Boolean);
-
-      let recipeName = cleanFileTitle || 'Imported PDF Recipe';
-      const firstSubstantial = lines.find(l =>
-        l.length >= 3 &&
-        l.length <= 90 &&
-        !/^(ingredients?|method|instructions?|directions?|oven|bake time|prep time|serves|yield)/i.test(l) &&
-        !/^\d+\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|eggs?)\b/i.test(l)
-      );
-      if (firstSubstantial && recipeName.toLowerCase().includes('recipe') === false && firstSubstantial.length >= 4) {
-        recipeName = firstSubstantial;
-      }
-
-      let ovenTemp = '160°C Fan';
-      const ovenMatch = rawText.match(/(\d{2,3}\s*°?\s*[CF](?:\s*(?:Fan|Static|Gas\s*\d+))?|Gas\s*Mark\s*\d+)/i);
-      if (ovenMatch) ovenTemp = ovenMatch[0].trim();
-
-      let bakeTime = '20-30 mins';
-      const timeMatch = rawText.match(/(\d+\s*(?:-|to)\s*\d+\s*(?:mins?|minutes?|hrs?|hours?)|\d+\s*(?:mins?|minutes?|hrs?|hours?))/i);
-      if (timeMatch) bakeTime = timeMatch[0].trim();
-
-      const ingredients = [];
-      const steps = [];
-      let mode = 'auto';
-
-      const ingLineRegex = /^[-•*]?\s*(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?|eggs?)\s+(?:of\s+)?(.+)$/i;
-      const revIngRegex = /^[-•*]?\s*(.+?)\s*[-:]\s*(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?)?$/i;
-
-      lines.forEach(line => {
-        if (/^ingredients?\s*:?$/i.test(line)) {
-          mode = 'ingredients';
-          return;
-        }
-        if (/^(method|instructions?|directions?|preparation)\s*:?$/i.test(line)) {
-          mode = 'steps';
-          return;
-        }
-
-        const m1 = line.match(ingLineRegex);
-        const m2 = !m1 ? line.match(revIngRegex) : null;
-
-        if (mode !== 'steps' && m1) {
-          ingredients.push({
-            name: m1[3].trim(),
-            qty: parseFloat(m1[1]) || 0,
-            unit: m1[2].toLowerCase()
-          });
-        } else if (mode !== 'steps' && m2 && m2[1].length < 45) {
-          ingredients.push({
-            name: m2[1].trim(),
-            qty: parseFloat(m2[2]) || 0,
-            unit: (m2[3] || 'g').toLowerCase()
-          });
-        } else if (mode === 'steps' || (/^(\d+[.)]|step\s+\d+)/i.test(line)) || (line.length > 35 && !/^(oven|bake time|prep time)/i.test(line))) {
-          steps.push(line.replace(/^(\d+[.)]|step\s+\d+[:.)]?)\s*/i, '').trim());
-        }
-      });
-
-      if (ingredients.length === 0) {
-        ingredients.push({ name: 'Main Ingredient (Edit after import)', qty: 100, unit: 'g' });
-      }
-      if (steps.length === 0) {
-        steps.push(rawText.trim() ? rawText.trim().slice(0, 600) : `Imported from ${fileName} — add method steps here.`);
-      }
-
-      return {
-        id: 'rec_pdf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-        name: recipeName,
-        ovenTemp,
-        bakeTime,
-        ratePerHour: 12.00,
-        hours: 1.5,
-        overheads: 2.50,
-        profitPercent: 40,
-        slicesPerBake: 16,
-        bakingNotes: `Imported from PDF: ${fileName}`,
-        tinSizes: [
-          {
-            name: 'Standard Tin',
-            ingredients
-          }
-        ],
-        flavours: [
-          { name: 'Plain / Base', incName: '', incQty: 0 }
-        ],
-        steps,
-        sourceFileName: fileName,
-        rawText: rawText || '',
-        selected: true
-      };
-    }
-
-    async function handleRecipePdfUpload(e) {
-      const files = Array.from((e.target && e.target.files) || []);
-      if (!files.length) return;
-
-      const drafts = [];
-      for (const file of files) {
-        let text = '';
-        try {
-          text = await extractTextFromSinglePdf(file);
-        } catch (err) {
-          console.warn('PDF text extraction issue for', file.name, err);
-        }
-        drafts.push(parseRecipeTextToDraft(text, file.name));
-      }
-
-      e.target.value = '';
-      pendingPdfRecipeDrafts = drafts;
-      renderPdfRecipeImportModal();
-    }
-
-    function renderPdfRecipeImportModal() {
-      const mod = document.getElementById('pdfRecipeImportModal');
-      const listEl = document.getElementById('pdfRecipePreviewList');
-      const countEl = document.getElementById('pdfRecipeImportCountLabel');
-      if (!mod || !listEl) return;
-
-      listEl.innerHTML = '';
-      pendingPdfRecipeDrafts.forEach((d, idx) => {
-        const card = document.createElement('div');
-        card.className = 'border border-stone-200 rounded-xl p-4 bg-stone-50 space-y-3';
-        const ingSummary = (d.tinSizes[0] && d.tinSizes[0].ingredients || [])
-          .map(i => `${i.name}: ${i.qty} ${i.unit}`).join(', ');
-        card.innerHTML = `
-          <div class="flex flex-wrap justify-between items-center gap-2">
-            <label class="flex items-center gap-2 font-extrabold text-stone-900">
-              <input type="checkbox" ${d.selected ? 'checked' : ''} onchange="pendingPdfRecipeDrafts[${idx}].selected = this.checked; updatePdfImportCount();" class="w-4 h-4 accent-emerald-700">
-              <span>${d.sourceFileName}</span>
-            </label>
-            <span class="text-[11px] bg-amber-100 text-amber-950 px-2 py-0.5 rounded-full font-bold">${d.ovenTemp} • ${d.bakeTime}</span>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div class="sm:col-span-2">
-              <label class="block font-bold text-stone-700 mb-1">Recipe Title</label>
-              <input type="text" value="${d.name.replace(/"/g, '&quot;')}" oninput="pendingPdfRecipeDrafts[${idx}].name = this.value" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
-            </div>
-            <div>
-              <label class="block font-bold text-stone-700 mb-1">Oven / Bake Time</label>
-              <input type="text" value="${(d.ovenTemp + ' | ' + d.bakeTime).replace(/"/g, '&quot;')}" oninput="const parts = this.value.split('|'); pendingPdfRecipeDrafts[${idx}].ovenTemp = (parts[0]||'160°C Fan').trim(); pendingPdfRecipeDrafts[${idx}].bakeTime = (parts[1]||'20-30 mins').trim();" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
-            </div>
-          </div>
-          <div>
-            <span class="font-bold text-stone-700 block mb-1">Detected Ingredients (${(d.tinSizes[0] && d.tinSizes[0].ingredients.length) || 0}):</span>
-            <p class="text-stone-600 bg-white border border-stone-200 rounded-lg p-2">${ingSummary || 'None detected'}</p>
-          </div>
-          <div>
-            <span class="font-bold text-stone-700 block mb-1">Detected Method Steps (${d.steps.length}):</span>
-            <p class="text-stone-600 bg-white border border-stone-200 rounded-lg p-2 whitespace-pre-line max-h-28 overflow-y-auto">${d.steps.join('\n')}</p>
-          </div>
-        `;
-        listEl.appendChild(card);
-      });
-
-      updatePdfImportCount();
-      mod.classList.remove('hidden');
-    }
-
-    function updatePdfImportCount() {
-      const countEl = document.getElementById('pdfRecipeImportCountLabel');
-      if (!countEl) return;
-      const selCount = pendingPdfRecipeDrafts.filter(d => d.selected).length;
-      countEl.textContent = `${selCount} of ${pendingPdfRecipeDrafts.length} PDF recipe(s) selected`;
-    }
-
-    function confirmImportedPdfRecipes() {
-      const chosen = pendingPdfRecipeDrafts.filter(d => d.selected);
-      if (!chosen.length) return alert('Please keep at least one recipe ticked to import.');
-
-      chosen.forEach(d => {
-        const cleanRec = {
-          id: d.id,
-          name: (d.name || d.sourceFileName || 'Imported Recipe').trim(),
-          ovenTemp: d.ovenTemp || '160°C Fan',
-          bakeTime: d.bakeTime || '20-30 mins',
-          ratePerHour: d.ratePerHour,
-          hours: d.hours,
-          overheads: d.overheads,
-          profitPercent: d.profitPercent,
-          slicesPerBake: d.slicesPerBake,
-          bakingNotes: d.bakingNotes,
-          tinSizes: d.tinSizes,
-          flavours: d.flavours,
-          steps: d.steps
-        };
-        recipes.push(cleanRec);
-      });
-
-      const lastImported = recipes[recipes.length - 1];
-      closePdfRecipeImportModal();
-      populateRecipeSelectors();
-      const rSel = document.getElementById('recipeSelect');
-      if (rSel && lastImported) rSel.value = lastImported.id;
-      activeTinIdx = 0;
-      renderActiveRecipe();
-      populateBakeOptions();
-      if (typeof renderEhoAllergenMatrix === 'function') renderEhoAllergenMatrix();
-      if (typeof syncToFirebase === 'function') syncToFirebase();
-      alert(`Imported ${chosen.length} PDF recipe(s) successfully.`);
-    }
-  </script>
-
 </body></html>
       `);
       win.document.close();
@@ -4323,7 +4040,31 @@ Cool completely before slicing.</textarea>
             <thead><tr><th>Baked Item</th>${shortCols.map(c => `<th>${c}</th>`).join('')}</tr></thead>
             <tbody>${rowsHtml}</tbody>
           </table>
-          <script>window.onload = function(){ window.print(); };<\/script>
+          
+  <!-- MODAL: BULK / SINGLE RECIPE PDF REVIEW & IMPORT -->
+  <div id="pdfRecipeImportModal" class="hidden fixed inset-0 bg-stone-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-3xl w-full p-5 sm:p-6 space-y-4 shadow-2xl border border-stone-200 my-8 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-stone-200 pb-3">
+        <div>
+          <h3 class="text-lg font-bold text-stone-900 font-serif-title">📄 Import Recipes from PDF(s)</h3>
+          <p class="text-xs text-stone-500">Review detected recipe names, oven/bake times, ingredients, and method steps from one or multiple PDFs before adding.</p>
+        </div>
+        <button type="button" onclick="closePdfRecipeImportModal()" class="text-stone-400 hover:text-stone-600 font-bold text-sm">✕</button>
+      </div>
+
+      <div id="pdfRecipePreviewList" class="space-y-4 text-xs"></div>
+
+      <div class="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-stone-200">
+        <span id="pdfRecipeImportCountLabel" class="text-xs font-bold text-stone-600">0 PDF recipe(s) ready</span>
+        <div class="flex gap-2">
+          <button type="button" onclick="closePdfRecipeImportModal()" class="px-4 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600">Cancel</button>
+          <button type="button" onclick="confirmImportedPdfRecipes()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-5 py-2 rounded-lg text-xs font-extrabold shadow transition">✓ Add Selected Recipe(s)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>window.onload = function(){ window.print(); };<\/script>
         </body></html>
       `);
       win.document.close();
@@ -6253,6 +5994,265 @@ Cool completely before slicing.</textarea>
       renderAccounts();
       checkDailyTempLogGate();
     });
+  
+    // --- SINGLE & BULK PDF RECIPE IMPORTER ---
+    let pendingPdfRecipeDrafts = [];
+
+    function closePdfRecipeImportModal() {
+      pendingPdfRecipeDrafts = [];
+      const mod = document.getElementById('pdfRecipeImportModal');
+      if (mod) mod.classList.add('hidden');
+    }
+
+    async function extractTextFromSinglePdf(file) {
+      if (window.pdfjsLib && typeof window.pdfjsLib.getDocument === 'function') {
+        if (window.pdfjsLib.GlobalWorkerOptions) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+        const buf = await file.arrayBuffer();
+        const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+        let fullText = '';
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const content = await page.getTextContent();
+          // Group text items roughly by y-coordinate to preserve lines
+          const items = (content.items || []).map(it => ({
+            str: it.str || '',
+            x: it.transform ? it.transform[4] : 0,
+            y: it.transform ? Math.round(it.transform[5]) : 0
+          })).filter(it => it.str.trim());
+          items.sort((a, b) => (b.y - a.y) || (a.x - b.x));
+          let curY = null;
+          let lineParts = [];
+          const lines = [];
+          items.forEach(it => {
+            if (curY === null || Math.abs(it.y - curY) <= 4) {
+              lineParts.push(it.str.trim());
+              if (curY === null) curY = it.y;
+            } else {
+              if (lineParts.length) lines.push(lineParts.join(' '));
+              lineParts = [it.str.trim()];
+              curY = it.y;
+            }
+          });
+          if (lineParts.length) lines.push(lineParts.join(' '));
+          fullText += lines.join('\n') + '\n';
+        }
+        return fullText.trim();
+      }
+      return '';
+    }
+
+    function parseRecipeTextToDraft(rawText, fileName) {
+      const cleanFileTitle = String(fileName || 'Imported Recipe')
+        .replace(/\.pdf$/i, '')
+        .replace(/[_-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const lines = String(rawText || '')
+        .split(/\r?\n/)
+        .map(l => l.replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+
+      let recipeName = cleanFileTitle || 'Imported PDF Recipe';
+      const firstSubstantial = lines.find(l =>
+        l.length >= 3 &&
+        l.length <= 90 &&
+        !/^(ingredients?|method|instructions?|directions?|oven|bake time|prep time|serves|yield)/i.test(l) &&
+        !/^\d+\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|eggs?)\b/i.test(l)
+      );
+      if (firstSubstantial && recipeName.toLowerCase().includes('recipe') === false && firstSubstantial.length >= 4) {
+        recipeName = firstSubstantial;
+      }
+
+      let ovenTemp = '160°C Fan';
+      const ovenMatch = rawText.match(/(\d{2,3}\s*°?\s*[CF](?:\s*(?:Fan|Static|Gas\s*\d+))?|Gas\s*Mark\s*\d+)/i);
+      if (ovenMatch) ovenTemp = ovenMatch[0].trim();
+
+      let bakeTime = '20-30 mins';
+      const timeMatch = rawText.match(/(\d+\s*(?:-|to)\s*\d+\s*(?:mins?|minutes?|hrs?|hours?)|\d+\s*(?:mins?|minutes?|hrs?|hours?))/i);
+      if (timeMatch) bakeTime = timeMatch[0].trim();
+
+      const ingredients = [];
+      const steps = [];
+      let mode = 'auto';
+
+      const ingLineRegex = /^[-•*]?\s*(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?|eggs?)\s+(?:of\s+)?(.+)$/i;
+      const revIngRegex = /^[-•*]?\s*(.+?)\s*[-:]\s*(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?)?$/i;
+
+      lines.forEach(line => {
+        if (/^ingredients?\s*:?$/i.test(line)) {
+          mode = 'ingredients';
+          return;
+        }
+        if (/^(method|instructions?|directions?|preparation)\s*:?$/i.test(line)) {
+          mode = 'steps';
+          return;
+        }
+
+        const m1 = line.match(ingLineRegex);
+        const m2 = !m1 ? line.match(revIngRegex) : null;
+
+        if (mode !== 'steps' && m1) {
+          ingredients.push({
+            name: m1[3].trim(),
+            qty: parseFloat(m1[1]) || 0,
+            unit: m1[2].toLowerCase()
+          });
+        } else if (mode !== 'steps' && m2 && m2[1].length < 45) {
+          ingredients.push({
+            name: m2[1].trim(),
+            qty: parseFloat(m2[2]) || 0,
+            unit: (m2[3] || 'g').toLowerCase()
+          });
+        } else if (mode === 'steps' || (/^(\d+[.)]|step\s+\d+)/i.test(line)) || (line.length > 35 && !/^(oven|bake time|prep time)/i.test(line))) {
+          steps.push(line.replace(/^(\d+[.)]|step\s+\d+[:.)]?)\s*/i, '').trim());
+        }
+      });
+
+      if (ingredients.length === 0) {
+        ingredients.push({ name: 'Main Ingredient (Edit after import)', qty: 100, unit: 'g' });
+      }
+      if (steps.length === 0) {
+        steps.push(rawText.trim() ? rawText.trim().slice(0, 600) : `Imported from ${fileName} — add method steps here.`);
+      }
+
+      return {
+        id: 'rec_pdf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        name: recipeName,
+        ovenTemp,
+        bakeTime,
+        ratePerHour: 12.00,
+        hours: 1.5,
+        overheads: 2.50,
+        profitPercent: 40,
+        slicesPerBake: 16,
+        bakingNotes: `Imported from PDF: ${fileName}`,
+        tinSizes: [
+          {
+            name: 'Standard Tin',
+            ingredients
+          }
+        ],
+        flavours: [
+          { name: 'Plain / Base', incName: '', incQty: 0 }
+        ],
+        steps,
+        sourceFileName: fileName,
+        rawText: rawText || '',
+        selected: true
+      };
+    }
+
+    async function handleRecipePdfUpload(e) {
+      const files = Array.from((e.target && e.target.files) || []);
+      if (!files.length) return;
+
+      const drafts = [];
+      for (const file of files) {
+        let text = '';
+        try {
+          text = await extractTextFromSinglePdf(file);
+        } catch (err) {
+          console.warn('PDF text extraction issue for', file.name, err);
+        }
+        drafts.push(parseRecipeTextToDraft(text, file.name));
+      }
+
+      e.target.value = '';
+      pendingPdfRecipeDrafts = drafts;
+      renderPdfRecipeImportModal();
+    }
+
+    function renderPdfRecipeImportModal() {
+      const mod = document.getElementById('pdfRecipeImportModal');
+      const listEl = document.getElementById('pdfRecipePreviewList');
+      const countEl = document.getElementById('pdfRecipeImportCountLabel');
+      if (!mod || !listEl) return;
+
+      listEl.innerHTML = '';
+      pendingPdfRecipeDrafts.forEach((d, idx) => {
+        const card = document.createElement('div');
+        card.className = 'border border-stone-200 rounded-xl p-4 bg-stone-50 space-y-3';
+        const ingSummary = (d.tinSizes[0] && d.tinSizes[0].ingredients || [])
+          .map(i => `${i.name}: ${i.qty} ${i.unit}`).join(', ');
+        card.innerHTML = `
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <label class="flex items-center gap-2 font-extrabold text-stone-900">
+              <input type="checkbox" ${d.selected ? 'checked' : ''} onchange="pendingPdfRecipeDrafts[${idx}].selected = this.checked; updatePdfImportCount();" class="w-4 h-4 accent-emerald-700">
+              <span>${d.sourceFileName}</span>
+            </label>
+            <span class="text-[11px] bg-amber-100 text-amber-950 px-2 py-0.5 rounded-full font-bold">${d.ovenTemp} • ${d.bakeTime}</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div class="sm:col-span-2">
+              <label class="block font-bold text-stone-700 mb-1">Recipe Title</label>
+              <input type="text" value="${d.name.replace(/"/g, '&quot;')}" oninput="pendingPdfRecipeDrafts[${idx}].name = this.value" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+            </div>
+            <div>
+              <label class="block font-bold text-stone-700 mb-1">Oven / Bake Time</label>
+              <input type="text" value="${(d.ovenTemp + ' | ' + d.bakeTime).replace(/"/g, '&quot;')}" oninput="const parts = this.value.split('|'); pendingPdfRecipeDrafts[${idx}].ovenTemp = (parts[0]||'160°C Fan').trim(); pendingPdfRecipeDrafts[${idx}].bakeTime = (parts[1]||'20-30 mins').trim();" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+            </div>
+          </div>
+          <div>
+            <span class="font-bold text-stone-700 block mb-1">Detected Ingredients (${(d.tinSizes[0] && d.tinSizes[0].ingredients.length) || 0}):</span>
+            <p class="text-stone-600 bg-white border border-stone-200 rounded-lg p-2">${ingSummary || 'None detected'}</p>
+          </div>
+          <div>
+            <span class="font-bold text-stone-700 block mb-1">Detected Method Steps (${d.steps.length}):</span>
+            <p class="text-stone-600 bg-white border border-stone-200 rounded-lg p-2 whitespace-pre-line max-h-28 overflow-y-auto">${d.steps.join('\n')}</p>
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+
+      updatePdfImportCount();
+      mod.classList.remove('hidden');
+    }
+
+    function updatePdfImportCount() {
+      const countEl = document.getElementById('pdfRecipeImportCountLabel');
+      if (!countEl) return;
+      const selCount = pendingPdfRecipeDrafts.filter(d => d.selected).length;
+      countEl.textContent = `${selCount} of ${pendingPdfRecipeDrafts.length} PDF recipe(s) selected`;
+    }
+
+    function confirmImportedPdfRecipes() {
+      const chosen = pendingPdfRecipeDrafts.filter(d => d.selected);
+      if (!chosen.length) return alert('Please keep at least one recipe ticked to import.');
+
+      chosen.forEach(d => {
+        const cleanRec = {
+          id: d.id,
+          name: (d.name || d.sourceFileName || 'Imported Recipe').trim(),
+          ovenTemp: d.ovenTemp || '160°C Fan',
+          bakeTime: d.bakeTime || '20-30 mins',
+          ratePerHour: d.ratePerHour,
+          hours: d.hours,
+          overheads: d.overheads,
+          profitPercent: d.profitPercent,
+          slicesPerBake: d.slicesPerBake,
+          bakingNotes: d.bakingNotes,
+          tinSizes: d.tinSizes,
+          flavours: d.flavours,
+          steps: d.steps
+        };
+        recipes.push(cleanRec);
+      });
+
+      const lastImported = recipes[recipes.length - 1];
+      closePdfRecipeImportModal();
+      populateRecipeSelectors();
+      const rSel = document.getElementById('recipeSelect');
+      if (rSel && lastImported) rSel.value = lastImported.id;
+      activeTinIdx = 0;
+      renderActiveRecipe();
+      populateBakeOptions();
+      if (typeof renderEhoAllergenMatrix === 'function') renderEhoAllergenMatrix();
+      if (typeof syncToFirebase === 'function') syncToFirebase();
+      alert(`Imported ${chosen.length} PDF recipe(s) successfully.`);
+    }
   </script>
 </body>
 </html>
