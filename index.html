@@ -133,9 +133,6 @@
             <button type="button" role="tab" aria-selected="false" id="subtabBtn-method" onclick="switchRecipeSubtab('method')" class="recipe-subtab px-4 py-2 rounded-lg bg-stone-800 text-stone-200 hover:bg-stone-700 transition">
               👩‍🍳 Method & Baking Notes
             </button>
-            <button type="button" role="tab" aria-selected="false" id="subtabBtn-upload" onclick="switchRecipeSubtab('upload')" class="recipe-subtab px-4 py-2 rounded-lg bg-sky-900/80 text-sky-200 hover:bg-sky-800 border border-sky-700/60 transition">
-              📥 Upload &amp; Import Recipe
-            </button>
           </div>
         </div>
 
@@ -1736,9 +1733,12 @@ Cool completely before slicing.</textarea>
       const btnMethod = document.getElementById('subtabBtn-method');
       const btnUpload = document.getElementById('subtabBtn-upload');
 
+      if (subtab === 'upload') {
+        openRecipeUploadTab();
+        return;
+      }
       if (formulaPanel) formulaPanel.classList.toggle('hidden', subtab !== 'formula');
       if (methodPanel) methodPanel.classList.toggle('hidden', subtab !== 'method');
-      if (uploadPanel) uploadPanel.classList.toggle('hidden', subtab !== 'upload');
 
       [
         [btnFormula, subtab === 'formula'],
