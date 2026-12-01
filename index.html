@@ -6165,9 +6165,9 @@ Cool completely before slicing.</textarea>
       );
       if (titleCandidates.length >= 2 && titleCandidates[0].length <= 25 && titleCandidates[1].length <= 50) {
         const combined = `${titleCandidates[0]} ${titleCandidates[1]}`.replace(/\s+/g, ' ').trim();
-        recipeName = combined.toLowerCase().replace(/\w/g, ch => ch.toUpperCase());
+        recipeName = combined.toLowerCase().replace(/\\b\\w/g, ch => ch.toUpperCase());
       } else if (titleCandidates.length >= 1 && titleCandidates[0].length >= 4) {
-        recipeName = titleCandidates[0].toLowerCase().replace(/\w/g, ch => ch.toUpperCase());
+        recipeName = titleCandidates[0].toLowerCase().replace(/\\b\\w/g, ch => ch.toUpperCase());
       }
 
       let ovenTemp = '160°C Fan';
