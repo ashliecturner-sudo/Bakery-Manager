@@ -1883,7 +1883,7 @@ Cool completely before slicing.</textarea>
 
       const flavWrap = document.getElementById('newRecFlavoursContainer');
       flavWrap.innerHTML = '';
-      addNewRecipeFlavourRow('Plain / Base', '', 0);
+      addNewRecipeFlavourRow('Plain / Base', []);
 
       const modal = document.getElementById('newRecipeModal');
       if (modal) modal.classList.remove('hidden');
@@ -2078,19 +2078,21 @@ Cool completely before slicing.</textarea>
         tbody.appendChild(tr);
       });
 
-      if (chosenFlav.incName && chosenFlav.incQty > 0) {
-        const incCost = (parseFloat(chosenFlav.incQty) || 0) * getIngredientUnitCost(chosenFlav.incName);
+      const inclusions = getFlavourInclusions(chosenFlav);
+      inclusions.forEach(inc => {
+        const incCost = (parseFloat(inc.qty) || 0) * getIngredientUnitCost(inc.name);
         ingredientsTotalCost += incCost;
+        const stockObj = inventory.find(i => i.name.toLowerCase() === inc.name.toLowerCase());
         const trF = document.createElement('tr');
         trF.className = 'bg-amber-50 font-bold';
         trF.innerHTML = `
-          <td class="p-3 text-amber-950">✨ ${chosenFlav.incName}</td>
-          <td class="p-3 text-amber-950">${chosenFlav.incQty} g</td>
-          <td class="p-3 text-xs text-amber-800">Flavour Inclusion</td>
+          <td class="p-3 text-amber-950">✨ ${inc.name}</td>
+          <td class="p-3 text-amber-950">${inc.qty} ${inc.unit}</td>
+          <td class="p-3 text-xs text-amber-800">${stockObj ? `${stockObj.stock} ${stockObj.unit}` : 'Flavour Inclusion'}</td>
           <td class="p-3 text-amber-950">${formatGBP(incCost)}</td>
         `;
         tbody.appendChild(trF);
-      }
+      });
 
       const ovenInputEl = document.getElementById('recipeOvenTempInput');
       if (ovenInputEl && document.activeElement !== ovenInputEl) {
@@ -2200,9 +2202,10 @@ Cool completely before slicing.</textarea>
         tin.ingredients.forEach(ing => {
           ingCostBake += (parseFloat(ing.qty) || 0) * getIngredientUnitCost(ing.name);
         });
-        if (chosenFlav && chosenFlav.incName && chosenFlav.incQty > 0) {
-          ingCostBake += (parseFloat(chosenFlav.incQty) || 0) * getIngredientUnitCost(chosenFlav.incName);
-        }
+        const inclusions = getFlavourInclusions(chosenFlav);
+        inclusions.forEach(inc => {
+          ingCostBake += (parseFloat(inc.qty) || 0) * getIngredientUnitCost(inc.name);
+        });
       }
 
       const rate = Math.max(0, parseFloat(document.getElementById('costRatePerHour').value) || 0);
@@ -2344,30 +2347,113 @@ Cool completely before slicing.</textarea>
       container.appendChild(block);
     }
 
-    function addNewRecipeFlavourRow(flavName = '', incName = '', incQty = 0) {
+
+    function getFlavourInclusions(flav) {
+      if (!flav) return [];
+      if (Array.isArray(flav.inclusions) && flav.inclusions.length > 0) {
+        return flav.inclusions
+          .map(inc => ({
+            name: String(inc.name || '').trim(),
+            qty: Math.max(0, parseFloat(inc.qty) || 0),
+            unit: String(inc.unit || 'g').trim() || 'g'
+          }))
+          .filter(inc => inc.name && inc.qty > 0);
+      }
+      if (flav.incName && (parseFloat(flav.incQty) || 0) > 0) {
+        return [{
+          name: String(flav.incName).trim(),
+          qty: parseFloat(flav.incQty) || 0,
+          unit: 'g'
+        }];
+      }
+      return [];
+    }
+
+    function ensureInclusionInRawStock(rawName, unit = 'g') {
+      const cleanName = String(rawName || '').trim();
+      if (!cleanName) return '';
+      const existing = inventory.find(i => String(i.name || '').toLowerCase() === cleanName.toLowerCase());
+      if (existing) return existing.name;
+
+      const newId = 'ing_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      const newIng = {
+        id: newId,
+        name: cleanName,
+        stock: 0,
+        threshold: 250,
+        unit: unit || 'g',
+        packPrice: 2.00,
+        packSize: 250
+      };
+      inventory.push(newIng);
+      return cleanName;
+    }
+
+    function updateRawStockDatalist() {
+      let dl = document.getElementById('rawStockDatalist');
+      if (!dl) {
+        dl = document.createElement('datalist');
+        dl.id = 'rawStockDatalist';
+        document.body.appendChild(dl);
+      }
+      dl.innerHTML = inventory.map(i => `<option value="${i.name.replace(/"/g, '&quot;')}">`).join('');
+    }
+
+    function addNewRecipeFlavourRow(flavName = '', initialInclusions = []) {
       const container = document.getElementById('newRecFlavoursContainer');
       if (!container) return;
-      const ingOptions = inventory.map(i => `<option value="${i.name.replace(/"/g, '&quot;')}" ${i.name.toLowerCase() === (incName || '').toLowerCase() ? 'selected' : ''}>${i.name}</option>`).join('');
-      const row = document.createElement('div');
-      row.className = 'new-rec-flav-row grid grid-cols-1 sm:grid-cols-3 gap-2 bg-white border border-stone-200 rounded-lg p-2';
-      row.innerHTML = `
-        <div>
-          <label class="block font-bold text-stone-600 mb-0.5 text-[10px]">Flavour Name</label>
-          <input type="text" value="${flavName.replace(/"/g, '&quot;')}" class="new-rec-flav-name w-full border border-stone-300 rounded p-1.5 font-bold text-xs" placeholder="e.g. Triple Chocolate">
+      updateRawStockDatalist();
+
+      const flavCard = document.createElement('div');
+      flavCard.className = 'new-rec-flav-card bg-white border border-stone-300 rounded-xl p-3 space-y-2.5 shadow-xs';
+
+      flavCard.innerHTML = `
+        <div class="flex flex-wrap justify-between items-center gap-2 pb-2 border-b border-stone-200">
+          <div class="flex-1 min-w-[200px]">
+            <label class="block font-bold text-stone-700 text-[10px] uppercase tracking-wide">Flavour / Style Name</label>
+            <input type="text" value="${flavName.replace(/"/g, '&quot;')}" class="new-rec-flav-name w-full border border-stone-300 rounded-lg p-2 font-bold text-xs focus:ring-2 focus:ring-amber-500 outline-none" placeholder="e.g. Plain / Base, Triple Chocolate, Reese's PB">
+          </div>
+          <button type="button" onclick="this.closest('.new-rec-flav-card').remove()" class="text-rose-600 hover:text-rose-800 text-xs font-bold px-2 py-1 transition mt-3">✕ Remove Flavour</button>
         </div>
-        <div>
-          <label class="block font-bold text-stone-600 mb-0.5 text-[10px]">Inclusion Ingredient</label>
-          <select class="new-rec-flav-inc-name w-full border border-stone-300 rounded p-1.5 font-bold text-xs bg-stone-50">
-            <option value="">None</option>
-            ${ingOptions}
-          </select>
-        </div>
-        <div>
-          <label class="block font-bold text-stone-600 mb-0.5 text-[10px]">Inclusion Qty (g)</label>
-          <input type="number" step="any" min="0" value="${incQty}" class="new-rec-flav-inc-qty w-full border border-stone-300 rounded p-1.5 font-bold text-xs">
+        <div class="space-y-2">
+          <div class="flex justify-between items-center">
+            <span class="text-[10px] font-extrabold text-stone-600 uppercase tracking-wide">Inclusions (Optional)</span>
+            <button type="button" class="btn-add-inc text-[10px] bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1">+ Add Inclusion</button>
+          </div>
+          <div class="flav-inc-rows-container space-y-1.5"></div>
         </div>
       `;
-      container.appendChild(row);
+
+      const incContainer = flavCard.querySelector('.flav-inc-rows-container');
+      const addIncBtn = flavCard.querySelector('.btn-add-inc');
+
+      const addIncRow = (incName = '', incQty = '') => {
+        const row = document.createElement('div');
+        row.className = 'flav-inc-row flex flex-wrap sm:flex-nowrap items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg p-2';
+        row.innerHTML = `
+          <div class="flex-1 min-w-[150px]">
+            <input type="text" list="rawStockDatalist" value="${(incName || '').replace(/"/g, '&quot;')}" class="flav-inc-name w-full border border-stone-300 rounded p-1.5 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="Type or pick inclusion ingredient...">
+          </div>
+          <div class="flex items-center gap-1.5 w-28 shrink-0">
+            <input type="number" step="any" min="0" value="${incQty !== '' ? incQty : ''}" class="flav-inc-qty w-full border border-stone-300 rounded p-1.5 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="Qty">
+            <span class="text-stone-600 font-bold text-xs">g</span>
+          </div>
+          <button type="button" onclick="this.closest('.flav-inc-row').remove()" title="Delete inclusion" class="text-stone-400 hover:text-rose-600 font-bold px-1.5 text-xs">✕</button>
+        `;
+        incContainer.appendChild(row);
+      };
+
+      addIncBtn.onclick = () => addIncRow('', '');
+
+      if (Array.isArray(initialInclusions) && initialInclusions.length > 0) {
+        initialInclusions.forEach(inc => {
+          if (inc && inc.name) addIncRow(inc.name, inc.qty || '');
+        });
+      } else if (typeof initialInclusions === 'string' && initialInclusions) {
+        addIncRow(initialInclusions, arguments[2] || '');
+      }
+
+      container.appendChild(flavCard);
     }
 
     function parseTinIngredientsText(rawText) {
@@ -2420,18 +2506,45 @@ Cool completely before slicing.</textarea>
         tinSizes.push({ name: '9-inch Square Tray Bake', slicesPerBake: defaultBakeItems, ingredients: [] });
       }
 
-      const flavRows = Array.from(document.querySelectorAll('.new-rec-flav-row'));
+      const flavCards = Array.from(document.querySelectorAll('.new-rec-flav-card'));
       const flavours = [];
-      flavRows.forEach(row => {
-        const fName = row.querySelector('.new-rec-flav-name').value.trim();
-        const incName = row.querySelector('.new-rec-flav-inc-name').value;
-        const incQty = Math.max(0, parseFloat(row.querySelector('.new-rec-flav-inc-qty').value) || 0);
-        if (fName) {
-          flavours.push({ name: fName, incName: incName || '', incQty: incName ? incQty : 0 });
-        }
+      let addedAnyNewStock = false;
+
+      flavCards.forEach(card => {
+        const fName = card.querySelector('.new-rec-flav-name').value.trim();
+        if (!fName) return;
+
+        const incRows = Array.from(card.querySelectorAll('.flav-inc-row'));
+        const inclusions = [];
+
+        incRows.forEach(r => {
+          const rawIncName = r.querySelector('.flav-inc-name').value.trim();
+          const incQty = Math.max(0, parseFloat(r.querySelector('.flav-inc-qty').value) || 0);
+
+          if (rawIncName && incQty > 0) {
+            const wasExisting = inventory.some(i => i.name.toLowerCase() === rawIncName.toLowerCase());
+            const savedName = ensureInclusionInRawStock(rawIncName, 'g');
+            if (!wasExisting) addedAnyNewStock = true;
+
+            inclusions.push({ name: savedName, qty: incQty, unit: 'g' });
+          }
+        });
+
+        flavours.push({
+          name: fName,
+          inclusions,
+          incName: inclusions.length > 0 ? inclusions[0].name : '',
+          incQty: inclusions.length > 0 ? inclusions[0].qty : 0
+        });
       });
+
       if (flavours.length === 0) {
-        flavours.push({ name: 'Plain / Base', incName: '', incQty: 0 });
+        flavours.push({ name: 'Plain / Base', inclusions: [], incName: '', incQty: 0 });
+      }
+
+      if (addedAnyNewStock) {
+        updateRawStockDatalist();
+        if (typeof renderInventory === 'function') renderInventory();
       }
 
       const newRec = {
@@ -5911,7 +6024,8 @@ Cool completely before slicing.</textarea>
       tbody.innerHTML = '';
 
       const list = [...tin.ingredients];
-      if (flav.incName && flav.incQty > 0) list.push({ name: flav.incName, qty: flav.incQty, unit: 'g' });
+      const inclusions = getFlavourInclusions(flav);
+      inclusions.forEach(inc => list.push({ name: inc.name, qty: inc.qty, unit: inc.unit || 'g' }));
 
       const multInput = document.getElementById('bakeTinMultiplierInput');
       const tinCount = Math.max(1, parseInt(multInput ? multInput.value : '1') || 1);
@@ -5943,7 +6057,8 @@ Cool completely before slicing.</textarea>
       const qtyAdded = getTinBakeItemsCount(rec, tin) * tinCount;
 
       const list = [...tin.ingredients];
-      if (flav.incName && flav.incQty > 0) list.push({ name: flav.incName, qty: flav.incQty, unit: 'g' });
+      const inclusions = getFlavourInclusions(flav);
+      inclusions.forEach(inc => list.push({ name: inc.name, qty: inc.qty, unit: inc.unit || 'g' }));
 
       list.forEach(item => {
         const invItem = inventory.find(i => i.name.toLowerCase() === item.name.toLowerCase());
