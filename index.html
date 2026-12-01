@@ -1782,6 +1782,14 @@ Cool completely before slicing.</textarea>
 
     async function extractTextFromRecipeFile(file) {
       const name = (file.name || '').toLowerCase();
+      if (name.endsWith('.gdoc') || name.endsWith('.gsheet')) {
+        throw new Error(
+          `"${file.name}" is a Google Drive cloud shortcut link, not a full document file.\n\n` +
+          `To import this recipe, choose one of these quick ways:\n` +
+          `1. Copy & Paste (Fastest): Open your Google Doc, press Ctrl+A, then Ctrl+C, and paste into the box on the right.\n` +
+          `2. Download file: In Google Docs, click File > Download > Microsoft Word (.docx) or PDF (.pdf), then drop that downloaded file here.`
+        );
+      }
       if (name.endsWith('.pdf') || file.type === 'application/pdf') {
         return await extractTextFromSinglePdf(file);
       }
@@ -6164,7 +6172,158 @@ Cool completely before slicing.</textarea>
     });
   
     // --- SINGLE & BULK PDF RECIPE IMPORTER (MULTI-BATCH / MULTI-TIN TABLE PARSER + EDITABLE REVIEW MODAL) ---
-    let pendingPdfRecipeDrafts = [];
+        function escapeHtmlAttr(val) {
+      return String(val === undefined || val === null ? '' : val)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function parseLinesToIngredients(rawText) {
+      const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+      for (const line of lines) {
+        const clean = line.replace(/^[-*•\d.)\s]+/, '').trim();
+        if (!clean) continue;
+        // Match patterns like "Dark Chocolate: 295 g" or "Dark Chocolate - 295g" or "Eggs: 5 units" or "295g Dark Chocolate"
+        let m = clean.match(/^(.+?):\s*(\d+(?:\.\d+)?)\s*([a-zA-Z]+)?$/);
+        if (!m) m = clean.match(/^(.+?)\s*[-–—]\s*(\d+(?:\.\d+)?)\s*([a-zA-Z]+)?$/);
+        if (!m) m = clean.match(/^(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|units?)\s+(.+)$/i);
+        if (m) {
+          if (/^\d/.test(m[1])) {
+            parsed.push({ name: m[3].trim(), qty: parseFloat(m[1]) || 0, unit: (m[2] || 'g').toLowerCase() });
+          } else {
+            parsed.push({ name: m[1].trim(), qty: parseFloat(m[2]) || 0, unit: (m[3] || 'g').toLowerCase() });
+          }
+        } else {
+          parsed.push({ name: clean, qty: 100, unit: 'g' });
+        }
+      }
+      return parsed.length ? parsed : [{ name: 'Main Ingredient', qty: 100, unit: 'g' }];
+    }
+
+    async function extractTextFromSinglePdf(file) {
+      if (!window.pdfjsLib || typeof window.pdfjsLib.getDocument !== 'function') {
+        throw new Error('PDF reader library (PDF.js) is not loaded.');
+      }
+      if (window.pdfjsLib.GlobalWorkerOptions && !window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+      const arrayBuffer = await file.arrayBuffer();
+      const pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      let fullText = '';
+      for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+        const page = await pdfDoc.getPage(pageNum);
+        const textContent = await page.getTextContent();
+        const pageLines = textContent.items.map(item => item.str).join(' ');
+        fullText += pageLines + '\n';
+      }
+      return fullText;
+    }
+
+    function parseRecipeTextIntoRecipes(rawText, sourceFileName) {
+      const text = String(rawText || '').trim();
+      if (!text) return [];
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+      // Derive recipe title from first meaningful line or file name
+      const cleanFileBase = String(sourceFileName || 'Imported Recipe')
+        .replace(/\.(pdf|docx|txt|gdoc)$/i, '')
+        .replace(/[_-]+/g, ' ')
+        .replace(/\bRecipe Sheet\b/i, '')
+        .trim();
+
+      let recipeName = cleanFileBase || 'Imported Recipe';
+      for (let i = 0; i < Math.min(lines.length, 5); i++) {
+        const candidate = lines[i].trim();
+        if (candidate.length >= 4 && candidate.length <= 110 && !/^(ingredients?|method|instructions?|oven|bake time|batch)/i.test(candidate)) {
+          recipeName = candidate;
+          break;
+        }
+      }
+
+      // Extract oven temp & bake time if present
+      let ovenTemp = '160°C Fan';
+      const ovenMatch = text.match(/(\d{2,3}\s*°?\s*C(?:\s*(?:Fan|Conventional|Gas))?)/i);
+      if (ovenMatch) ovenTemp = ovenMatch[1].replace(/\s+/g, ' ').trim();
+
+      let bakeTime = '20-30 mins';
+      const timeMatch = text.match(/(\d+\s*(?:-|–|to)?\s*\d*\s*(?:mins?|minutes?|hrs?|hours?))/i);
+      if (timeMatch) bakeTime = timeMatch[1].trim();
+
+      // Detect batch / tin sections (e.g. "Batch of 15", "Batch of 30", "9-inch", etc.)
+      const batchSections = [];
+      let currentSection = null;
+      const ingredientCandidates = [];
+      const stepCandidates = [];
+
+      for (const line of lines) {
+        const batchMatch = line.match(/^(?:batch(?:\s+of)?\s*[:\-]?\s*(\d+)|(\d+)\s*(?:batch|tin|tray|cookies?|slices?|brownies?|blondies?))/i);
+        const hasQtyUnit = /\b\d+(?:\.\d+)?\s*(?:g|kg|ml|l|oz|lb|units?|eggs?|tbsp|tsp)\b/i.test(line);
+
+        if (batchMatch && !hasQtyUnit && line.length < 70) {
+          if (currentSection) batchSections.push(currentSection);
+          const countNum = parseInt(batchMatch[1] || batchMatch[2] || '15', 10) || 15;
+          currentSection = {
+            name: line.trim(),
+            slicesPerBake: countNum,
+            rawLines: []
+          };
+          continue;
+        }
+
+        if (currentSection) {
+          if (hasQtyUnit || line.includes(':')) {
+            currentSection.rawLines.push(line);
+          } else if (line.length > 15 && !/^ingredients?$/i.test(line)) {
+            stepCandidates.push(line);
+          }
+        } else {
+          if (hasQtyUnit || line.includes(':')) {
+            ingredientCandidates.push(line);
+          } else if (line.length > 15 && !/^(ingredients?|method|instructions?)$/i.test(line)) {
+            stepCandidates.push(line);
+          }
+        }
+      }
+      if (currentSection) batchSections.push(currentSection);
+
+      let tinSizes = [];
+      if (batchSections.length > 0) {
+        tinSizes = batchSections.map((sec, idx) => ({
+          name: sec.name || `Batch ${idx + 1}`,
+          slicesPerBake: sec.slicesPerBake || 15,
+          ingredients: parseLinesToIngredients(sec.rawLines.length ? sec.rawLines.join('\n') : ingredientCandidates.join('\n'))
+        }));
+      } else {
+        tinSizes = [{
+          name: 'Standard Batch',
+          slicesPerBake: 16,
+          ingredients: parseLinesToIngredients(ingredientCandidates.join('\n'))
+        }];
+      }
+
+      return [{
+        selected: true,
+        createSeparatePerTin: tinSizes.length > 1,
+        sourceFileName: sourceFileName || recipeName,
+        name: recipeName,
+        ovenTemp,
+        bakeTime,
+        ratePerHour: 12.00,
+        hours: 1.5,
+        overheads: 2.50,
+        profitPercent: 40,
+        slicesPerBake: tinSizes[0].slicesPerBake || 16,
+        tinSizes,
+        steps: stepCandidates.length ? stepCandidates : ['Prepare ingredients, bake until set, and cool before slicing.'],
+        bakingNotes: `Imported from ${sourceFileName || 'document'}.`
+      }];
+    }
+
+let pendingPdfRecipeDrafts = [];
 
     function escapeHtmlAttr(val) {
       return String(val === undefined || val === null ? '' : val)
@@ -6780,10 +6939,6 @@ function confirmImportedPdfRecipes() {
       });
 
       const lastImported = recipes[recipes.length - 1];
-      closePdfRecipeImportModal();
-      initSelectors();
-      const rSel = document.getElementById('recipeSelect');
-      if (rSel && lastImported) rSel.value = lastImported.id;
       activeTinIdx = 0;
       clearStagedImportedRecipes();
       switchRecipeSubtab('formula');
