@@ -2337,8 +2337,8 @@ Cool completely before slicing.</textarea>
 
       const tinsWrap = document.getElementById('newRecTinsContainer');
       tinsWrap.innerHTML = '';
-      addNewRecipeTinBlock('9-inch Square Tray Bake', 16, 'Dark Chocolate: 295 g\nButter: 283 g\nCaster Sugar: 123 g\nGF Plain Flour: 114 g');
-      addNewRecipeTinBlock('9x14 Tray Bake', 24, 'Dark Chocolate: 488 g\nButter: 468 g\nCaster Sugar: 204 g\nGF Plain Flour: 188 g');
+      addNewRecipeTinBlock('9" x 9" Square Tray Bake', 16, 'Dark Chocolate: 295 g\nButter: 283 g\nCaster Sugar: 123 g\nGF Plain Flour: 114 g');
+      addNewRecipeTinBlock('9" x 14" Tray Bake', 24, 'Dark Chocolate: 488 g\nButter: 468 g\nCaster Sugar: 204 g\nGF Plain Flour: 188 g');
 
       const flavWrap = document.getElementById('newRecFlavoursContainer');
       flavWrap.innerHTML = '';
@@ -2351,26 +2351,68 @@ Cool completely before slicing.</textarea>
       document.getElementById('newRecipeModal').classList.add('hidden');
     }
 
+    function applyTinPreset(btn, presetName, defaultSlices) {
+      const block = btn.closest('.new-rec-tin-block');
+      if (!block) return;
+      const nameInput = block.querySelector('.new-rec-tin-name');
+      const itemsInput = block.querySelector('.new-rec-tin-items');
+      if (nameInput) nameInput.value = presetName;
+      if (itemsInput && defaultSlices) itemsInput.value = defaultSlices;
+    }
+
+    function onTinSelectPresetChange(sel) {
+      if (!sel.value) return;
+      const opt = sel.options[sel.selectedIndex];
+      const slices = opt ? opt.getAttribute('data-slices') : '';
+      applyTinPreset(sel, sel.value, slices);
+    }
+
     function addNewRecipeTinBlock(tinName = '', bakeItems = 16, ingText = '') {
       const container = document.getElementById('newRecTinsContainer');
       if (!container) return;
-      const idx = container.children.length;
       const block = document.createElement('div');
-      block.className = 'new-rec-tin-block bg-white border border-stone-200 rounded-xl p-3 space-y-2';
+      block.className = 'new-rec-tin-block bg-white border border-stone-300 rounded-xl p-3.5 space-y-2.5 shadow-xs';
       block.innerHTML = `
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
-          <div class="sm:col-span-2">
-            <label class="block font-bold text-stone-700 mb-1 text-[11px]">Tin Size Name</label>
-            <input type="text" value="${tinName.replace(/"/g, '&quot;')}" class="new-rec-tin-name w-full border border-stone-300 rounded-lg p-1.5 font-bold text-xs" placeholder="e.g. 9-inch Square Tray Bake">
+        <div class="flex flex-wrap justify-between items-center gap-2 pb-1.5 border-b border-stone-100">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[10px] font-extrabold uppercase text-amber-900 tracking-wider">Quick Presets:</span>
+            <button type="button" onclick="applyTinPreset(this, '9&quot; x 9&quot; Square Tray Bake', 16)" class="text-[10px] bg-amber-100 hover:bg-amber-200 text-amber-950 px-2 py-0.5 rounded font-bold transition">9"x9" Square (16)</button>
+            <button type="button" onclick="applyTinPreset(this, '9&quot; x 14&quot; Tray Bake', 24)" class="text-[10px] bg-amber-100 hover:bg-amber-200 text-amber-950 px-2 py-0.5 rounded font-bold transition">9"x14" (24)</button>
+            <button type="button" onclick="applyTinPreset(this, '8&quot; Round Cake Tin', 12)" class="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-800 px-2 py-0.5 rounded font-bold transition">8" Round (12)</button>
+            <button type="button" onclick="applyTinPreset(this, '10&quot; Round Cake Tin', 16)" class="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-800 px-2 py-0.5 rounded font-bold transition">10" Round (16)</button>
+            <button type="button" onclick="applyTinPreset(this, '2lb Loaf Tin', 10)" class="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-800 px-2 py-0.5 rounded font-bold transition">2lb Loaf (10)</button>
           </div>
-          <div>
-            <label class="block font-bold text-stone-700 mb-1 text-[11px]">Bake Items in This Tin</label>
-            <input type="number" min="1" step="1" value="${bakeItems}" class="new-rec-tin-items w-full border border-amber-300 bg-amber-50/50 rounded-lg p-1.5 font-bold text-xs">
+          <button type="button" onclick="this.closest('.new-rec-tin-block').remove()" class="text-rose-600 hover:text-rose-800 text-xs font-bold px-1 transition" title="Delete tin size">✕ Remove</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+          <div class="sm:col-span-4">
+            <label class="block font-bold text-stone-700 mb-1 text-[10px] uppercase">Choose Standard Size</label>
+            <select onchange="onTinSelectPresetChange(this)" class="w-full border border-stone-300 rounded-lg p-2 font-bold text-xs bg-stone-50 outline-none focus:ring-2 focus:ring-amber-500">
+              <option value="">-- Choose or enter custom --</option>
+              <option value="9&quot; x 9&quot; Square Tray Bake" data-slices="16" ${tinName.includes('9-inch Square') || tinName.includes('9" x 9"') || tinName.includes('9"x9"') ? 'selected' : ''}>9" x 9" Square Tray Bake (16 slices)</option>
+              <option value="9&quot; x 14&quot; Tray Bake" data-slices="24" ${tinName.includes('9x14') || tinName.includes('9" x 14"') || tinName.includes('9"X14"') ? 'selected' : ''}>9" x 14" Tray Bake (24 slices)</option>
+              <option value="8&quot; Round Cake Tin" data-slices="12" ${tinName.includes('8"') || tinName.includes('8-inch') ? 'selected' : ''}>8" Round Cake Tin (12 slices)</option>
+              <option value="10&quot; Round Cake Tin" data-slices="16" ${tinName.includes('10"') || tinName.includes('10-inch') ? 'selected' : ''}>10" Round Cake Tin (16 slices)</option>
+              <option value="12-Hole Cupcake Tin" data-slices="12" ${tinName.includes('Cupcake') ? 'selected' : ''}>12-Hole Cupcake / Muffin Tin (12 items)</option>
+              <option value="2lb Loaf Tin" data-slices="10" ${tinName.includes('Loaf') ? 'selected' : ''}>2lb Loaf Tin (10 slices)</option>
+            </select>
+          </div>
+
+          <div class="sm:col-span-5">
+            <label class="block font-bold text-stone-700 mb-1 text-[10px] uppercase">Tin Size Name / Dimensions</label>
+            <input type="text" list="commonTinSizesDatalist" value="${tinName.replace(/"/g, '&quot;')}" class="new-rec-tin-name w-full border border-stone-300 rounded-lg p-2 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 9&quot; x 9&quot; Square or custom name">
+          </div>
+
+          <div class="sm:col-span-3">
+            <label class="block font-bold text-stone-700 mb-1 text-[10px] uppercase">Slices / Items</label>
+            <input type="number" min="1" step="1" value="${bakeItems}" class="new-rec-tin-items w-full border border-amber-300 bg-amber-50/50 rounded-lg p-2 font-extrabold text-xs outline-none focus:ring-2 focus:ring-amber-500">
           </div>
         </div>
+
         <div>
-          <label class="block font-bold text-stone-600 mb-1 text-[11px]">Ingredients (one per line: Ingredient Name: Qty unit)</label>
-          <textarea rows="3" class="new-rec-tin-ings w-full border border-stone-300 rounded-lg p-2 text-[11px] font-mono" placeholder="Butter: 250 g&#10;Caster Sugar: 150 g&#10;Eggs: 4 units">${ingText}</textarea>
+          <label class="block font-bold text-stone-600 mb-1 text-[10px] uppercase">Ingredients for this Tin (one per line: Name: Qty unit)</label>
+          <textarea rows="3" class="new-rec-tin-ings w-full border border-stone-300 rounded-lg p-2 text-[11px] font-mono outline-none focus:ring-2 focus:ring-amber-500" placeholder="Butter: 250 g&#10;Caster Sugar: 150 g&#10;Eggs: 4 units">${ingText}</textarea>
         </div>
       `;
       container.appendChild(block);
@@ -7177,5 +7219,14 @@ function confirmImportedPdfRecipes() {
     }
 
     </script>
+  <!-- COMMON TIN SIZES DATALIST -->
+  <datalist id="commonTinSizesDatalist">
+    <option value="9&quot; x 9&quot; Square Tray Bake">
+    <option value="9&quot; x 14&quot; Tray Bake">
+    <option value="8&quot; Round Cake Tin">
+    <option value="10&quot; Round Cake Tin">
+    <option value="12-Hole Cupcake Tin">
+    <option value="2lb Loaf Tin">
+  </datalist>
 </body>
 </html>
