@@ -1804,32 +1804,111 @@ Cool completely before slicing.</textarea>
       return await file.text();
     }
 
-    async function processUploadedRecipeFiles(files) {
-      const statusEl = document.getElementById('recipeUploadStatusText');
-      if (statusEl) statusEl.textContent = `Reading ${files.length} file(s)...`;
-      const newlyParsed = [];
-      for (const file of files) {
-        try {
-          const text = await extractTextFromRecipeFile(file);
-          if (!text || !text.trim()) {
-            alert(`No text could be extracted from "${file.name}". If it is a scanned image PDF, paste the text from Google Docs or your document instead.`);
-            continue;
-          }
-          const parsedRecipes = parseRecipeTextIntoRecipes(text, file.name);
-          newlyParsed.push(...parsedRecipes);
-        } catch (err) {
-          console.error('Recipe file import error:', err);
-          alert(`Could not read "${file.name}": ${err.message || err}`);
+    function parseSingleRecipeDocument(rawText, fileName) {
+      const text = String(rawText || '').trim();
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+      const cleanName = (fileName || 'New Recipe')
+        .replace(/\.(pdf|docx|txt|gdoc)$/i, '')
+        .replace(/[_-]+/g, ' ')
+        .replace(/\bRecipe Sheet\b/i, '')
+        .trim();
+
+      // Extract Oven Temp & Bake Time
+      let ovenTemp = '160°C Fan';
+      const ovenMatch = text.match(/(\d{2,3}\s*°?\s*C(?:\s*(?:Fan|Conventional|Gas))?)/i);
+      if (ovenMatch) ovenTemp = ovenMatch[1].replace(/\s+/g, ' ').trim();
+
+      let bakeTime = '20-30 mins';
+      const timeMatch = text.match(/(\d+\s*(?:-|–|to)?\s*\d*\s*(?:mins?|minutes?|hrs?|hours?))/i);
+      if (timeMatch) bakeTime = timeMatch[1].trim();
+
+      // Extract Slices / Items
+      let slices = 16;
+      const sliceMatch = text.match(/(?:makes|yield|batch of|cut into)\s*(\d+)/i);
+      if (sliceMatch) slices = parseInt(sliceMatch[1], 10) || 16;
+
+      // Categorize lines into Ingredients, Steps, and Notes
+      const ingLines = [];
+      const stepLines = [];
+      const noteLines = [];
+      let currentSection = 'meta';
+
+      for (const line of lines) {
+        if (/^ingredients?:?$/i.test(line)) { currentSection = 'ings'; continue; }
+        if (/^(method|instructions?|directions?):?$/i.test(line)) { currentSection = 'steps'; continue; }
+        if (/^(baking notes?|notes?|tips?|storage):?$/i.test(line)) { currentSection = 'notes'; continue; }
+
+        const hasQtyUnit = /\b\d+(?:\.\d+)?\s*(?:g|kg|ml|l|oz|lb|units?|eggs?|tbsp|tsp)\b/i.test(line) || line.includes(':');
+
+        if (currentSection === 'ings' || (currentSection === 'meta' && hasQtyUnit)) {
+          ingLines.push(line);
+        } else if (currentSection === 'notes') {
+          noteLines.push(line);
+        } else if (currentSection === 'steps' || (!hasQtyUnit && line.length > 25)) {
+          stepLines.push(line);
         }
       }
-      if (statusEl) {
-        statusEl.textContent = newlyParsed.length
-          ? `Extracted ${newlyParsed.length} recipe option(s) from ${files.length} file(s).`
-          : 'No recipes detected in selected files.';
-      }
-      if (newlyParsed.length) {
-        pendingPdfRecipeDrafts = [...pendingPdfRecipeDrafts, ...newlyParsed];
-        renderPdfRecipeImportReview();
+
+      return {
+        name: cleanName || 'New Recipe',
+        ovenTemp,
+        bakeTime,
+        slicesPerBake: slices,
+        ratePerHour: 12.00,
+        hours: 1.5,
+        overheads: 2.50,
+        profitPercent: 40,
+        ingredientsText: ingLines.join('\n'),
+        stepsText: stepLines.join('\n'),
+        bakingNotes: noteLines.join('\n')
+      };
+    }
+
+    function openRecipeEditModalWithData(data) {
+      document.getElementById('newRecName').value = data.name || '';
+      document.getElementById('newRecOven').value = data.ovenTemp || '160°C Fan';
+      document.getElementById('newRecTime').value = data.bakeTime || '20-30 mins';
+      document.getElementById('newRecDefaultBakeItems').value = data.slicesPerBake || 16;
+      document.getElementById('newRecRate').value = (data.ratePerHour || 12).toFixed(2);
+      document.getElementById('newRecHours').value = data.hours || 1.5;
+      document.getElementById('newRecOverheads').value = (data.overheads || 2.5).toFixed(2);
+      document.getElementById('newRecProfitPct').value = data.profitPercent || 40;
+      document.getElementById('newRecNotes').value = data.bakingNotes || '';
+      document.getElementById('newRecSteps').value = data.stepsText || '';
+
+      const tinsWrap = document.getElementById('newRecTinsContainer');
+      tinsWrap.innerHTML = '';
+      addNewRecipeTinBlock('Standard Batch', data.slicesPerBake || 16, data.ingredientsText || '');
+
+      const flavWrap = document.getElementById('newRecFlavoursContainer');
+      flavWrap.innerHTML = '';
+      addNewRecipeFlavourRow('Plain / Base', '', 0);
+
+      const modal = document.getElementById('newRecipeModal');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    async function processUploadedRecipeFiles(files) {
+      if (!files || !files.length) return;
+      const file = files[0];
+      const statusEl = document.getElementById('recipeUploadStatusText');
+      if (statusEl) statusEl.textContent = `Reading "${file.name}"...`;
+
+      try {
+        const text = await extractTextFromRecipeFile(file);
+        if (!text || !text.trim()) {
+          alert(`No readable text found in "${file.name}". If it is a photo scan, please copy and paste the text.`);
+          return;
+        }
+
+        const draft = parseSingleRecipeDocument(text, file.name);
+        openRecipeEditModalWithData(draft);
+        if (statusEl) statusEl.textContent = `Loaded "${file.name}" into review.`;
+      } catch (err) {
+        console.error('File reading error:', err);
+        alert(`Could not read file: ${err.message || err}`);
+        if (statusEl) statusEl.textContent = 'Error reading file.';
       }
     }
 
@@ -1837,12 +1916,10 @@ Cool completely before slicing.</textarea>
       const ta = document.getElementById('recipePasteTextArea');
       const text = (ta && ta.value || '').trim();
       if (!text) return alert('Please paste your recipe text from Google Docs first.');
-      const parsed = parseRecipeTextIntoRecipes(text, 'Google Doc / Pasted Recipe');
-      if (!parsed.length) return alert('Could not detect recipe details from the pasted text.');
-      pendingPdfRecipeDrafts = [...pendingPdfRecipeDrafts, ...parsed];
-      renderPdfRecipeImportReview();
+      const draft = parseSingleRecipeDocument(text, 'Pasted Google Doc Recipe');
+      openRecipeEditModalWithData(draft);
       const statusEl = document.getElementById('recipeUploadStatusText');
-      if (statusEl) statusEl.textContent = `Parsed ${parsed.length} recipe option(s) from pasted text.`;
+      if (statusEl) statusEl.textContent = `Loaded pasted recipe into review.`;
     }
 
     function clearRecipePasteText() {
