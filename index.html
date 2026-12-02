@@ -5295,6 +5295,45 @@ Cool completely before slicing.</textarea>
     // ----------------------------------------------------
     // IN-BROWSER RECEIPT CAMERA SCANNER (TESSERACT.JS)
     // ----------------------------------------------------
+    async // Helper: preprocess image on canvas (grayscale + high-contrast + upscale) for cleaner OCR
+    async function preprocessReceiptImageForOCR(file) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          try {
+            const scale = img.width < 1200 ? Math.min(2.5, 1600 / Math.max(1, img.width)) : 1.25;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const data = imgData.data;
+            for (let i = 0; i < data.length; i += 4) {
+              // Convert to luminance
+              const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+              // Contrast boost around mid-grey
+              const boosted = Math.max(0, Math.min(255, ((lum - 128) * 1.45) + 128));
+              data[i] = data[i + 1] = data[i + 2] = boosted;
+            }
+            ctx.putImageData(imgData, 0, 0);
+            URL.revokeObjectURL(url);
+            resolve(canvas.toDataURL('image/png'));
+          } catch (err) {
+            URL.revokeObjectURL(url);
+            resolve(file);
+          }
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve(file);
+        };
+        img.src = url;
+      });
+    }
+
     async function handleReceiptCapture(e) {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -5302,18 +5341,20 @@ Cool completely before slicing.</textarea>
       const modal = document.getElementById('ocrLoadingModal');
       const statusEl = document.getElementById('ocrStatusText');
       if (modal) modal.classList.remove('hidden');
-      if (statusEl) statusEl.textContent = 'Reading receipt image on device...';
+      if (statusEl) statusEl.textContent = 'Enhancing receipt clarity for reading...';
 
       try {
         if (typeof Tesseract === 'undefined') {
           throw new Error('Tesseract OCR library is still loading. Please check your internet connection.');
         }
 
-        const result = await Tesseract.recognize(file, 'eng', {
+        const preparedImage = await preprocessReceiptImageForOCR(file);
+
+        const result = await Tesseract.recognize(preparedImage, 'eng', {
           logger: m => {
             if (m.status === 'recognizing text' && statusEl) {
               const pct = Math.round((m.progress || 0) * 100);
-              statusEl.textContent = `Scanning receipt: ${pct}%...`;
+              statusEl.textContent = `Reading receipt closely: ${pct}%...`;
             }
           }
         });
@@ -5333,12 +5374,71 @@ Cool completely before slicing.</textarea>
       }
     }
 
+    function normalizeOCRDateString(rawDateStr) {
+      const MONTH_MAP = {
+        jan: '01', january: '01',
+        feb: '02', february: '02',
+        mar: '03', march: '03',
+        apr: '04', april: '04',
+        may: '05',
+        jun: '06', june: '06',
+        jul: '07', july: '07',
+        aug: '08', august: '08',
+        sep: '09', sept: '09', september: '09',
+        oct: '10', october: '10',
+        nov: '11', november: '11',
+        dec: '12', december: '12'
+      };
+
+      const clean = rawDateStr.replace(/(\d+)(st|nd|rd|th)/gi, '$1').trim();
+
+      // Match DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
+      const numMatch = clean.match(/\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})\b/);
+      if (numMatch) {
+        let a = parseInt(numMatch[1], 10);
+        let b = parseInt(numMatch[2], 10);
+        let y = numMatch[3].length === 2 ? '20' + numMatch[3] : numMatch[3];
+        let day = a, month = b;
+        // If first part > 12, it is definitely DD; if second part > 12 and first <= 12, handle US-style MM/DD
+        if (b > 12 && a <= 12) {
+          month = a;
+          day = b;
+        }
+        if (day >= 1 && day <= 31 && month >= 1 && month <= 12) {
+          return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${y}`;
+        }
+      }
+
+      // Match text month dates like "14 Nov 2026" or "Nov 14, 2026"
+      const textMatch = clean.match(/\b(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{2,4})\b/) ||
+                        clean.match(/\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{2,4})\b/);
+      if (textMatch) {
+        let day, monStr, yr;
+        if (/^\d/.test(textMatch[1])) {
+          day = parseInt(textMatch[1], 10);
+          monStr = textMatch[2].toLowerCase();
+          yr = textMatch[3];
+        } else {
+          monStr = textMatch[1].toLowerCase();
+          day = parseInt(textMatch[2], 10);
+          yr = textMatch[3];
+        }
+        const mm = MONTH_MAP[monStr];
+        if (mm && day >= 1 && day <= 31) {
+          const fullYr = yr.length === 2 ? '20' + yr : yr;
+          return `${String(day).padStart(2, '0')}/${mm}/${fullYr}`;
+        }
+      }
+
+      return '';
+    }
+
     function parseReceiptTextAndOpenModal(rawText) {
       const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
 
       // 1. Detect Supplier / Retailer
       const KNOWN_SUPPLIERS = [
-        'Tesco', 'Bookers', 'Booker', 'Lidl', 'Aldi', 'Asda', 'Sainsbury', 'Sainsbury\'s',
+        'Tesco', 'Bookers', 'Booker', 'Lidl', 'Aldi', 'Asda', 'Sainsbury', "Sainsbury's",
         'Morrisons', 'Waitrose', 'Marks & Spencer', 'M&S', 'Iceland', 'Callebaut',
         'Nisbets', 'Amazon', 'Costco', 'Makro', 'Co-op', 'Vinted', 'B&M', 'Home Bargains'
       ];
@@ -5354,7 +5454,6 @@ Cool completely before slicing.</textarea>
       }
 
       if (!detectedSupplier && lines.length > 0) {
-        // Fallback to the first non-numeric header line
         for (let i = 0; i < Math.min(3, lines.length); i++) {
           const l = lines[i];
           if (l.length >= 3 && !/^[0-9£$€.,\/\-\s]+$/.test(l)) {
@@ -5365,49 +5464,79 @@ Cool completely before slicing.</textarea>
       }
       if (!detectedSupplier) detectedSupplier = 'Retailer / Supplier';
 
-      // 2. Detect UK Date (DD/MM/YYYY or DD-MM-YYYY or text dates)
+      // 2. Detect Receipt Date carefully (skip "best before", "bb", "use by", "exp", "printed", "vat reg")
       let detectedDateUK = '';
-      const dateMatch = rawText.match(/\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})\b/);
-      if (dateMatch) {
-        const d = dateMatch[1].padStart(2, '0');
-        const m = dateMatch[2].padStart(2, '0');
-        const y = dateMatch[3].length === 2 ? '20' + dateMatch[3] : dateMatch[3];
-        // Ensure month is <= 12
-        if (parseInt(m, 10) <= 12) {
-          detectedDateUK = `${d}/${m}/${y}`;
+      for (const line of lines) {
+        const lLow = line.toLowerCase();
+        if (lLow.includes('best before') || lLow.includes('bb ') || lLow.includes('use by') || lLow.includes('exp') || lLow.includes('vat reg')) {
+          continue;
+        }
+        const found = normalizeOCRDateString(line);
+        if (found) {
+          detectedDateUK = found;
+          break;
         }
       }
 
       if (!detectedDateUK) {
-        // Fallback to today formatted as DD/MM/YYYY
+        detectedDateUK = normalizeOCRDateString(rawText);
+      }
+
+      if (!detectedDateUK) {
         detectedDateUK = formatDateUK(new Date().toISOString().split('T')[0]);
       }
 
-      // 3. Detect Cost / Total (£)
+      // 3. Detect Cost / Total (£) carefully (prioritize explicit TOTAL / BALANCE DUE lines, avoid card auth codes or VAT numbers)
       let detectedTotal = 0;
-      // Search for lines containing "total", "balance", "amount due", "gbp", "subtotal"
-      for (const line of lines) {
-        const lLow = line.toLowerCase();
-        if (lLow.includes('total') || lLow.includes('balance') || lLow.includes('amount') || lLow.includes('due') || lLow.includes('card') || lLow.includes('visa')) {
-          const numMatch = line.match(/[£$€]?\s*(\d+[.,]\d{2})/);
-          if (numMatch) {
-            const val = parseFloat(numMatch[1].replace(',', '.'));
-            if (!isNaN(val) && val > detectedTotal) {
-              detectedTotal = val;
+      const priorityKeywords = ['total due', 'amount due', 'grand total', 'total to pay', 'balance due', 'total'];
+      const secondaryKeywords = ['balance', 'amount', 'paid', 'card', 'visa', 'mastercard', 'contactless'];
+      const ignoreKeywords = ['subtotal', 'sub-total', 'vat', 'change', 'tendered', 'cashback', 'savings', 'you saved', 'auth', 'ref', 'terminal'];
+
+      const extractCurrencyAmountsFromLine = (line) => {
+        // Match £12.34 or 12.34 or 12,34 (with decimal separator)
+        const matches = [...line.matchAll(/(?:£|GBP)?\s*(\d{1,4}[.,]\d{2})\b/gi)];
+        return matches
+          .map(m => parseFloat(m[1].replace(',', '.')))
+          .filter(v => !isNaN(v) && v > 0 && v < 5000);
+      };
+
+      // Pass A: Strong total keywords (scan from bottom up as totals appear near the bottom of receipts)
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const lLow = lines[i].toLowerCase();
+        if (ignoreKeywords.some(k => lLow.includes(k))) continue;
+        if (priorityKeywords.some(k => new RegExp('\\b' + k + '\\b').test(lLow))) {
+          const vals = extractCurrencyAmountsFromLine(lines[i]);
+          if (vals.length > 0) {
+            // Take the last/rightmost amount on the Total line
+            detectedTotal = vals[vals.length - 1];
+            break;
+          }
+        }
+      }
+
+      // Pass B: Secondary payment keywords if no strong total line matched
+      if (detectedTotal === 0) {
+        for (let i = lines.length - 1; i >= 0; i--) {
+          const lLow = lines[i].toLowerCase();
+          if (ignoreKeywords.some(k => lLow.includes(k))) continue;
+          if (secondaryKeywords.some(k => new RegExp('\\b' + k + '\\b').test(lLow))) {
+            const vals = extractCurrencyAmountsFromLine(lines[i]);
+            if (vals.length > 0) {
+              detectedTotal = vals[vals.length - 1];
+              break;
             }
           }
         }
       }
 
-      // If still zero, find the largest currency number in the entire receipt
+      // Pass C: Fallback to largest decimal currency value on non-ignored lines
       if (detectedTotal === 0) {
-        const allNums = rawText.match(/[£$€]?\s*(\d+[.,]\d{2})/g);
-        if (allNums) {
-          allNums.forEach(n => {
-            const clean = parseFloat(n.replace(/[£$€,\s]/g, ''));
-            if (!isNaN(clean) && clean > detectedTotal && clean < 5000) {
-              detectedTotal = clean;
-            }
+        for (const line of lines) {
+          const lLow = line.toLowerCase();
+          if (ignoreKeywords.some(k => lLow.includes(k))) continue;
+          const vals = extractCurrencyAmountsFromLine(line);
+          vals.forEach(v => {
+            if (v > detectedTotal) detectedTotal = v;
           });
         }
       }
