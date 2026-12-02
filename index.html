@@ -319,14 +319,22 @@
 
           <!-- 5. ALLERGEN TRACKING (14 UK ALLERGENS) - NOW UNDERNEATH METHOD & NOTES -->
           <!-- ALLERGEN TRACKING (14 UK ALLERGENS) -->
-          <div class="bg-white border-2 border-amber-300/80 rounded-2xl p-5 space-y-4">
+          <div class="bg-white border-2 border-amber-300/80 rounded-2xl p-5 space-y-4 shadow-xs">
             <div class="flex flex-wrap justify-between items-center gap-3 border-b border-amber-100 pb-3">
               <div>
-                <span class="text-[11px] uppercase tracking-wider font-extrabold text-amber-800">UK 14 Allergens & Cross-Contamination</span>
-                <h3 class="text-lg font-bold text-stone-900 font-serif-title">Allergen Tracking for This Recipe</h3>
-                <p class="text-xs text-stone-600">Toggle allergens present in this recipe or marked as "May Contain" (cross-contact). Auto-syncs to the EHO Allergen Matrix.</p>
+                <span class="text-[11px] uppercase tracking-wider font-extrabold text-amber-800">UK 14 Allergens &amp; Cross-Contamination</span>
+                <div class="flex flex-wrap items-center gap-2 mt-0.5">
+                  <h3 class="text-lg font-bold text-stone-900 font-serif-title">Allergen Tracking</h3>
+                  <span id="allergenFlavourScopeBadge" class="bg-amber-100 text-amber-950 border border-amber-300 px-2.5 py-0.5 rounded-full text-xs font-extrabold">Flavour: Plain / Base</span>
+                </div>
+                <p class="text-xs text-stone-600 mt-1">Allergens save specifically to this flavour. Base recipe allergens transfer over automatically.</p>
               </div>
-              <div id="recipeAllergenSummaryBadges" class="flex flex-wrap gap-1.5 text-[11px]"></div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="copyBaseAllergensBtn" onclick="copyBaseAllergensToFlavour()" class="hidden bg-stone-100 hover:bg-amber-100 border border-stone-300 text-stone-800 text-xs px-2.5 py-1.5 rounded-lg font-bold transition" title="Reset this flavour back to the base recipe allergens">
+                  📋 Reset to Base Allergens
+                </button>
+                <div id="recipeAllergenSummaryBadges" class="flex flex-wrap gap-1.5 text-[11px]"></div>
+              </div>
             </div>
 
             <div id="recipeAllergenGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs"></div>
@@ -1728,9 +1736,16 @@ Cool completely before slicing.</textarea>
                 profitPercent: pct,
                 slicesPerBake: typeof r.slicesPerBake === 'number' && r.slicesPerBake > 0 ? r.slicesPerBake : 16,
                 actualSalePriceBake: typeof r.actualSalePriceBake === 'number' ? r.actualSalePriceBake : 0,
-                bakingNotes: typeof r.bakingNotes === 'string' ? r.bakingNotes : ''
+                bakingNotes: typeof r.bakingNotes === 'string' ? r.bakingNotes : '',
+                scopeOverrides: (r.scopeOverrides && typeof r.scopeOverrides === 'object') ? r.scopeOverrides : {},
+                allergens: (r.allergens && typeof r.allergens === 'object') ? r.allergens : {},
+                flavours: Array.isArray(r.flavours) ? r.flavours.map(fl => ({
+                  ...fl,
+                  allergens: (fl && fl.allergens && typeof fl.allergens === 'object') ? fl.allergens : {}
+                })) : []
               };
             });
+          }
           }
 
           initSelectors();
@@ -2267,10 +2282,14 @@ Cool completely before slicing.</textarea>
       if (!scope) return;
       const { rec, tin, flav, overrides } = scope;
 
-      // Hierarchy: Specific Override -> Tin Setting -> Flavour Setting -> Base Recipe
-      const activeOven = overrides.ovenTemp || (tin && tin.ovenTemp) || (flav && flav.ovenTemp) || rec.ovenTemp || '160°C Fan';
-      const activeTime = overrides.bakeTime || (tin && tin.bakeTime) || (flav && flav.bakeTime) || rec.bakeTime || '20-30 mins';
-      
+      const activeOven = (typeof overrides.ovenTemp === 'string' && overrides.ovenTemp !== '')
+        ? overrides.ovenTemp
+        : ((tin && tin.ovenTemp) || (flav && flav.ovenTemp) || rec.ovenTemp || '160°C Fan');
+
+      const activeTime = (typeof overrides.bakeTime === 'string' && overrides.bakeTime !== '')
+        ? overrides.bakeTime
+        : ((tin && tin.bakeTime) || (flav && flav.bakeTime) || rec.bakeTime || '20-30 mins');
+
       let activeSteps = [];
       if (Array.isArray(overrides.steps) && overrides.steps.length > 0) {
         activeSteps = overrides.steps;
@@ -2282,13 +2301,12 @@ Cool completely before slicing.</textarea>
         activeSteps = Array.isArray(rec.steps) ? rec.steps : [];
       }
 
-      const activeNotes = (typeof overrides.bakingNotes === 'string') 
-        ? overrides.bakingNotes 
-        : ((tin && typeof tin.bakingNotes === 'string') 
-            ? tin.bakingNotes 
+      const activeNotes = (typeof overrides.bakingNotes === 'string')
+        ? overrides.bakingNotes
+        : ((tin && typeof tin.bakingNotes === 'string')
+            ? tin.bakingNotes
             : (rec.bakingNotes || ''));
 
-      // Update header indicators
       document.getElementById('ovenDisplay').textContent = activeOven || '—';
       document.getElementById('timeDisplay').textContent = activeTime || '—';
       const badge = document.getElementById('methodTargetBadge');
@@ -2296,20 +2314,17 @@ Cool completely before slicing.</textarea>
         badge.textContent = `${tin ? tin.name : 'Tin'} • ${flav ? flav.name : 'Flavour'}`;
       }
 
-      // Populate inputs if not actively focused
       const ovenInput = document.getElementById('recipeOvenTempInput');
       if (ovenInput && document.activeElement !== ovenInput) ovenInput.value = activeOven;
-      
+
       const timeInput = document.getElementById('recipeBakeTimeInput');
       if (timeInput && document.activeElement !== timeInput) timeInput.value = activeTime;
 
       const notesInput = document.getElementById('recipeBakingNotesInput');
       if (notesInput && document.activeElement !== notesInput) notesInput.value = activeNotes;
 
-      // Render on-screen bullet list
       renderMethodBulletList(activeSteps);
 
-      // Populate textarea with bullet formatting
       const stepsTextarea = document.getElementById('recipeMethodStepsInput');
       if (stepsTextarea && document.activeElement !== stepsTextarea) {
         stepsTextarea.value = activeSteps
@@ -2361,24 +2376,31 @@ Cool completely before slicing.</textarea>
       scope.overrides.steps = parsedSteps;
       if (scope.tin) scope.tin.steps = parsedSteps;
       renderMethodBulletList(parsedSteps);
-      syncToFirebase();
+      persistAllState();
     }
 
     function updateActiveScopeOvenAndTime() {
       const scope = getActiveRecipeScope();
       if (!scope) return;
-      const ovenVal = document.getElementById('recipeOvenTempInput').value.trim();
-      const timeVal = document.getElementById('recipeBakeTimeInput').value.trim();
+      const ovenVal = document.getElementById('recipeOvenTempInput').value;
+      const timeVal = document.getElementById('recipeBakeTimeInput').value;
 
       scope.overrides.ovenTemp = ovenVal;
       scope.overrides.bakeTime = timeVal;
+
       if (scope.tin) {
         scope.tin.ovenTemp = ovenVal;
         scope.tin.bakeTime = timeVal;
       }
+
+      if (activeTinIdx === 0 && (!scope.rec.flavours || scope.rec.flavours.indexOf(scope.flav) === 0)) {
+        scope.rec.ovenTemp = ovenVal;
+        scope.rec.bakeTime = timeVal;
+      }
+
       document.getElementById('ovenDisplay').textContent = ovenVal || '—';
       document.getElementById('timeDisplay').textContent = timeVal || '—';
-      syncToFirebase();
+      persistAllState();
     }
 
     function updateActiveScopeBakingNotes() {
@@ -2387,7 +2409,7 @@ Cool completely before slicing.</textarea>
       const noteVal = document.getElementById('recipeBakingNotesInput').value;
       scope.overrides.bakingNotes = noteVal;
       if (scope.tin) scope.tin.bakingNotes = noteVal;
-      syncToFirebase();
+      persistAllState();
     }
 
     function resetMethodToBasePrompt() {
@@ -2403,6 +2425,20 @@ Cool completely before slicing.</textarea>
       scope.overrides.bakingNotes = scope.rec.bakingNotes || '';
 
       renderActiveScopeMethodAndNotes();
+      persistAllState();
+    }
+
+    function persistAllState() {
+      try {
+        localStorage.setItem('ashlie_bakery_state_v1', JSON.stringify({
+          inventory: inventory,
+          bakedStock: bakedStock,
+          recipes: recipes,
+          accountsData: accountsData,
+          ehoData: ehoData,
+          savedAt: new Date().toISOString()
+        }));
+      } catch (e) {}
       syncToFirebase();
     }
 
@@ -3539,6 +3575,15 @@ Cool completely before slicing.</textarea>
       syncToFirebase();
     }
 
+    function getActiveRecipeFlavour(rec) {
+      if (!rec || !Array.isArray(rec.flavours) || rec.flavours.length === 0) {
+        return { name: 'Base / Plain', allergens: {} };
+      }
+      const fSel = document.getElementById('flavourSelect');
+      const chosenName = fSel ? fSel.value : rec.flavours[0].name;
+      return rec.flavours.find(f => f.name === chosenName) || rec.flavours[0];
+    }
+
     function getRecipeAllergenState(rec) {
       if (!rec.allergens || typeof rec.allergens !== 'object') {
         rec.allergens = {};
@@ -3547,9 +3592,22 @@ Cool completely before slicing.</textarea>
     }
 
     function renderRecipeAllergensAndLabel(rec) {
-      const state = getRecipeAllergenState(rec);
+      const flav = getActiveRecipeFlavour(rec);
+      const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
+      const state = getFlavourAllergenState(rec, flav);
+
       const grid = document.getElementById('recipeAllergenGrid');
       const badges = document.getElementById('recipeAllergenSummaryBadges');
+      const scopeBadge = document.getElementById('allergenFlavourScopeBadge');
+      const copyBtn = document.getElementById('copyBaseAllergensBtn');
+
+      if (scopeBadge) {
+        scopeBadge.textContent = `Flavour: ${flav.name || 'Plain / Base'}`;
+      }
+      if (copyBtn) {
+        copyBtn.classList.toggle('hidden', isBase);
+      }
+
       if (!grid || !badges) return;
 
       grid.innerHTML = '';
@@ -3625,11 +3683,37 @@ Cool completely before slicing.</textarea>
     function setRecipeAllergen(allergenName, mode) {
       const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
       if (!rec) return;
-      const state = getRecipeAllergenState(rec);
-      state[allergenName] = mode;
+
+      const flav = getActiveRecipeFlavour(rec);
+      const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
+
+      if (isBase) {
+        if (!rec.allergens || typeof rec.allergens !== 'object') rec.allergens = {};
+        rec.allergens[allergenName] = mode;
+      } else {
+        if (!flav.allergens || typeof flav.allergens !== 'object') flav.allergens = {};
+        flav.allergens[allergenName] = mode;
+      }
+
       renderRecipeAllergensAndLabel(rec);
-      if (ehoSubtab === 'matrix') renderEhoAllergenMatrix();
-      syncToFirebase();
+      if (typeof ehoSubtab !== 'undefined' && ehoSubtab === 'matrix') {
+        renderEhoAllergenMatrix();
+      }
+      persistAllState();
+    }
+
+    function copyBaseAllergensToFlavour() {
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (!rec) return;
+      const flav = getActiveRecipeFlavour(rec);
+      if (!confirm(`Reset ${flav.name} allergens to match the base recipe?`)) return;
+
+      flav.allergens = Object.assign({}, rec.allergens || {});
+      renderRecipeAllergensAndLabel(rec);
+      if (typeof ehoSubtab !== 'undefined' && ehoSubtab === 'matrix') {
+        renderEhoAllergenMatrix();
+      }
+      persistAllState();
     }
 
     function updateMunbynSizeChoice() {
