@@ -255,6 +255,69 @@
           </div>
         </div>
 
+        <!-- SUB-TAB B: DEDICATED PRODUCTION METHOD, BAKING NOTES, ALLERGENS & LABELS -->
+        <div id="recipe-subtab-method" class="hidden p-6 space-y-6">
+
+          <!-- 1. FLAVOUR & TIN TARGET INDICATOR + READ ALOUD -->
+          <div class="flex flex-wrap justify-between items-center gap-3 bg-stone-50 border border-stone-200 rounded-xl p-4">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-900 block">Active Scope</span>
+              <p class="text-xs text-stone-800 font-bold mt-0.5">
+                Target: <span id="methodTargetBadge" class="bg-amber-700 text-white px-2 py-0.5 rounded text-[11px]">Base Recipe</span>
+              </p>
+              <span class="text-[11px] text-stone-500">Method, timings, and notes save specifically to this tin size &amp; flavour combination.</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <button type="button" onclick="readMethodAloud()" class="bg-amber-700 hover:bg-amber-600 text-white px-3.5 py-2 rounded-lg font-bold shadow transition flex items-center gap-1.5">
+                <span>🔊</span> Read Method
+              </button>
+              <button type="button" onclick="stopSpeech()" class="bg-stone-200 hover:bg-stone-300 text-stone-800 px-3 py-2 rounded-lg font-bold transition">
+                ⏹ Stop
+              </button>
+              <button type="button" onclick="resetMethodToBasePrompt()" class="bg-stone-100 hover:bg-amber-100 border border-stone-300 text-stone-700 px-3 py-2 rounded-lg font-semibold transition" title="Reset this tin/flavour back to base recipe method">
+                🔄 Copy from Base
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. OVEN TEMPERATURE & BAKE TIME -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-stone-50 border border-stone-200 rounded-2xl p-4 text-xs">
+            <div>
+              <label for="recipeOvenTempInput" class="block font-bold text-stone-800 mb-1">🌡️ Oven Temperature</label>
+              <input type="text" id="recipeOvenTempInput" oninput="updateActiveScopeOvenAndTime()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold text-stone-900 outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 160°C Fan">
+            </div>
+            <div>
+              <label for="recipeBakeTimeInput" class="block font-bold text-stone-800 mb-1">⏱️ Bake Time</label>
+              <input type="text" id="recipeBakeTimeInput" oninput="updateActiveScopeOvenAndTime()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold text-stone-900 outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 20-30 mins">
+            </div>
+          </div>
+
+          <!-- 3. PRODUCTION METHOD INSTRUCTIONS (BULLET POINTS) -->
+          <div class="space-y-4">
+            <div>
+              <h3 class="text-base font-bold text-stone-900 mb-2">Production Method Steps</h3>
+              <ul id="recipeMethodList" class="space-y-2 text-sm text-stone-800 pl-1"></ul>
+            </div>
+
+            <div class="bg-stone-50 border border-stone-200 rounded-2xl p-4 space-y-2">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <label for="recipeMethodStepsInput" class="text-sm font-bold text-stone-900">✏️ Edit Method Steps (Bullet Points)</label>
+                <span class="text-[11px] text-amber-800 font-semibold">Press Enter for next bullet • Auto-saves to Firebase</span>
+              </div>
+              <textarea id="recipeMethodStepsInput" rows="6" onkeydown="handleMethodTextareaKeyDown(event)" oninput="updateActiveScopeMethodSteps()" class="w-full border border-stone-300 rounded-xl p-3 text-sm bg-white text-stone-800 outline-none focus:ring-2 focus:ring-amber-500" placeholder="• Step 1...&#10;• Step 2..."></textarea>
+            </div>
+          </div>
+
+          <!-- 4. BAKING & TIN NOTES -->
+          <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2">
+            <div class="flex justify-between items-center">
+              <label for="recipeBakingNotesInput" class="text-sm font-bold text-stone-900">📝 Baking &amp; Tin Notes</label>
+              <span class="text-[11px] text-amber-800 font-semibold">Auto-saves to Firebase</span>
+            </div>
+            <textarea id="recipeBakingNotesInput" rows="4" oninput="updateActiveScopeBakingNotes()" class="w-full border border-amber-300 rounded-xl p-3 text-sm bg-white text-stone-800 outline-none focus:ring-2 focus:ring-amber-500" placeholder="Add specific tin prep tips, cooling instructions, or shelf-life reminders..."></textarea>
+          </div>
+
+          <!-- 5. ALLERGEN TRACKING (14 UK ALLERGENS) - NOW UNDERNEATH METHOD & NOTES -->
           <!-- ALLERGEN TRACKING (14 UK ALLERGENS) -->
           <div class="bg-white border-2 border-amber-300/80 rounded-2xl p-5 space-y-4">
             <div class="flex flex-wrap justify-between items-center gap-3 border-b border-amber-100 pb-3">
@@ -269,6 +332,7 @@
             <div id="recipeAllergenGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs"></div>
           </div>
 
+          <!-- 6. NATASHA'S LAW (PPDS) LABEL VAULT & MUNBYN PRINT - NOW UNDERNEATH METHOD & NOTES -->
           <!-- NATASHA'S LAW (PPDS) UPLOAD-ONLY LABEL VAULT & MUNBYN LABEL PRINTER -->
           <div class="bg-stone-50 border-2 border-stone-300 rounded-2xl p-5 space-y-4">
             <div class="flex flex-wrap justify-between items-center gap-3 border-b border-stone-200 pb-3">
@@ -336,79 +400,15 @@
         </div>
 
         <!-- SUB-TAB B: DEDICATED PRODUCTION METHOD & BAKING NOTES -->
-        <div id="recipe-subtab-method" class="hidden p-6 space-y-6">
-          <div class="bg-amber-50/80 border-2 border-amber-300 rounded-xl p-3.5 flex flex-wrap justify-between items-center gap-3">
-            <div>
-              <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-900 block">Flavour-Specific Method & Notes</span>
-              <p class="text-xs text-stone-800 font-bold mt-0.5">Editing: <span id="methodTargetBadge" class="bg-amber-700 text-white px-2 py-0.5 rounded text-[11px]">Base Recipe</span></p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2 text-xs">
-              <button type="button" id="toggleFlavourMethodBtn" onclick="toggleFlavourSpecificMethod()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg font-bold shadow transition">
-                ✨ Customize Method for this Flavour
-              </button>
-              <button type="button" id="copyBaseMethodBtn" onclick="copyBaseMethodToFlavour()" class="hidden bg-stone-200 hover:bg-stone-300 text-stone-800 px-3 py-1.5 rounded-lg font-bold transition">
-                📋 Copy from Base Method
-              </button>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap justify-between items-center gap-3 bg-stone-50 border border-stone-200 rounded-xl p-4">
-            <div>
-              <h3 class="text-base font-bold text-stone-900">Hands-Free Method Read-Aloud</h3>
-              <p class="text-xs text-stone-600">Use built-in speech or say "Hey Google, read this screen" while baking.</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2 text-xs">
-              <button type="button" onclick="readMethodAloud()" class="bg-amber-700 hover:bg-amber-600 text-white px-3.5 py-2 rounded-lg font-bold shadow transition">
-                🔊 Read Method & Notes
-              </button>
-              <button type="button" onclick="stopSpeech()" class="bg-stone-200 hover:bg-stone-300 text-stone-800 px-3 py-2 rounded-lg font-bold transition">
-                ⏹ Stop
-              </button>
-            </div>
-          </div>
-
-          <!-- OVEN TEMPERATURE & BAKE TIME EDITOR -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-stone-50 border border-stone-200 rounded-2xl p-4 text-xs">
-            <div>
-              <label for="recipeOvenTempInput" class="block font-bold text-stone-800 mb-1">🌡️ Oven Temperature</label>
-              <input type="text" id="recipeOvenTempInput" oninput="updateRecipeOvenAndTime()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold text-stone-900 outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 160°C Fan">
-            </div>
-            <div>
-              <label for="recipeBakeTimeInput" class="block font-bold text-stone-800 mb-1">⏱️ Bake Time</label>
-              <input type="text" id="recipeBakeTimeInput" oninput="updateRecipeOvenAndTime()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold text-stone-900 outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 20-30 mins">
-            </div>
-          </div>
-
-          <!-- NUMBERED METHOD PREVIEW + EDITABLE METHOD STEPS -->
-          <div class="space-y-4">
-            <div>
-              <h3 class="text-base font-bold text-stone-900 mb-2">Production Method Steps</h3>
-              <ol id="recipeMethodList" class="list-decimal pl-5 space-y-2 text-sm text-stone-800"></ol>
-            </div>
-
-            <div class="bg-stone-50 border border-stone-200 rounded-2xl p-4 space-y-2">
-              <div class="flex flex-wrap justify-between items-center gap-2">
-                <label for="recipeMethodStepsInput" class="text-sm font-bold text-stone-900">✏️ Edit Method Steps (One Step Per Line)</label>
-                <span class="text-[11px] text-amber-800 font-semibold">Auto-saves to Firebase</span>
-              </div>
-              <textarea id="recipeMethodStepsInput" rows="6" oninput="updateRecipeMethodSteps()" class="w-full border border-stone-300 rounded-xl p-3 text-sm bg-white text-stone-800 outline-none focus:ring-2 focus:ring-amber-500" placeholder="Enter each production step on a new line..."></textarea>
-            </div>
-          </div>
-
-          <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2">
-            <div class="flex justify-between items-center">
-              <label for="recipeBakingNotesInput" class="text-sm font-bold text-stone-900">📝 Baking Notes (Saved & Synced)</label>
-              <span class="text-[11px] text-amber-800 font-semibold">Auto-saves to Firebase</span>
-            </div>
-            <textarea id="recipeBakingNotesInput" rows="4" oninput="updateRecipeBakingNotes()" class="w-full border border-amber-300 rounded-xl p-3 text-sm bg-white text-stone-800 outline-none focus:ring-2 focus:ring-amber-500" placeholder="Add oven tips, cooling times, tin prep notes, or shelf-life reminders..."></textarea>
-          </div>
-        </div>
+        <div
 
         </div>
+
       </div>
-    </section>
+    </div>
+  </section>
 
-    <!-- TAB 2: BAKING PRODUCTION -->
+  <!-- TAB 2: BAKING PRODUCTION -->
     <section id="tab-baking" aria-label="Log a Bake" class="hidden space-y-5">
       <div class="bg-white p-6 rounded-2xl shadow-sm border border-stone-200 space-y-5">
         <div>
@@ -2226,32 +2226,8 @@ Cool completely before slicing.</textarea>
         tbody.appendChild(trF);
       });
 
-      const ovenInputEl = document.getElementById('recipeOvenTempInput');
-      if (ovenInputEl && document.activeElement !== ovenInputEl) {
-        ovenInputEl.value = rec.ovenTemp || '';
-      }
-      const timeInputEl = document.getElementById('recipeBakeTimeInput');
-      if (timeInputEl && document.activeElement !== timeInputEl) {
-        timeInputEl.value = rec.bakeTime || '';
-      }
-
-      const mList = document.getElementById('recipeMethodList');
-      mList.innerHTML = '';
-      (rec.steps || []).forEach(st => {
-        const li = document.createElement('li');
-        li.textContent = st;
-        mList.appendChild(li);
-      });
-
-      const stepsInputEl = document.getElementById('recipeMethodStepsInput');
-      if (stepsInputEl && document.activeElement !== stepsInputEl) {
-        stepsInputEl.value = (rec.steps || []).join('\n');
-      }
-
-      const notesEl = document.getElementById('recipeBakingNotesInput');
-      if (notesEl && document.activeElement !== notesEl) {
-        notesEl.value = rec.bakingNotes || '';
-      }
+      // Render scoped method, baking notes, and oven/time
+      renderActiveScopeMethodAndNotes();
 
       document.getElementById('costRatePerHour').value = rec.ratePerHour ?? 12;
       document.getElementById('costHours').value = rec.hours ?? 1.5;
@@ -2265,93 +2241,168 @@ Cool completely before slicing.</textarea>
       recalculateRecipeCosting(ingredientsTotalCost);
     }
 
-    function updateRecipeBakingNotes() {
-      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec) return;
-      rec.bakingNotes = document.getElementById('recipeBakingNotesInput').value;
-      syncToFirebase();
-    }
-
-    
-    function toggleFlavourSpecificMethod() {
+    // --- SCOPE-SPECIFIC METHOD, TIMINGS & NOTES (PER TIN & PER FLAVOUR) ---
+    function getActiveRecipeScope() {
       const sel = document.getElementById('recipeSelect');
       const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
-      if (!rec || !Array.isArray(rec.flavours) || rec.flavours.length === 0) return;
+      if (!rec) return null;
 
+      const tin = (rec.tinSizes && rec.tinSizes[activeTinIdx]) ? rec.tinSizes[activeTinIdx] : rec.tinSizes[0];
       const fSel = document.getElementById('flavourSelect');
-      const chosenName = fSel ? fSel.value : rec.flavours[0].name;
-      const flav = rec.flavours.find(f => f.name === chosenName) || rec.flavours[0];
+      const flav = (rec.flavours && rec.flavours.find(f => f.name === (fSel ? fSel.value : ''))) || (rec.flavours ? rec.flavours[0] : { name: 'Base' });
 
-      flav.customMethod = !flav.customMethod;
-      if (flav.customMethod) {
-        if (!Array.isArray(flav.steps) || flav.steps.length === 0) {
-          flav.steps = Array.isArray(rec.steps) ? [...rec.steps] : [];
-        }
-        if (typeof flav.bakingNotes !== 'string') {
-          flav.bakingNotes = rec.bakingNotes || '';
-        }
-        if (!flav.ovenTemp) flav.ovenTemp = rec.ovenTemp || '';
-        if (!flav.bakeTime) flav.bakeTime = rec.bakeTime || '';
+      if (!rec.scopeOverrides || typeof rec.scopeOverrides !== 'object') {
+        rec.scopeOverrides = {};
+      }
+      const scopeKey = `${tin ? tin.name : 'base'}__${flav ? flav.name : 'base'}`;
+      if (!rec.scopeOverrides[scopeKey]) {
+        rec.scopeOverrides[scopeKey] = {};
       }
 
+      return { rec, tin, flav, scopeKey, overrides: rec.scopeOverrides[scopeKey] };
+    }
+
+    function renderActiveScopeMethodAndNotes() {
+      const scope = getActiveRecipeScope();
+      if (!scope) return;
+      const { rec, tin, flav, overrides } = scope;
+
+      // Hierarchy: Specific Override -> Tin Setting -> Flavour Setting -> Base Recipe
+      const activeOven = overrides.ovenTemp || (tin && tin.ovenTemp) || (flav && flav.ovenTemp) || rec.ovenTemp || '160°C Fan';
+      const activeTime = overrides.bakeTime || (tin && tin.bakeTime) || (flav && flav.bakeTime) || rec.bakeTime || '20-30 mins';
+      
+      let activeSteps = [];
+      if (Array.isArray(overrides.steps) && overrides.steps.length > 0) {
+        activeSteps = overrides.steps;
+      } else if (tin && Array.isArray(tin.steps) && tin.steps.length > 0) {
+        activeSteps = tin.steps;
+      } else if (flav && Array.isArray(flav.steps) && flav.steps.length > 0) {
+        activeSteps = flav.steps;
+      } else {
+        activeSteps = Array.isArray(rec.steps) ? rec.steps : [];
+      }
+
+      const activeNotes = (typeof overrides.bakingNotes === 'string') 
+        ? overrides.bakingNotes 
+        : ((tin && typeof tin.bakingNotes === 'string') 
+            ? tin.bakingNotes 
+            : (rec.bakingNotes || ''));
+
+      // Update header indicators
+      document.getElementById('ovenDisplay').textContent = activeOven || '—';
+      document.getElementById('timeDisplay').textContent = activeTime || '—';
       const badge = document.getElementById('methodTargetBadge');
-      const toggleBtn = document.getElementById('toggleFlavourMethodBtn');
-      const copyBtn = document.getElementById('copyBaseMethodBtn');
-      if (badge) badge.textContent = flav.customMethod ? `Flavour: ${flav.name}` : 'Base Recipe';
-      if (toggleBtn) toggleBtn.textContent = flav.customMethod ? '↩ Use Base Recipe Method' : '✨ Customize Method for this Flavour';
-      if (copyBtn) copyBtn.classList.toggle('hidden', !flav.customMethod);
+      if (badge) {
+        badge.textContent = `${tin ? tin.name : 'Tin'} • ${flav ? flav.name : 'Flavour'}`;
+      }
 
-      if (typeof renderActiveRecipe === 'function') renderActiveRecipe();
+      // Populate inputs if not actively focused
+      const ovenInput = document.getElementById('recipeOvenTempInput');
+      if (ovenInput && document.activeElement !== ovenInput) ovenInput.value = activeOven;
+      
+      const timeInput = document.getElementById('recipeBakeTimeInput');
+      if (timeInput && document.activeElement !== timeInput) timeInput.value = activeTime;
+
+      const notesInput = document.getElementById('recipeBakingNotesInput');
+      if (notesInput && document.activeElement !== notesInput) notesInput.value = activeNotes;
+
+      // Render on-screen bullet list
+      renderMethodBulletList(activeSteps);
+
+      // Populate textarea with bullet formatting
+      const stepsTextarea = document.getElementById('recipeMethodStepsInput');
+      if (stepsTextarea && document.activeElement !== stepsTextarea) {
+        stepsTextarea.value = activeSteps
+          .map(s => s.replace(/^[•\-\*\d\.\)\s]+/, '').trim())
+          .filter(Boolean)
+          .map(s => `• ${s}`)
+          .join('\n');
+      }
+    }
+
+    function renderMethodBulletList(steps) {
+      const mList = document.getElementById('recipeMethodList');
+      if (!mList) return;
+      mList.innerHTML = '';
+
+      (steps || []).forEach(st => {
+        const cleanStep = st.replace(/^[•\-\*\d\.\)\s]+/, '').trim();
+        if (!cleanStep) return;
+        const li = document.createElement('li');
+        li.className = 'flex items-start gap-2.5 text-stone-800';
+        li.innerHTML = `<span class="text-amber-700 font-bold select-none text-base leading-tight">•</span><span class="flex-1">${cleanStep}</span>`;
+        mList.appendChild(li);
+      });
+    }
+
+    function handleMethodTextareaKeyDown(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const textarea = e.target;
+        const start = textarea.selectionStart;
+        const end = textarea.selectionEnd;
+        const val = textarea.value;
+
+        textarea.value = val.substring(0, start) + '\n• ' + val.substring(end);
+        textarea.selectionStart = textarea.selectionEnd = start + 3;
+        updateActiveScopeMethodSteps();
+      }
+    }
+
+    function updateActiveScopeMethodSteps() {
+      const scope = getActiveRecipeScope();
+      if (!scope) return;
+      const raw = document.getElementById('recipeMethodStepsInput').value || '';
+      const parsedSteps = raw
+        .split(/\r?\n/)
+        .map(s => s.replace(/^[•\-\*\d\.\)\s]+/, '').trim())
+        .filter(Boolean);
+
+      scope.overrides.steps = parsedSteps;
+      if (scope.tin) scope.tin.steps = parsedSteps;
+      renderMethodBulletList(parsedSteps);
       syncToFirebase();
     }
 
-    function copyBaseMethodToFlavour() {
-      const sel = document.getElementById('recipeSelect');
-      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
-      if (!rec || !Array.isArray(rec.flavours) || rec.flavours.length === 0) return;
+    function updateActiveScopeOvenAndTime() {
+      const scope = getActiveRecipeScope();
+      if (!scope) return;
+      const ovenVal = document.getElementById('recipeOvenTempInput').value.trim();
+      const timeVal = document.getElementById('recipeBakeTimeInput').value.trim();
 
-      const fSel = document.getElementById('flavourSelect');
-      const chosenName = fSel ? fSel.value : rec.flavours[0].name;
-      const flav = rec.flavours.find(f => f.name === chosenName) || rec.flavours[0];
-
-      flav.customMethod = true;
-      flav.steps = Array.isArray(rec.steps) ? [...rec.steps] : [];
-      flav.bakingNotes = rec.bakingNotes || '';
-      flav.ovenTemp = rec.ovenTemp || '';
-      flav.bakeTime = rec.bakeTime || '';
-
-      if (typeof renderActiveRecipe === 'function') renderActiveRecipe();
-      syncToFirebase();
-    }
-
-    function updateRecipeOvenAndTime() {
-      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec) return;
-      const ovenVal = document.getElementById('recipeOvenTempInput').value;
-      const timeVal = document.getElementById('recipeBakeTimeInput').value;
-      rec.ovenTemp = ovenVal;
-      rec.bakeTime = timeVal;
+      scope.overrides.ovenTemp = ovenVal;
+      scope.overrides.bakeTime = timeVal;
+      if (scope.tin) {
+        scope.tin.ovenTemp = ovenVal;
+        scope.tin.bakeTime = timeVal;
+      }
       document.getElementById('ovenDisplay').textContent = ovenVal || '—';
       document.getElementById('timeDisplay').textContent = timeVal || '—';
       syncToFirebase();
     }
 
-    function updateRecipeMethodSteps() {
-      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec) return;
-      const raw = document.getElementById('recipeMethodStepsInput').value || '';
-      const parsedSteps = raw.split(/\r?\n/).map(s => s.trim()).filter(s => s.length > 0);
-      rec.steps = parsedSteps;
+    function updateActiveScopeBakingNotes() {
+      const scope = getActiveRecipeScope();
+      if (!scope) return;
+      const noteVal = document.getElementById('recipeBakingNotesInput').value;
+      scope.overrides.bakingNotes = noteVal;
+      if (scope.tin) scope.tin.bakingNotes = noteVal;
+      syncToFirebase();
+    }
 
-      const mList = document.getElementById('recipeMethodList');
-      if (mList) {
-        mList.innerHTML = '';
-        parsedSteps.forEach(st => {
-          const li = document.createElement('li');
-          li.textContent = st;
-          mList.appendChild(li);
-        });
-      }
+    function resetMethodToBasePrompt() {
+      const scope = getActiveRecipeScope();
+      if (!scope) return;
+      const tName = scope.tin ? scope.tin.name : 'this tin';
+      const fName = scope.flav ? scope.flav.name : 'this flavour';
+      if (!confirm(`Copy base recipe method and timings into ${tName} (${fName})?`)) return;
+
+      scope.overrides.ovenTemp = scope.rec.ovenTemp || '';
+      scope.overrides.bakeTime = scope.rec.bakeTime || '';
+      scope.overrides.steps = Array.isArray(scope.rec.steps) ? [...scope.rec.steps] : [];
+      scope.overrides.bakingNotes = scope.rec.bakingNotes || '';
+
+      renderActiveScopeMethodAndNotes();
       syncToFirebase();
     }
 
