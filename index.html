@@ -2196,6 +2196,58 @@ Cool completely before slicing.</textarea>
       syncToFirebase();
     }
 
+    
+    function toggleFlavourSpecificMethod() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec || !Array.isArray(rec.flavours) || rec.flavours.length === 0) return;
+
+      const fSel = document.getElementById('flavourSelect');
+      const chosenName = fSel ? fSel.value : rec.flavours[0].name;
+      const flav = rec.flavours.find(f => f.name === chosenName) || rec.flavours[0];
+
+      flav.customMethod = !flav.customMethod;
+      if (flav.customMethod) {
+        if (!Array.isArray(flav.steps) || flav.steps.length === 0) {
+          flav.steps = Array.isArray(rec.steps) ? [...rec.steps] : [];
+        }
+        if (typeof flav.bakingNotes !== 'string') {
+          flav.bakingNotes = rec.bakingNotes || '';
+        }
+        if (!flav.ovenTemp) flav.ovenTemp = rec.ovenTemp || '';
+        if (!flav.bakeTime) flav.bakeTime = rec.bakeTime || '';
+      }
+
+      const badge = document.getElementById('methodTargetBadge');
+      const toggleBtn = document.getElementById('toggleFlavourMethodBtn');
+      const copyBtn = document.getElementById('copyBaseMethodBtn');
+      if (badge) badge.textContent = flav.customMethod ? `Flavour: ${flav.name}` : 'Base Recipe';
+      if (toggleBtn) toggleBtn.textContent = flav.customMethod ? '↩ Use Base Recipe Method' : '✨ Customize Method for this Flavour';
+      if (copyBtn) copyBtn.classList.toggle('hidden', !flav.customMethod);
+
+      if (typeof renderActiveRecipe === 'function') renderActiveRecipe();
+      syncToFirebase();
+    }
+
+    function copyBaseMethodToFlavour() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec || !Array.isArray(rec.flavours) || rec.flavours.length === 0) return;
+
+      const fSel = document.getElementById('flavourSelect');
+      const chosenName = fSel ? fSel.value : rec.flavours[0].name;
+      const flav = rec.flavours.find(f => f.name === chosenName) || rec.flavours[0];
+
+      flav.customMethod = true;
+      flav.steps = Array.isArray(rec.steps) ? [...rec.steps] : [];
+      flav.bakingNotes = rec.bakingNotes || '';
+      flav.ovenTemp = rec.ovenTemp || '';
+      flav.bakeTime = rec.bakeTime || '';
+
+      if (typeof renderActiveRecipe === 'function') renderActiveRecipe();
+      syncToFirebase();
+    }
+
     function updateRecipeOvenAndTime() {
       const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
       if (!rec) return;
@@ -4623,6 +4675,111 @@ Cool completely before slicing.</textarea>
       recipes = recipes.filter(r => r.id !== rec.id);
       activeTinIdx = 0;
       initSelectors();
+      renderActiveRecipe();
+      populateBakeOptions();
+      syncToFirebase();
+    }
+
+    
+    function addNewFlavourPrompt() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec) return alert('Please select a recipe first.');
+
+      const fName = prompt(`Enter new flavour / variation name for "${rec.name}" (e.g. Glace Cherry & Dark Chocolate, Lotus Biscoff):`);
+      if (!fName || !fName.trim()) return;
+
+      const cleanName = fName.trim();
+      if (!Array.isArray(rec.flavours)) rec.flavours = [];
+      if (rec.flavours.some(f => f.name.toLowerCase() === cleanName.toLowerCase())) {
+        return alert('This flavour already exists on this recipe.');
+      }
+
+      const newFlav = {
+        name: cleanName,
+        inclusions: [],
+        incName: '',
+        incQty: 0,
+        customMethod: false,
+        steps: Array.isArray(rec.steps) ? [...rec.steps] : [],
+        bakingNotes: rec.bakingNotes || '',
+        ovenTemp: rec.ovenTemp || '',
+        bakeTime: rec.bakeTime || ''
+      };
+
+      rec.flavours.push(newFlav);
+
+      const fSel = document.getElementById('flavourSelect');
+      if (fSel) {
+        const opt = document.createElement('option');
+        opt.value = cleanName;
+        opt.textContent = cleanName;
+        fSel.appendChild(opt);
+        fSel.value = cleanName;
+      }
+
+      renderActiveRecipe();
+      populateBakeOptions();
+      syncToFirebase();
+    }
+
+    function addIngredientToActiveTin() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec || !rec.tinSizes || !rec.tinSizes[activeTinIdx]) return alert('No active recipe tin selected.');
+      const tin = rec.tinSizes[activeTinIdx];
+
+      const name = prompt(`Add base ingredient to "${tin.name}" (e.g. Gluten-Free Oats, Stork, Golden Syrup):`);
+      if (!name || !name.trim()) return;
+      const cleanName = name.trim();
+
+      const qtyStr = prompt(`Quantity for ${cleanName} (numbers only, e.g. 250):`, '100');
+      const qty = Math.max(0, parseFloat(qtyStr) || 0);
+      if (qty <= 0) return alert('Invalid quantity.');
+
+      const unit = (prompt(`Unit of measurement for ${cleanName} (g, ml, kg, units, etc.):`, 'g') || 'g').trim();
+
+      ensureInclusionInRawStock(cleanName, unit);
+      if (!Array.isArray(tin.ingredients)) tin.ingredients = [];
+      tin.ingredients.push({ name: cleanName, qty, unit });
+
+      updateRawStockDatalist();
+      if (typeof renderInventory === 'function') renderInventory();
+      renderActiveRecipe();
+      populateBakeOptions();
+      syncToFirebase();
+    }
+
+    function addInclusionToActiveFlavour() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec || !Array.isArray(rec.flavours) || rec.flavours.length === 0) return;
+
+      const fSel = document.getElementById('flavourSelect');
+      const chosenName = fSel ? fSel.value : rec.flavours[0].name;
+      const flav = rec.flavours.find(f => f.name === chosenName) || rec.flavours[0];
+
+      const name = prompt(`Add extra inclusion / topping for flavour "${flav.name}" (e.g. Callebaut White Drops, Biscoff Crumb, Walnuts):`);
+      if (!name || !name.trim()) return;
+      const cleanName = name.trim();
+
+      const qtyStr = prompt(`Inclusion quantity for ${cleanName} (e.g. 150):`, '150');
+      const qty = Math.max(0, parseFloat(qtyStr) || 0);
+      if (qty <= 0) return alert('Invalid quantity.');
+
+      const unit = (prompt(`Unit of measurement for ${cleanName} (g, ml, units, etc.):`, 'g') || 'g').trim();
+
+      ensureInclusionInRawStock(cleanName, unit);
+      if (!Array.isArray(flav.inclusions)) flav.inclusions = [];
+      flav.inclusions.push({ name: cleanName, qty, unit });
+
+      if (!flav.incName) {
+        flav.incName = cleanName;
+        flav.incQty = qty;
+      }
+
+      updateRawStockDatalist();
+      if (typeof renderInventory === 'function') renderInventory();
       renderActiveRecipe();
       populateBakeOptions();
       syncToFirebase();
