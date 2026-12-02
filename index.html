@@ -111,6 +111,7 @@
               <div class="flex flex-wrap items-center gap-1.5 mt-3">
                 <div id="tinButtonsRow" class="flex flex-wrap gap-1.5"></div>
                 <button type="button" onclick="addInlineTinPrompt()" class="px-2.5 py-1 rounded text-xs bg-amber-800/70 hover:bg-amber-700 text-amber-100 border border-amber-600 font-bold transition">+ Tin</button>
+                <button type="button" onclick="openEditActiveTinModal()" class="px-2.5 py-1 rounded text-xs bg-amber-600 hover:bg-amber-500 text-stone-900 border border-amber-400 font-extrabold transition">✏️ Edit Tin</button>
                 <button type="button" onclick="deleteActiveTin()" title="Delete active tin size" class="px-2 py-1 rounded text-xs bg-stone-800 hover:bg-rose-800 text-stone-300 hover:text-white border border-stone-600 font-bold transition">✕ Tin</button>
               </div>
             </div>
@@ -149,6 +150,7 @@
                     <th class="p-3">Recipe Quantity</th>
                     <th class="p-3">Stock on Hand</th>
                     <th class="p-3">Cost for Recipe</th>
+                    <th class="p-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody id="recipeIngredientsBody" class="divide-y divide-stone-100"></tbody>
@@ -1059,6 +1061,70 @@
       </div>
       <h3 class="text-base font-bold text-stone-900 font-serif-title">Reading Receipt...</h3>
       <p id="ocrStatusText" class="text-xs text-stone-500 font-medium">Extracting supplier, date, and £ total on device...</p>
+    </div>
+  </div>
+
+  
+  <!-- MODAL: EDIT ACTIVE TIN & METHOD -->
+  <div id="editActiveTinModal" class="hidden fixed inset-0 bg-stone-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-5 sm:p-6 space-y-4 shadow-2xl border border-stone-200 my-8 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-stone-200 pb-3">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-stone-900 font-serif-title">✏️ Edit Tin Size, Quantities & Method</h3>
+          <p class="text-xs text-stone-500">Fine-tune ingredient amounts, bake time, and instructions for this specific tin.</p>
+        </div>
+        <button type="button" onclick="closeEditActiveTinModal()" class="text-stone-400 hover:text-stone-600 font-bold text-sm">✕</button>
+      </div>
+
+      <div class="space-y-4 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">Tin Size Name</label>
+            <input type="text" id="editTinNameInput" class="w-full border border-stone-300 rounded-lg p-2 font-bold bg-white">
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">Slices / Yield Per Tin</label>
+            <input type="number" id="editTinSlicesInput" min="1" class="w-full border border-stone-300 rounded-lg p-2 font-bold bg-white">
+          </div>
+        </div>
+
+        <!-- Quick Scaling Helper -->
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <span class="font-bold text-amber-950 block">⚡ Quick Multiply Quantities:</span>
+            <span class="text-[11px] text-amber-800">Multiply all ingredients in this tin by a set factor</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="applyMultiplierToActiveTin(0.75)" class="px-2 py-1 bg-white hover:bg-amber-100 border border-amber-300 rounded font-bold">0.75x</button>
+            <button type="button" onclick="applyMultiplierToActiveTin(1.25)" class="px-2 py-1 bg-white hover:bg-amber-100 border border-amber-300 rounded font-bold">1.25x</button>
+            <button type="button" onclick="applyMultiplierToActiveTin(1.5)" class="px-2 py-1 bg-white hover:bg-amber-100 border border-amber-300 rounded font-bold">1.5x</button>
+            <button type="button" onclick="applyMultiplierToActiveTin(2.0)" class="px-2 py-1 bg-white hover:bg-amber-100 border border-amber-300 rounded font-bold">2.0x</button>
+          </div>
+        </div>
+
+        <!-- Ingredient Quantities List -->
+        <div>
+          <label class="block font-bold text-stone-800 mb-1.5 uppercase tracking-wider text-[11px]">Ingredients & Quantities</label>
+          <div id="editTinIngredientsList" class="space-y-2 max-h-56 overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- Tin-Specific Bake Time & Method Note -->
+        <div class="grid grid-cols-2 gap-3 pt-2 border-t border-stone-200">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">Bake Time for this Tin</label>
+            <input type="text" id="editTinBakeTimeInput" class="w-full border border-stone-300 rounded-lg p-2 font-bold bg-white" placeholder="e.g. 28-35 mins">
+          </div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">Oven Temp</label>
+            <input type="text" id="editTinOvenTempInput" class="w-full border border-stone-300 rounded-lg p-2 font-bold bg-white" placeholder="e.g. 160°C Fan">
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t border-stone-200">
+        <button type="button" onclick="closeEditActiveTinModal()" class="px-4 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600 bg-white">Cancel</button>
+        <button type="button" onclick="saveActiveTinEdits()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-5 py-2 rounded-lg text-xs font-bold shadow transition">Save Tin Changes</button>
+      </div>
     </div>
   </div>
 
@@ -2119,7 +2185,7 @@ Cool completely before slicing.</textarea>
 
       let ingredientsTotalCost = 0;
 
-      tin.ingredients.forEach(ing => {
+      tin.ingredients.forEach((ing, ingIdx) => {
         const stockObj = inventory.find(i => i.name.toLowerCase() === ing.name.toLowerCase());
         const lineCost = (parseFloat(ing.qty) || 0) * getIngredientUnitCost(ing.name);
         ingredientsTotalCost += lineCost;
@@ -2127,9 +2193,19 @@ Cool completely before slicing.</textarea>
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td class="p-3 font-semibold">${ing.name}</td>
-          <td class="p-3">${ing.qty} ${ing.unit}</td>
+          <td class="p-3">
+            <div class="flex items-center gap-1.5">
+              <input type="number" step="0.1" min="0" value="${ing.qty}" 
+                     onchange="updateInlineIngredientQty(${ingIdx}, this.value)" 
+                     class="w-20 border border-stone-300 rounded px-2 py-1 font-bold text-stone-900 bg-stone-50 focus:bg-white focus:ring-2 focus:ring-amber-500 outline-none text-right">
+              <span class="text-xs text-stone-500 font-semibold">${ing.unit}</span>
+            </div>
+          </td>
           <td class="p-3 text-xs">${stockObj ? `${stockObj.stock} ${stockObj.unit}` : '—'}</td>
           <td class="p-3 font-bold text-stone-800">${formatGBP(lineCost)}</td>
+          <td class="p-3 text-right">
+            <button type="button" onclick="deleteIngredientFromActiveTin(${ingIdx})" class="text-rose-600 hover:text-rose-800 text-xs font-bold px-1.5 py-0.5" title="Remove ingredient">✕</button>
+          </td>
         `;
         tbody.appendChild(tr);
       });
@@ -3097,20 +3173,158 @@ Cool completely before slicing.</textarea>
       const sel = document.getElementById('recipeSelect');
       const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
       if (!rec) return;
-      const tName = prompt('Enter new Tin Size name (e.g. 8-inch Round Cake Tin):', '8-inch Tin');
-      if (!tName || !tName.trim()) return;
-      const itemsStr = prompt('How many baked items/slices does this tin make?', String(rec.slicesPerBake || 16));
-      const tItems = Math.max(1, parseInt(itemsStr) || rec.slicesPerBake || 16);
+
       const baseTin = rec.tinSizes[activeTinIdx] || rec.tinSizes[0];
-      const copiedIngs = baseTin ? JSON.parse(JSON.stringify(baseTin.ingredients || [])) : [];
+      const tName = prompt('Enter new Tin Size name (e.g. 10-inch Square / 9x14 Tray / 12-inch Round):', 'Larger Tin');
+      if (!tName || !tName.trim()) return;
+
+      const baseItems = parseInt(baseTin.slicesPerBake || rec.slicesPerBake || 16);
+      const itemsStr = prompt(
+        `How many baked items/slices does this new tin yield?\n(Base tin "${baseTin.name}" yields ${baseItems} slices)\n\nIngredient quantities will automatically scale based on this ratio:`,
+        String(Math.round(baseItems * 1.5))
+      );
+      
+      const newItems = Math.max(1, parseInt(itemsStr) || baseItems);
+      const scaleRatio = newItems / baseItems;
+
+      // Automatically scale every ingredient quantity based on the slice/area ratio
+      const scaledIngs = (baseTin.ingredients || []).map(ing => {
+        const rawQty = parseFloat(ing.qty) || 0;
+        const scaledQty = Math.round(rawQty * scaleRatio * 10) / 10;
+        return {
+          name: ing.name,
+          qty: scaledQty,
+          unit: ing.unit || 'g'
+        };
+      });
+
       rec.tinSizes.push({
         name: tName.trim(),
-        slicesPerBake: tItems,
-        ingredients: copiedIngs
+        slicesPerBake: newItems,
+        ingredients: scaledIngs,
+        ovenTemp: rec.ovenTemp || '160°C Fan',
+        bakeTime: rec.bakeTime || '25-35 mins'
       });
+
       activeTinIdx = rec.tinSizes.length - 1;
       renderActiveRecipe();
       populateBakeOptions();
+      syncToFirebase();
+      alert(`✅ Added "${tName.trim()}"!\nScaled all ingredients by ${scaleRatio.toFixed(2)}x (from ${baseItems} to ${newItems} slices). Click "✏️ Edit Tin" to adjust weights or method.`);
+    }
+
+    function openEditActiveTinModal() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec || !rec.tinSizes || !rec.tinSizes[activeTinIdx]) return;
+      const tin = rec.tinSizes[activeTinIdx];
+
+      document.getElementById('editTinNameInput').value = tin.name || '';
+      document.getElementById('editTinSlicesInput').value = tin.slicesPerBake || rec.slicesPerBake || 16;
+      document.getElementById('editTinBakeTimeInput').value = tin.bakeTime || rec.bakeTime || '';
+      document.getElementById('editTinOvenTempInput').value = tin.ovenTemp || rec.ovenTemp || '';
+
+      renderEditTinIngredientsRows(tin);
+      const modal = document.getElementById('editActiveTinModal');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeEditActiveTinModal() {
+      const modal = document.getElementById('editActiveTinModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function renderEditTinIngredientsRows(tin) {
+      const container = document.getElementById('editTinIngredientsList');
+      if (!container) return;
+      container.innerHTML = '';
+
+      (tin.ingredients || []).forEach((ing, i) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-2 bg-stone-50 p-2 rounded-lg border border-stone-200 text-xs';
+        row.innerHTML = `
+          <span class="font-bold text-stone-800 flex-1 truncate">${ing.name}</span>
+          <input type="number" step="0.1" min="0" value="${ing.qty}" id="tinIngQty_${i}" class="w-20 border border-stone-300 rounded p-1 font-extrabold text-stone-900 text-right bg-white outline-none focus:ring-1 focus:ring-amber-500">
+          <span class="text-stone-500 w-10 text-left font-semibold">${ing.unit || 'g'}</span>
+          <button type="button" onclick="removeIngredientFromEditTin(${i})" class="text-rose-600 hover:text-rose-800 font-bold px-1.5" title="Remove ingredient">✕</button>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function removeIngredientFromEditTin(idx) {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      const tin = rec.tinSizes[activeTinIdx];
+      if (!tin || !tin.ingredients) return;
+      tin.ingredients.splice(idx, 1);
+      renderEditTinIngredientsRows(tin);
+    }
+
+    function applyMultiplierToActiveTin(mult) {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      const tin = rec.tinSizes[activeTinIdx];
+      if (!tin || !tin.ingredients) return;
+
+      tin.ingredients.forEach((ing, i) => {
+        const input = document.getElementById(`tinIngQty_${i}`);
+        if (input) {
+          const current = parseFloat(input.value) || 0;
+          input.value = Math.round(current * mult * 10) / 10;
+        }
+      });
+    }
+
+    function saveActiveTinEdits() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      const tin = rec.tinSizes[activeTinIdx];
+      if (!tin) return;
+
+      const newName = document.getElementById('editTinNameInput').value.trim();
+      if (newName) tin.name = newName;
+
+      tin.slicesPerBake = Math.max(1, parseInt(document.getElementById('editTinSlicesInput').value) || 16);
+      tin.bakeTime = document.getElementById('editTinBakeTimeInput').value.trim();
+      tin.ovenTemp = document.getElementById('editTinOvenTempInput').value.trim();
+
+      if (tin.bakeTime) rec.bakeTime = tin.bakeTime;
+      if (tin.ovenTemp) rec.ovenTemp = tin.ovenTemp;
+
+      (tin.ingredients || []).forEach((ing, i) => {
+        const input = document.getElementById(`tinIngQty_${i}`);
+        if (input) {
+          ing.qty = Math.max(0, parseFloat(input.value) || 0);
+        }
+      });
+
+      closeEditActiveTinModal();
+      renderActiveRecipe();
+      populateBakeOptions();
+      syncToFirebase();
+    }
+
+    function updateInlineIngredientQty(idx, newQty) {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      const tin = rec.tinSizes[activeTinIdx];
+      if (!tin || !tin.ingredients || !tin.ingredients[idx]) return;
+
+      tin.ingredients[idx].qty = Math.max(0, parseFloat(newQty) || 0);
+      renderActiveRecipe();
+      syncToFirebase();
+    }
+
+    function deleteIngredientFromActiveTin(idx) {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      const tin = rec.tinSizes[activeTinIdx];
+      if (!tin || !tin.ingredients || !tin.ingredients[idx]) return;
+
+      if (!confirm(`Remove "${tin.ingredients[idx].name}" from "${tin.name}"?`)) return;
+      tin.ingredients.splice(idx, 1);
+      renderActiveRecipe();
       syncToFirebase();
     }
 
