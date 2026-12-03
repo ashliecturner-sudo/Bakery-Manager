@@ -2789,8 +2789,8 @@ Cool completely before slicing.</textarea>
       let line = String(rawLine).trim();
       if (!line) return null;
 
-      // Remove leading bullet points, asterisks, numbered list markers, or dashes
-      line = line.replace(/^[•*–—\d+\.)\s]+/, '').trim();
+      // Remove leading bullet points, asterisks, or numbered list markers (e.g. "1. ", "2) ") without stripping standalone numbers
+      line = line.replace(/^[•*–—\-]\s*|^\d+[\.\)]\s+/, '').trim();
       if (!line) return null;
 
       const unitPattern = '(?:grams?|gms?|gr|kg|kilograms?|kilos?|millilitres?|milliliters?|mls?|litres?|liters?|l|teaspoons?|tsps?|tablespoons?|tbsps?|ounces?|oz|pounds?|lbs?|units?|items?|eggs?|pieces?|pinches?|drops?|g)';
