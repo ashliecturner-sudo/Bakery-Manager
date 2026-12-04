@@ -1555,15 +1555,16 @@ Cool completely before slicing.</textarea>
           <input type="text" id="newFlavNameInput" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Glace Cherry & Dark Chocolate, Lotus Biscoff">
         </div>
 
-        <!-- BASE TIN INGREDIENTS (ADAPTABLE PER FLAVOUR) -->
-        <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 space-y-2.5">
+        <!-- ALL BASE TIN SIZES (ADAPTABLE PER TIN WHEN ADDING FLAVOUR) -->
+        <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 space-y-3">
           <div class="flex flex-wrap justify-between items-center gap-2">
             <div>
-              <span class="font-extrabold text-amber-950 uppercase tracking-wider block text-[11px]">Base Tin Ingredients (<span id="addFlavTinLabel">Active Tin</span>)</span>
-              <span class="text-[11px] text-amber-800">Loaded from the base recipe — adjust quantities or lines if this flavour adapts the base.</span>
+              <span class="font-extrabold text-amber-950 uppercase tracking-wider block text-[11px]">All Base Tin Sizes (<span id="addFlavTinLabel">All Tins</span>)</span>
+              <span class="text-[11px] text-amber-800">Every tin size in this recipe is shown below — switch tabs to review or adjust quantities for any tin before saving.</span>
             </div>
             <button type="button" onclick="addFlavourBaseIngredientRow()" class="bg-stone-800 hover:bg-stone-700 text-white px-2.5 py-1 rounded-lg font-bold text-[11px]">+ Base Ingredient</button>
           </div>
+          <div id="addFlavTinTabsRow" class="flex flex-wrap gap-1.5"></div>
           <div id="addFlavBaseIngredientsList" class="space-y-1.5 max-h-52 overflow-y-auto pr-1"></div>
         </div>
 
@@ -5158,6 +5159,62 @@ Cool completely before slicing.</textarea>
       return { rec, tin };
     }
 
+    let flavourModalDraftTins = [];
+    let flavourModalActiveTinIdx = 0;
+
+    function snapshotCurrentFlavourTinRows() {
+      if (!flavourModalDraftTins[flavourModalActiveTinIdx]) return;
+      const rows = Array.from(document.querySelectorAll('#addFlavBaseIngredientsList .flav-base-ing-row'));
+      const updated = [];
+      rows.forEach(r => {
+        const name = (r.querySelector('.flav-base-ing-name')?.value || '').trim();
+        const qty = Math.max(0, parseFloat(r.querySelector('.flav-base-ing-qty')?.value) || 0);
+        const unit = (r.querySelector('.flav-base-ing-unit')?.value || 'g').trim() || 'g';
+        if (name) updated.push({ name, qty, unit });
+      });
+      flavourModalDraftTins[flavourModalActiveTinIdx].ingredients = updated;
+    }
+
+    function renderFlavourModalTinTabs() {
+      const tabsRow = document.getElementById('addFlavTinTabsRow');
+      if (!tabsRow) return;
+      tabsRow.innerHTML = '';
+
+      flavourModalDraftTins.forEach((t, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = idx === flavourModalActiveTinIdx;
+        btn.className = `px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+          isActive
+            ? 'bg-amber-700 text-white border-amber-800 shadow-xs'
+            : 'bg-white text-stone-700 border-amber-200 hover:bg-amber-100/70'
+        }`;
+        btn.textContent = `${t.name} (${(t.ingredients || []).length})`;
+        btn.onclick = () => {
+          snapshotCurrentFlavourTinRows();
+          flavourModalActiveTinIdx = idx;
+          renderFlavourModalTinTabs();
+          renderFlavourModalBaseIngredientsForActiveTab();
+        };
+        tabsRow.appendChild(btn);
+      });
+    }
+
+    function renderFlavourModalBaseIngredientsForActiveTab() {
+      const list = document.getElementById('addFlavBaseIngredientsList');
+      if (!list) return;
+      list.innerHTML = '';
+      const activeDraftTin = flavourModalDraftTins[flavourModalActiveTinIdx];
+      const tinLabel = document.getElementById('addFlavTinLabel');
+      if (tinLabel && activeDraftTin) {
+        tinLabel.textContent = `${activeDraftTin.name} • All ${flavourModalDraftTins.length} Tins Ready`;
+      }
+      const ings = (activeDraftTin && Array.isArray(activeDraftTin.ingredients)) ? activeDraftTin.ingredients : [];
+      ings.forEach(ing => {
+        addFlavourBaseIngredientRow(ing.name, ing.qty, ing.unit || 'g');
+      });
+    }
+
     function addFlavourBaseIngredientRow(ingName = '', ingQty = '', ingUnit = 'g') {
       const list = document.getElementById('addFlavBaseIngredientsList');
       if (!list) return;
@@ -5203,20 +5260,22 @@ Cool completely before slicing.</textarea>
       const titleEl = document.getElementById('addFlavourModalTitle');
       if (titleEl) titleEl.textContent = `+ Add Flavour to "${rec.name}"`;
 
-      const tinLabel = document.getElementById('addFlavTinLabel');
-      if (tinLabel) tinLabel.textContent = tin.name || 'Active Tin';
-
       const nameInput = document.getElementById('newFlavNameInput');
       if (nameInput) nameInput.value = '';
 
-      const baseList = document.getElementById('addFlavBaseIngredientsList');
-      if (baseList) {
-        baseList.innerHTML = '';
-        const baseIngs = Array.isArray(tin.ingredients) ? tin.ingredients : [];
-        baseIngs.forEach(ing => {
-          addFlavourBaseIngredientRow(ing.name, ing.qty, ing.unit || 'g');
-        });
-      }
+      const allTins = Array.isArray(rec.tinSizes) && rec.tinSizes.length > 0 ? rec.tinSizes : [tin];
+      flavourModalDraftTins = allTins.map(t => ({
+        name: t.name || 'Base Tin',
+        ingredients: Array.isArray(t.ingredients)
+          ? t.ingredients.map(ing => ({ name: ing.name, qty: ing.qty, unit: ing.unit || 'g' }))
+          : []
+      }));
+
+      const currentIdx = allTins.findIndex(t => t === tin);
+      flavourModalActiveTinIdx = currentIdx >= 0 ? currentIdx : 0;
+
+      renderFlavourModalTinTabs();
+      renderFlavourModalBaseIngredientsForActiveTab();
 
       const incList = document.getElementById('addFlavInclusionsList');
       if (incList) {
@@ -5245,27 +5304,29 @@ Cool completely before slicing.</textarea>
         return alert('This flavour already exists on this recipe.');
       }
 
+      snapshotCurrentFlavourTinRows();
+
       let updatedStockList = false;
 
-      // Adapt base tin ingredients if modified compared to the base tin
-      const editedBaseRows = Array.from(document.querySelectorAll('#addFlavBaseIngredientsList .flav-base-ing-row'));
-      const adaptedBaseIngs = [];
-      editedBaseRows.forEach(r => {
-        const rawName = (r.querySelector('.flav-base-ing-name')?.value || '').trim();
-        const qty = Math.max(0, parseFloat(r.querySelector('.flav-base-ing-qty')?.value) || 0);
-        const unit = (r.querySelector('.flav-base-ing-unit')?.value || 'g').trim() || 'g';
-        if (rawName && qty > 0) {
-          const existed = typeof inventory !== 'undefined' && inventory.some(item => item.name.toLowerCase() === rawName.toLowerCase());
-          const savedName = typeof ensureInclusionInRawStock === 'function' ? ensureInclusionInRawStock(rawName, unit) : rawName;
-          if (!existed) updatedStockList = true;
-          adaptedBaseIngs.push({ name: savedName, qty, unit });
-        }
-      });
-
-      const origBaseIngs = Array.isArray(tin.ingredients) ? tin.ingredients : [];
-      const baseChanged = JSON.stringify(adaptedBaseIngs) !== JSON.stringify(origBaseIngs);
-      if (baseChanged && Array.isArray(tin.ingredients)) {
-        tin.ingredients = adaptedBaseIngs;
+      // Apply base tin ingredients across all tins in the recipe
+      if (Array.isArray(rec.tinSizes)) {
+        rec.tinSizes.forEach((actualTin, tIdx) => {
+          const draftTin = flavourModalDraftTins[tIdx];
+          if (!draftTin || !Array.isArray(draftTin.ingredients)) return;
+          const adaptedBaseIngs = [];
+          draftTin.ingredients.forEach(item => {
+            const rawName = String(item.name || '').trim();
+            const qty = Math.max(0, parseFloat(item.qty) || 0);
+            const unit = String(item.unit || 'g').trim() || 'g';
+            if (rawName && qty > 0) {
+              const existed = typeof inventory !== 'undefined' && inventory.some(inv => inv.name.toLowerCase() === rawName.toLowerCase());
+              const savedName = typeof ensureInclusionInRawStock === 'function' ? ensureInclusionInRawStock(rawName, unit) : rawName;
+              if (!existed) updatedStockList = true;
+              adaptedBaseIngs.push({ name: savedName, qty, unit });
+            }
+          });
+          actualTin.ingredients = adaptedBaseIngs;
+        });
       }
 
       // Collect all inclusions added in one go
