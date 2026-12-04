@@ -1579,6 +1579,34 @@ Cool completely before slicing.</textarea>
           </div>
           <div id="addFlavInclusionsList" class="space-y-2"></div>
         </div>
+
+        <!-- METHOD STEPS & NOTES (SAVES WITH FLAVOUR ACROSS ALL TINS) -->
+        <div class="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <span class="font-extrabold text-stone-900 uppercase tracking-wider block text-[11px]">Production Method &amp; Notes (Optional)</span>
+              <span class="text-[11px] text-stone-500">Edit method steps or notes here to save them for this flavour at the same time.</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="addFlavOvenInput" class="block font-bold text-stone-700 mb-1">Oven Temp</label>
+              <input type="text" id="addFlavOvenInput" class="w-full border border-stone-300 rounded-lg p-1.5 bg-white font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 160°C Fan">
+            </div>
+            <div>
+              <label for="addFlavBakeTimeInput" class="block font-bold text-stone-700 mb-1">Bake Time</label>
+              <input type="text" id="addFlavBakeTimeInput" class="w-full border border-stone-300 rounded-lg p-1.5 bg-white font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 20-30 mins">
+            </div>
+          </div>
+          <div>
+            <label for="addFlavStepsInput" class="block font-bold text-stone-700 mb-1">Method Steps (One Per Line)</label>
+            <textarea id="addFlavStepsInput" rows="4" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-medium text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="Step 1...&#10;Step 2..."></textarea>
+          </div>
+          <div>
+            <label for="addFlavNotesInput" class="block font-bold text-stone-700 mb-1">Baking Notes</label>
+            <textarea id="addFlavNotesInput" rows="2" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-medium text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="Optional flavour-specific baking notes..."></textarea>
+          </div>
+        </div>
       </div>
 
       <div class="flex justify-end gap-2 pt-3 border-t border-stone-200">
@@ -5283,6 +5311,24 @@ Cool completely before slicing.</textarea>
         addFlavourInclusionRow('', '', 'g');
       }
 
+      const ovenEl = document.getElementById('addFlavOvenInput');
+      const timeEl = document.getElementById('addFlavBakeTimeInput');
+      const stepsEl = document.getElementById('addFlavStepsInput');
+      const notesEl = document.getElementById('addFlavNotesInput');
+      if (ovenEl) ovenEl.value = (tin && tin.ovenTemp) || rec.ovenTemp || '';
+      if (timeEl) timeEl.value = (tin && tin.bakeTime) || rec.bakeTime || '';
+      if (stepsEl) {
+        const currentSteps = (tin && Array.isArray(tin.steps) && tin.steps.length > 0)
+          ? tin.steps
+          : (Array.isArray(rec.steps) ? rec.steps : []);
+        stepsEl.value = currentSteps.join('\n');
+      }
+      if (notesEl) {
+        notesEl.value = (tin && typeof tin.bakingNotes === 'string' && tin.bakingNotes)
+          ? tin.bakingNotes
+          : (rec.bakingNotes || '');
+      }
+
       const modal = document.getElementById('addFlavourModal');
       if (modal) {
         modal.classList.remove('hidden');
@@ -5349,6 +5395,22 @@ Cool completely before slicing.</textarea>
         if (typeof renderInventory === 'function') renderInventory();
       }
 
+      const rawOven = (document.getElementById('addFlavOvenInput')?.value || '').trim();
+      const rawTime = (document.getElementById('addFlavBakeTimeInput')?.value || '').trim();
+      const rawStepsText = document.getElementById('addFlavStepsInput')?.value || '';
+      const parsedFlavSteps = rawStepsText
+        .split(/\r?\n/)
+        .map(s => s.replace(/^[•\-\*\d\.\)\s]+/, '').trim())
+        .filter(Boolean);
+      const rawNotes = (document.getElementById('addFlavNotesInput')?.value || '').trim();
+
+      const finalOven = rawOven || rec.ovenTemp || '';
+      const finalTime = rawTime || rec.bakeTime || '';
+      const finalSteps = parsedFlavSteps.length > 0
+        ? parsedFlavSteps
+        : (Array.isArray(rec.steps) ? [...rec.steps] : []);
+      const finalNotes = rawNotes || rec.bakingNotes || '';
+
       const newFlav = {
         name: cleanName,
         sourceTinName: tin ? tin.name : '',
@@ -5356,12 +5418,34 @@ Cool completely before slicing.</textarea>
         incName: inclusions.length > 0 ? inclusions[0].name : '',
         incQty: inclusions.length > 0 ? inclusions[0].qty : 0,
         incUnit: inclusions.length > 0 ? inclusions[0].unit : 'g',
-        customMethod: false,
-        steps: Array.isArray(rec.steps) ? [...rec.steps] : [],
-        bakingNotes: rec.bakingNotes || '',
-        ovenTemp: rec.ovenTemp || '',
-        bakeTime: rec.bakeTime || ''
+        customMethod: parsedFlavSteps.length > 0 || Boolean(rawNotes) || Boolean(rawOven) || Boolean(rawTime),
+        steps: finalSteps,
+        bakingNotes: finalNotes,
+        ovenTemp: finalOven,
+        bakeTime: finalTime
       };
+
+      // Also sync method/timings/notes to scopeOverrides for all tins under this new flavour
+      if (!rec.scopeOverrides || typeof rec.scopeOverrides !== 'object') {
+        rec.scopeOverrides = {};
+      }
+      const allTinsForScope = Array.isArray(rec.tinSizes) && rec.tinSizes.length > 0 ? rec.tinSizes : [tin];
+      allTinsForScope.forEach(tObj => {
+        const cleanTinKey = typeof sanitizeFirebaseScopeKey === 'function'
+          ? sanitizeFirebaseScopeKey(tObj ? tObj.name : 'base')
+          : String((tObj && tObj.name) || 'base').replace(/[\.\#\$\/\[\]]/g, '-');
+        const cleanFlavKey = typeof sanitizeFirebaseScopeKey === 'function'
+          ? sanitizeFirebaseScopeKey(cleanName)
+          : String(cleanName || 'base').replace(/[\.\#\$\/\[\]]/g, '-');
+        const sk = `${cleanTinKey}__${cleanFlavKey}`;
+        rec.scopeOverrides[sk] = {
+          ...(rec.scopeOverrides[sk] || {}),
+          ovenTemp: finalOven,
+          bakeTime: finalTime,
+          steps: [...finalSteps],
+          bakingNotes: finalNotes
+        };
+      });
 
       rec.flavours.push(newFlav);
 
