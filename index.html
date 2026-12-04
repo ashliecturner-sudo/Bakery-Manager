@@ -2326,7 +2326,8 @@ Cool completely before slicing.</textarea>
 
       let ingredientsTotalCost = 0;
 
-      tin.ingredients.forEach((ing, ingIdx) => {
+      const activeBaseIngredients = getEffectiveTinIngredients(chosenFlav, tin);
+      activeBaseIngredients.forEach((ing, ingIdx) => {
         const stockObj = inventory.find(i => i.name.toLowerCase() === ing.name.toLowerCase());
         const lineCost = (parseFloat(ing.qty) || 0) * getIngredientUnitCost(ing.name);
         ingredientsTotalCost += lineCost;
@@ -2821,6 +2822,22 @@ Cool completely before slicing.</textarea>
         return tinSlices / baseSlices;
       }
       return 1;
+    }
+
+        function getEffectiveTinIngredients(flav, tin) {
+      const baseList = Array.isArray(tin && tin.ingredients) ? tin.ingredients : [];
+      if (!flav || !tin) return baseList;
+      const tinName = tin.name || 'Base Tin';
+      if (flav.tinBaseIngredients && typeof flav.tinBaseIngredients === 'object') {
+        const matchedKey = Object.keys(flav.tinBaseIngredients).find(k => k.toLowerCase() === tinName.toLowerCase());
+        if (matchedKey && Array.isArray(flav.tinBaseIngredients[matchedKey])) {
+          return flav.tinBaseIngredients[matchedKey];
+        }
+      }
+      if (Array.isArray(flav.baseIngredients)) {
+        return flav.baseIngredients;
+      }
+      return baseList;
     }
 
     function getFlavourInclusions(flav, rec = null, tin = null) {
@@ -3593,9 +3610,12 @@ Cool completely before slicing.</textarea>
       const sel = document.getElementById('recipeSelect');
       const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
       const tin = rec.tinSizes[activeTinIdx];
-      if (!tin || !tin.ingredients || !tin.ingredients[idx]) return;
+      const fSel = document.getElementById('flavourSelect');
+      const chosenFlav = rec.flavours && rec.flavours.find(f => f.name === (fSel ? fSel.value : ''));
+      const targetList = chosenFlav ? getEffectiveTinIngredients(chosenFlav, tin) : (tin && tin.ingredients);
+      if (!tin || !targetList || !targetList[idx]) return;
 
-      tin.ingredients[idx].qty = Math.max(0, parseFloat(newQty) || 0);
+      targetList[idx].qty = Math.max(0, parseFloat(newQty) || 0);
       renderActiveRecipe();
       syncToFirebase();
     }
@@ -5451,10 +5471,12 @@ Cool completely before slicing.</textarea>
 
       let updatedStockList = false;
 
-      // Apply base tin ingredients across all tins in the recipe
+      // Store flavour-specific base tin ingredient overrides per tin so the base recipe stays untouched
+      const tinBaseIngredients = {};
       if (Array.isArray(rec.tinSizes)) {
         rec.tinSizes.forEach((actualTin, tIdx) => {
           const draftTin = flavourModalDraftTins[tIdx];
+          const tinKey = (actualTin && actualTin.name) || (draftTin && draftTin.name) || 'Base Tin';
           if (!draftTin || !Array.isArray(draftTin.ingredients)) return;
           const adaptedBaseIngs = [];
           draftTin.ingredients.forEach(item => {
@@ -5468,7 +5490,7 @@ Cool completely before slicing.</textarea>
               adaptedBaseIngs.push({ name: savedName, qty, unit });
             }
           });
-          actualTin.ingredients = adaptedBaseIngs;
+          tinBaseIngredients[tinKey] = adaptedBaseIngs;
         });
       }
 
@@ -5522,6 +5544,7 @@ Cool completely before slicing.</textarea>
       const newFlav = {
         name: cleanName,
         sourceTinName: activeTinName,
+        tinBaseIngredients,
         inclusions: activeTinIncs.length > 0 ? activeTinIncs : inclusions,
         tinInclusions,
         incName: (activeTinIncs[0] || inclusions[0]) ? (activeTinIncs[0] || inclusions[0]).name : '',
@@ -7344,7 +7367,7 @@ Cool completely before slicing.</textarea>
       const tbody = document.getElementById('bakePreviewBody');
       tbody.innerHTML = '';
 
-      const list = [...tin.ingredients];
+      const list = [...getEffectiveTinIngredients(flav, tin)];
       const inclusions = getFlavourInclusions(flav, rec, tin);
       inclusions.forEach(inc => list.push({ name: inc.name, qty: inc.qty, unit: inc.unit || 'g' }));
 
@@ -7377,7 +7400,7 @@ Cool completely before slicing.</textarea>
       const tinCount = Math.max(1, parseInt(multInput ? multInput.value : '1') || 1);
       const qtyAdded = getTinBakeItemsCount(rec, tin) * tinCount;
 
-      const list = [...tin.ingredients];
+      const list = [...getEffectiveTinIngredients(flav, tin)];
       const inclusions = getFlavourInclusions(flav, rec, tin);
       inclusions.forEach(inc => list.push({ name: inc.name, qty: inc.qty, unit: inc.unit || 'g' }));
 
