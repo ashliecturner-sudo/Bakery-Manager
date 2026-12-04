@@ -1824,16 +1824,32 @@ Cool completely before slicing.</textarea>
       console.error("Firebase init failed:", err);
     }
 
+    function sanitizeObjectForFirebase(obj) {
+      if (!obj || typeof obj !== 'object') return obj;
+      if (Array.isArray(obj)) return obj.map(sanitizeObjectForFirebase);
+      const clean = {};
+      for (const key of Object.keys(obj)) {
+        const safeKey = key.replace(/[\.\#\$\/\[\]]/g, '-');
+        clean[safeKey] = sanitizeObjectForFirebase(obj[key]);
+      }
+      return clean;
+    }
+
     function syncToFirebase() {
       if (isRemoteUpdate || !bakeryRef) return;
-      bakeryRef.set({
-        inventory: inventory,
-        bakedStock: bakedStock,
-        recipes: recipes,
-        accountsData: accountsData,
-        ehoData: ehoData,
-        lastUpdated: new Date().toISOString()
-      }).catch(err => console.error("Firebase write error:", err));
+      try {
+        const safeRecipes = sanitizeObjectForFirebase(recipes);
+        bakeryRef.set({
+          inventory: inventory,
+          bakedStock: bakedStock,
+          recipes: safeRecipes,
+          accountsData: accountsData,
+          ehoData: ehoData,
+          lastUpdated: new Date().toISOString()
+        }).catch(err => console.error("Firebase write error:", err));
+      } catch (err) {
+        console.error("Firebase sync error:", err);
+      }
     }
 
     function formatGBP(val) {
@@ -2306,6 +2322,13 @@ Cool completely before slicing.</textarea>
     }
 
     // --- SCOPE-SPECIFIC METHOD, TIMINGS & NOTES (PER TIN & PER FLAVOUR) ---
+    function sanitizeFirebaseScopeKey(str) {
+      return String(str || 'base')
+        .replace(/[\.\#\$\/\[\]]/g, '-')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
     function getActiveRecipeScope() {
       const sel = document.getElementById('recipeSelect');
       const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
@@ -2318,7 +2341,19 @@ Cool completely before slicing.</textarea>
       if (!rec.scopeOverrides || typeof rec.scopeOverrides !== 'object') {
         rec.scopeOverrides = {};
       }
-      const scopeKey = `${tin ? tin.name : 'base'}__${flav ? flav.name : 'base'}`;
+      
+      // Clean up any existing legacy keys in scopeOverrides that have illegal Firebase characters like '/' or '.'
+      Object.keys(rec.scopeOverrides).forEach(k => {
+        if (/[\.\#\$\/\[\]]/.test(k)) {
+          const cleanK = sanitizeFirebaseScopeKey(k);
+          rec.scopeOverrides[cleanK] = { ...(rec.scopeOverrides[cleanK] || {}), ...rec.scopeOverrides[k] };
+          delete rec.scopeOverrides[k];
+        }
+      });
+
+      const cleanTin = sanitizeFirebaseScopeKey(tin ? tin.name : 'base');
+      const cleanFlav = sanitizeFirebaseScopeKey(flav ? flav.name : 'base');
+      const scopeKey = `${cleanTin}__${cleanFlav}`;
       if (!rec.scopeOverrides[scopeKey]) {
         rec.scopeOverrides[scopeKey] = {};
       }
