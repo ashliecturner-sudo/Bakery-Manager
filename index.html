@@ -1574,14 +1574,17 @@ Cool completely before slicing.</textarea>
           <div id="addFlavBaseIngredientsList" class="space-y-1.5 max-h-52 overflow-y-auto pr-1"></div>
         </div>
 
-        <!-- MULTIPLE INCLUSIONS FOR THIS FLAVOUR -->
+        <!-- PER-TIN INCLUSIONS FOR THIS FLAVOUR -->
         <div class="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-2.5">
           <div class="flex flex-wrap justify-between items-center gap-2">
             <div>
-              <span class="font-extrabold text-stone-900 uppercase tracking-wider block text-[11px]">Flavour Inclusions (Add As Many As You Want)</span>
-              <span class="text-[11px] text-stone-500">Add toppings, fillings, or mix-ins with custom quantities and units.</span>
+              <span class="font-extrabold text-stone-900 uppercase tracking-wider block text-[11px]">Flavour Inclusions for <span id="addFlavIncTinLabel" class="text-amber-800">Selected Tin</span> (Separate Per Tin)</span>
+              <span class="text-[11px] text-stone-500">Set exact inclusion amounts for the currently selected tin tab above, or add as many inclusions as you want.</span>
             </div>
-            <button type="button" onclick="addFlavourInclusionRow()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg font-bold text-[11px] shadow">+ Add Inclusion</button>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="copyInclusionsToAllDraftTins()" class="bg-stone-200 hover:bg-stone-300 text-stone-800 px-2.5 py-1.5 rounded-lg font-bold text-[11px]" title="Copy this tin's inclusions to all other tin sizes">Copy to All Tins</button>
+              <button type="button" onclick="addFlavourInclusionRow()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg font-bold text-[11px] shadow">+ Add Inclusion</button>
+            </div>
           </div>
           <div id="addFlavInclusionsList" class="space-y-2"></div>
         </div>
@@ -2823,6 +2826,23 @@ Cool completely before slicing.</textarea>
     function getFlavourInclusions(flav, rec = null, tin = null) {
       if (!flav) return [];
       let rawList = [];
+
+      // Check if this flavour has explicit per-tin inclusions saved for this tin size
+      if (tin && flav.tinInclusions && typeof flav.tinInclusions === 'object') {
+        const tinKey = tin.name || 'Base Tin';
+        const matchedKey = Object.keys(flav.tinInclusions).find(k => k.toLowerCase() === tinKey.toLowerCase());
+        const perTinArr = matchedKey ? flav.tinInclusions[matchedKey] : null;
+        if (Array.isArray(perTinArr) && perTinArr.length > 0) {
+          return perTinArr
+            .map(inc => ({
+              name: String(inc.name || '').trim(),
+              qty: Math.max(0, parseFloat(inc.qty) || 0),
+              unit: String(inc.unit || 'g').trim() || 'g'
+            }))
+            .filter(inc => inc.name && inc.qty > 0);
+        }
+      }
+
       if (Array.isArray(flav.inclusions) && flav.inclusions.length > 0) {
         rawList = flav.inclusions
           .map(inc => ({
@@ -5230,6 +5250,45 @@ Cool completely before slicing.</textarea>
         if (name) updated.push({ name, qty, unit });
       });
       flavourModalDraftTins[flavourModalActiveTinIdx].ingredients = updated;
+
+      const incRows = Array.from(document.querySelectorAll('#addFlavInclusionsList .flav-builder-inc-row'));
+      const updatedIncs = [];
+      incRows.forEach(r => {
+        const name = (r.querySelector('.flav-builder-inc-name')?.value || '').trim();
+        const qty = Math.max(0, parseFloat(r.querySelector('.flav-builder-inc-qty')?.value) || 0);
+        const unit = (r.querySelector('.flav-builder-inc-unit')?.value || 'g').trim() || 'g';
+        if (name) updatedIncs.push({ name, qty, unit });
+      });
+      flavourModalDraftTins[flavourModalActiveTinIdx].inclusions = updatedIncs;
+    }
+
+    function renderFlavourModalInclusionsForActiveTab() {
+      const incList = document.getElementById('addFlavInclusionsList');
+      if (!incList) return;
+      incList.innerHTML = '';
+      const activeDraftTin = flavourModalDraftTins[flavourModalActiveTinIdx];
+      const incTinLabel = document.getElementById('addFlavIncTinLabel');
+      if (incTinLabel && activeDraftTin) {
+        incTinLabel.textContent = activeDraftTin.name;
+      }
+      const incs = (activeDraftTin && Array.isArray(activeDraftTin.inclusions)) ? activeDraftTin.inclusions : [];
+      if (incs.length === 0) {
+        addFlavourInclusionRow('', '', 'g');
+      } else {
+        incs.forEach(inc => addFlavourInclusionRow(inc.name, inc.qty, inc.unit || 'g'));
+      }
+    }
+
+    function copyInclusionsToAllDraftTins() {
+      snapshotCurrentFlavourTinRows();
+      const source = flavourModalDraftTins[flavourModalActiveTinIdx];
+      if (!source) return;
+      const cloned = (source.inclusions || []).map(inc => ({ ...inc }));
+      flavourModalDraftTins.forEach(t => {
+        t.inclusions = cloned.map(inc => ({ ...inc }));
+      });
+      renderFlavourModalTinTabs();
+      alert(`Copied inclusions from "${source.name}" to all tin sizes.`);
     }
 
     function renderFlavourModalTinTabs() {
@@ -5246,12 +5305,14 @@ Cool completely before slicing.</textarea>
             ? 'bg-amber-700 text-white border-amber-800 shadow-xs'
             : 'bg-white text-stone-700 border-amber-200 hover:bg-amber-100/70'
         }`;
-        btn.textContent = `${t.name} (${(t.ingredients || []).length})`;
+        const incCount = (t.inclusions || []).filter(i => i.name && (parseFloat(i.qty) || 0) > 0).length;
+        btn.textContent = `${t.name} (${(t.ingredients || []).length} base${incCount > 0 ? ` • ${incCount} inc` : ''})`;
         btn.onclick = () => {
           snapshotCurrentFlavourTinRows();
           flavourModalActiveTinIdx = idx;
           renderFlavourModalTinTabs();
           renderFlavourModalBaseIngredientsForActiveTab();
+          renderFlavourModalInclusionsForActiveTab();
         };
         tabsRow.appendChild(btn);
       });
@@ -5325,7 +5386,8 @@ Cool completely before slicing.</textarea>
         name: t.name || 'Base Tin',
         ingredients: Array.isArray(t.ingredients)
           ? t.ingredients.map(ing => ({ name: ing.name, qty: ing.qty, unit: ing.unit || 'g' }))
-          : []
+          : [],
+        inclusions: [{ name: '', qty: '', unit: 'g' }]
       }));
 
       const currentIdx = allTins.findIndex(t => t === tin);
@@ -5333,12 +5395,7 @@ Cool completely before slicing.</textarea>
 
       renderFlavourModalTinTabs();
       renderFlavourModalBaseIngredientsForActiveTab();
-
-      const incList = document.getElementById('addFlavInclusionsList');
-      if (incList) {
-        incList.innerHTML = '';
-        addFlavourInclusionRow('', '', 'g');
-      }
+      renderFlavourModalInclusionsForActiveTab();
 
       const slicesEl = document.getElementById('addFlavSlicesInput');
       const rateEl = document.getElementById('addFlavRateInput');
@@ -5415,19 +5472,27 @@ Cool completely before slicing.</textarea>
         });
       }
 
-      // Collect all inclusions added in one go
-      const incRows = Array.from(document.querySelectorAll('#addFlavInclusionsList .flav-builder-inc-row'));
+      // Build per-tin inclusions map AND merged inclusions list
+      const tinInclusions = {};
       const inclusions = [];
-      incRows.forEach(r => {
-        const rawIncName = (r.querySelector('.flav-builder-inc-name')?.value || '').trim();
-        const incQty = Math.max(0, parseFloat(r.querySelector('.flav-builder-inc-qty')?.value) || 0);
-        const incUnit = (r.querySelector('.flav-builder-inc-unit')?.value || 'g').trim() || 'g';
-        if (rawIncName && incQty > 0) {
-          const existed = typeof inventory !== 'undefined' && inventory.some(item => item.name.toLowerCase() === rawIncName.toLowerCase());
-          const savedName = typeof ensureInclusionInRawStock === 'function' ? ensureInclusionInRawStock(rawIncName, incUnit) : rawIncName;
-          if (!existed) updatedStockList = true;
-          inclusions.push({ name: savedName, qty: incQty, unit: incUnit });
-        }
+      flavourModalDraftTins.forEach(draftTin => {
+        const perTinList = [];
+        (draftTin.inclusions || []).forEach(r => {
+          const rawIncName = String(r.name || '').trim();
+          const incQty = Math.max(0, parseFloat(r.qty) || 0);
+          const incUnit = String(r.unit || 'g').trim() || 'g';
+          if (rawIncName && incQty > 0) {
+            const existed = typeof inventory !== 'undefined' && inventory.some(item => item.name.toLowerCase() === rawIncName.toLowerCase());
+            const savedName = typeof ensureInclusionInRawStock === 'function' ? ensureInclusionInRawStock(rawIncName, incUnit) : rawIncName;
+            if (!existed) updatedStockList = true;
+            const entry = { name: savedName, qty: incQty, unit: incUnit };
+            perTinList.push(entry);
+            if (!inclusions.some(existing => existing.name.toLowerCase() === savedName.toLowerCase())) {
+              inclusions.push(entry);
+            }
+          }
+        });
+        tinInclusions[draftTin.name || 'Base Tin'] = perTinList;
       });
 
       if (updatedStockList && typeof updateRawStockDatalist === 'function') {
@@ -5451,13 +5516,17 @@ Cool completely before slicing.</textarea>
         : (Array.isArray(rec.steps) ? [...rec.steps] : []);
       const finalNotes = rawNotes || rec.bakingNotes || '';
 
+      const activeTinName = (tin && tin.name) || 'Base Tin';
+      const activeTinIncs = tinInclusions[activeTinName] || inclusions;
+
       const newFlav = {
         name: cleanName,
-        sourceTinName: tin ? tin.name : '',
-        inclusions,
-        incName: inclusions.length > 0 ? inclusions[0].name : '',
-        incQty: inclusions.length > 0 ? inclusions[0].qty : 0,
-        incUnit: inclusions.length > 0 ? inclusions[0].unit : 'g',
+        sourceTinName: activeTinName,
+        inclusions: activeTinIncs.length > 0 ? activeTinIncs : inclusions,
+        tinInclusions,
+        incName: (activeTinIncs[0] || inclusions[0]) ? (activeTinIncs[0] || inclusions[0]).name : '',
+        incQty: (activeTinIncs[0] || inclusions[0]) ? (activeTinIncs[0] || inclusions[0]).qty : 0,
+        incUnit: (activeTinIncs[0] || inclusions[0]) ? (activeTinIncs[0] || inclusions[0]).unit : 'g',
         customMethod: parsedFlavSteps.length > 0 || Boolean(rawNotes) || Boolean(rawOven) || Boolean(rawTime),
         steps: finalSteps,
         bakingNotes: finalNotes,
