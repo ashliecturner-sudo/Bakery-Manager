@@ -2290,7 +2290,7 @@ Cool completely before slicing.</textarea>
         tbody.appendChild(tr);
       });
 
-      const inclusions = getFlavourInclusions(chosenFlav);
+      const inclusions = getFlavourInclusions(chosenFlav, rec, tin);
       inclusions.forEach(inc => {
         const incCost = (parseFloat(inc.qty) || 0) * getIngredientUnitCost(inc.name);
         ingredientsTotalCost += incCost;
@@ -2557,7 +2557,7 @@ Cool completely before slicing.</textarea>
         tin.ingredients.forEach(ing => {
           ingCostBake += (parseFloat(ing.qty) || 0) * getIngredientUnitCost(ing.name);
         });
-        const inclusions = getFlavourInclusions(chosenFlav);
+        const inclusions = getFlavourInclusions(chosenFlav, rec, tin);
         inclusions.forEach(inc => {
           ingCostBake += (parseFloat(inc.qty) || 0) * getIngredientUnitCost(inc.name);
         });
@@ -2745,25 +2745,60 @@ Cool completely before slicing.</textarea>
     }
 
 
-    function getFlavourInclusions(flav) {
+    function getTinWeightRatio(rec, tin, baseTin) {
+      if (!rec || !tin || !baseTin || tin === baseTin) return 1;
+      const baseWeight = (Array.isArray(baseTin.ingredients) ? baseTin.ingredients : [])
+        .reduce((sum, item) => sum + (parseFloat(item.qty) || 0), 0);
+      const tinWeight = (Array.isArray(tin.ingredients) ? tin.ingredients : [])
+        .reduce((sum, item) => sum + (parseFloat(item.qty) || 0), 0);
+      if (baseWeight > 0 && tinWeight > 0) {
+        return tinWeight / baseWeight;
+      }
+      const baseSlices = parseFloat(baseTin.slicesPerBake) || parseFloat(rec.slicesPerBake) || 0;
+      const tinSlices = parseFloat(tin.slicesPerBake) || parseFloat(rec.slicesPerBake) || 0;
+      if (baseSlices > 0 && tinSlices > 0) {
+        return tinSlices / baseSlices;
+      }
+      return 1;
+    }
+
+    function getFlavourInclusions(flav, rec = null, tin = null) {
       if (!flav) return [];
+      let rawList = [];
       if (Array.isArray(flav.inclusions) && flav.inclusions.length > 0) {
-        return flav.inclusions
+        rawList = flav.inclusions
           .map(inc => ({
             name: String(inc.name || '').trim(),
             qty: Math.max(0, parseFloat(inc.qty) || 0),
             unit: String(inc.unit || 'g').trim() || 'g'
           }))
           .filter(inc => inc.name && inc.qty > 0);
-      }
-      if (flav.incName && (parseFloat(flav.incQty) || 0) > 0) {
-        return [{
+      } else if (flav.incName && (parseFloat(flav.incQty) || 0) > 0) {
+        rawList = [{
           name: String(flav.incName).trim(),
           qty: parseFloat(flav.incQty) || 0,
-          unit: 'g'
+          unit: String(flav.incUnit || 'g').trim() || 'g'
         }];
       }
-      return [];
+
+      if (!rec || !tin || !Array.isArray(rec.tinSizes) || rec.tinSizes.length <= 1) {
+        return rawList;
+      }
+
+      const sourceTin = rec.tinSizes.find(t => t.name === flav.sourceTinName) || rec.tinSizes[0];
+      const ratio = getTinWeightRatio(rec, tin, sourceTin);
+      if (Math.abs(ratio - 1) < 0.0001) return rawList;
+
+      return rawList.map(inc => {
+        const scaledQty = inc.unit === 'units'
+          ? Math.max(1, Math.round(inc.qty * ratio))
+          : Math.round(inc.qty * ratio * 10) / 10;
+        return {
+          name: inc.name,
+          qty: scaledQty,
+          unit: inc.unit
+        };
+      });
     }
 
     function ensureInclusionInRawStock(rawName, unit = 'g') {
@@ -5255,9 +5290,11 @@ Cool completely before slicing.</textarea>
 
       const newFlav = {
         name: cleanName,
+        sourceTinName: tin ? tin.name : '',
         inclusions,
         incName: inclusions.length > 0 ? inclusions[0].name : '',
         incQty: inclusions.length > 0 ? inclusions[0].qty : 0,
+        incUnit: inclusions.length > 0 ? inclusions[0].unit : 'g',
         customMethod: false,
         steps: Array.isArray(rec.steps) ? [...rec.steps] : [],
         bakingNotes: rec.bakingNotes || '',
@@ -7044,7 +7081,7 @@ Cool completely before slicing.</textarea>
       tbody.innerHTML = '';
 
       const list = [...tin.ingredients];
-      const inclusions = getFlavourInclusions(flav);
+      const inclusions = getFlavourInclusions(flav, rec, tin);
       inclusions.forEach(inc => list.push({ name: inc.name, qty: inc.qty, unit: inc.unit || 'g' }));
 
       const multInput = document.getElementById('bakeTinMultiplierInput');
@@ -7077,7 +7114,7 @@ Cool completely before slicing.</textarea>
       const qtyAdded = getTinBakeItemsCount(rec, tin) * tinCount;
 
       const list = [...tin.ingredients];
-      const inclusions = getFlavourInclusions(flav);
+      const inclusions = getFlavourInclusions(flav, rec, tin);
       inclusions.forEach(inc => list.push({ name: inc.name, qty: inc.qty, unit: inc.unit || 'g' }));
 
       list.forEach(item => {
