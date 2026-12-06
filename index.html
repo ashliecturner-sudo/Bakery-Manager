@@ -1650,7 +1650,7 @@ Cool completely before slicing.</textarea>
             </div>
             <button type="button" onclick="addFlavourBaseIngredientRow()" class="bg-stone-800 hover:bg-stone-700 text-white px-2.5 py-1 rounded-lg font-bold text-[11px]">+ Base Ingredient</button>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-white border border-amber-200 rounded-xl p-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white border border-amber-200 rounded-xl p-2.5">
             <div>
               <label for="addFlavTinNameInput" class="block font-bold text-stone-700 mb-1">Selected Tin Name</label>
               <input type="text" id="addFlavTinNameInput" class="w-full border border-stone-300 rounded-lg p-1.5 bg-stone-50 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 9-inch Square Tray Bake">
@@ -1658,10 +1658,6 @@ Cool completely before slicing.</textarea>
             <div>
               <label for="addFlavSlicesInput" class="block font-bold text-stone-700 mb-1">Yield Slices for Selected Tin</label>
               <input type="number" step="1" min="1" id="addFlavSlicesInput" oninput="snapshotCurrentFlavourTinRows(); renderFlavourModalTinTabs();" class="w-full border border-stone-300 rounded-lg p-1.5 bg-stone-50 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="16">
-            </div>
-            <div>
-              <label for="addFlavTinBakeTimeInput" class="block font-bold text-stone-700 mb-1">Bake Time for Selected Tin</label>
-              <input type="text" id="addFlavTinBakeTimeInput" oninput="snapshotCurrentFlavourTinRows(); renderFlavourModalTinTabs();" class="w-full border border-amber-300 rounded-lg p-1.5 bg-amber-50/40 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 25-35 mins">
             </div>
           </div>
           <div id="addFlavTinTabsRow" class="flex flex-wrap gap-1.5"></div>
@@ -1706,31 +1702,33 @@ Cool completely before slicing.</textarea>
           </div>
         </div>
 
-        <!-- METHOD STEPS, TIMINGS & NOTES (SAVES WITH FLAVOUR ACROSS ALL TINS) -->
+        <!-- METHOD STEPS, TIMINGS & NOTES (EDITABLE PER TIN SIZE FOR THIS FLAVOUR) -->
         <div class="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-3">
           <div class="flex flex-wrap justify-between items-center gap-2">
             <div>
-              <span class="font-extrabold text-stone-900 uppercase tracking-wider block text-[11px]">Production Method, Oven &amp; Notes</span>
-              <span class="text-[11px] text-stone-500">Edit oven settings, method steps, or baking notes here to save them for this flavour at the same time.</span>
+              <span class="font-extrabold text-stone-900 uppercase tracking-wider block text-[11px]">Production Method, Oven &amp; Notes for <span id="addFlavMethodTinLabel" class="text-amber-800">Selected Tin</span></span>
+              <span class="text-[11px] text-stone-500">Differentiate oven temp, bake time, method steps, and baking notes per tin size if needed (follows the selected tin tab above).</span>
             </div>
+            <button type="button" onclick="copyMethodToAllDraftTins()" class="bg-stone-200 hover:bg-stone-300 text-stone-800 px-2.5 py-1.5 rounded-lg font-bold text-[11px]" title="Copy this tin's oven temp, bake time, method steps, and notes to all other tin sizes">Copy to All Tins</button>
           </div>
+          <div id="addFlavMethodTinTabsRow" class="flex flex-wrap gap-1.5"></div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label for="addFlavOvenInput" class="block font-bold text-stone-700 mb-1">Oven Temp</label>
-              <input type="text" id="addFlavOvenInput" class="w-full border border-stone-300 rounded-lg p-1.5 bg-white font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 160°C Fan">
+              <input type="text" id="addFlavOvenInput" oninput="snapshotCurrentFlavourMethodFields(); renderFlavourModalTinTabs();" class="w-full border border-stone-300 rounded-lg p-1.5 bg-white font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 160°C Fan">
             </div>
             <div>
               <label for="addFlavBakeTimeInput" class="block font-bold text-stone-700 mb-1">Bake Time</label>
-              <input type="text" id="addFlavBakeTimeInput" class="w-full border border-stone-300 rounded-lg p-1.5 bg-white font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 20-30 mins">
+              <input type="text" id="addFlavBakeTimeInput" oninput="snapshotCurrentFlavourMethodFields(); renderFlavourModalTinTabs();" class="w-full border border-stone-300 rounded-lg p-1.5 bg-white font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 20-30 mins">
             </div>
           </div>
           <div>
             <label for="addFlavStepsInput" class="block font-bold text-stone-700 mb-1">Method Steps (One Per Line)</label>
-            <textarea id="addFlavStepsInput" rows="5" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-medium text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="Step 1...&#10;Step 2..."></textarea>
+            <textarea id="addFlavStepsInput" rows="5" oninput="snapshotCurrentFlavourMethodFields();" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-medium text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="Step 1...&#10;Step 2..."></textarea>
           </div>
           <div>
             <label for="addFlavNotesInput" class="block font-bold text-stone-700 mb-1">Baking Notes</label>
-            <textarea id="addFlavNotesInput" rows="2" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-medium text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="Optional flavour-specific baking notes..."></textarea>
+            <textarea id="addFlavNotesInput" rows="2" oninput="snapshotCurrentFlavourMethodFields();" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-medium text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="Optional tin &amp; flavour-specific baking notes..."></textarea>
           </div>
         </div>
       </div>
@@ -5444,6 +5442,70 @@ Cool completely before slicing.</textarea>
     let flavourModalActiveTinIdx = 0;
     let editingFlavourOriginalName = null;
 
+    function snapshotCurrentFlavourMethodFields() {
+      if (!Array.isArray(flavourModalDraftTins) || !flavourModalDraftTins[flavourModalActiveTinIdx]) return;
+      const draftTin = flavourModalDraftTins[flavourModalActiveTinIdx];
+
+      const ovenEl = document.getElementById('addFlavOvenInput');
+      const timeEl = document.getElementById('addFlavBakeTimeInput');
+      const stepsEl = document.getElementById('addFlavStepsInput');
+      const notesEl = document.getElementById('addFlavNotesInput');
+
+      if (ovenEl) draftTin.ovenTemp = ovenEl.value.trim();
+      if (timeEl) draftTin.bakeTime = timeEl.value.trim();
+      if (stepsEl) {
+        draftTin.steps = stepsEl.value
+          .split(/\r?\n/)
+          .map(s => s.replace(/^[•\-\*\d\.\)\s]+/, '').trim())
+          .filter(Boolean);
+        draftTin.rawStepsText = stepsEl.value;
+      }
+      if (notesEl) draftTin.bakingNotes = notesEl.value.trim();
+    }
+
+    function syncFlavourModalMethodFields() {
+      if (!Array.isArray(flavourModalDraftTins) || !flavourModalDraftTins[flavourModalActiveTinIdx]) return;
+      const draftTin = flavourModalDraftTins[flavourModalActiveTinIdx];
+
+      const mLabel = document.getElementById('addFlavMethodTinLabel');
+      if (mLabel) mLabel.textContent = draftTin.name || 'Selected Tin';
+
+      const ovenEl = document.getElementById('addFlavOvenInput');
+      const timeEl = document.getElementById('addFlavBakeTimeInput');
+      const stepsEl = document.getElementById('addFlavStepsInput');
+      const notesEl = document.getElementById('addFlavNotesInput');
+
+      if (ovenEl) ovenEl.value = draftTin.ovenTemp || '';
+      if (timeEl) timeEl.value = draftTin.bakeTime || '';
+      if (stepsEl) {
+        stepsEl.value = typeof draftTin.rawStepsText === 'string'
+          ? draftTin.rawStepsText
+          : (Array.isArray(draftTin.steps) ? draftTin.steps.join('\n') : '');
+      }
+      if (notesEl) notesEl.value = draftTin.bakingNotes || '';
+    }
+
+    function copyMethodToAllDraftTins() {
+      snapshotCurrentFlavourTinRows();
+      const source = flavourModalDraftTins[flavourModalActiveTinIdx];
+      if (!source) return;
+      const copiedOven = source.ovenTemp || '';
+      const copiedTime = source.bakeTime || '';
+      const copiedSteps = Array.isArray(source.steps) ? [...source.steps] : [];
+      const copiedRawSteps = typeof source.rawStepsText === 'string' ? source.rawStepsText : copiedSteps.join('\n');
+      const copiedNotes = source.bakingNotes || '';
+
+      flavourModalDraftTins.forEach(t => {
+        t.ovenTemp = copiedOven;
+        t.bakeTime = copiedTime;
+        t.steps = [...copiedSteps];
+        t.rawStepsText = copiedRawSteps;
+        t.bakingNotes = copiedNotes;
+      });
+      renderFlavourModalTinTabs();
+      alert(`Copied oven temp, bake time, method steps, and notes from "${source.name}" to all tin sizes.`);
+    }
+
     function snapshotCurrentFlavourTinRows() {
       if (!Array.isArray(flavourModalDraftTins) || !flavourModalDraftTins[flavourModalActiveTinIdx]) return;
       const draftTin = flavourModalDraftTins[flavourModalActiveTinIdx];
@@ -5461,10 +5523,7 @@ Cool completely before slicing.</textarea>
         }
       }
 
-      const tinBakeTimeInp = document.getElementById('addFlavTinBakeTimeInput');
-      if (tinBakeTimeInp) {
-        draftTin.bakeTime = tinBakeTimeInp.value.trim();
-      }
+      snapshotCurrentFlavourMethodFields();
 
       const rows = Array.from(document.querySelectorAll('#addFlavBaseIngredientsList .flav-base-ing-row'));
       const updated = [];
@@ -5497,11 +5556,7 @@ Cool completely before slicing.</textarea>
       const slicesInp = document.getElementById('addFlavSlicesInput');
       if (slicesInp) slicesInp.value = draftTin.slicesPerBake || 16;
 
-      const tinBakeTimeInp = document.getElementById('addFlavTinBakeTimeInput');
-      if (tinBakeTimeInp) {
-        const fallbackTime = (document.getElementById('addFlavBakeTimeInput')?.value || '').trim();
-        tinBakeTimeInp.value = draftTin.bakeTime || fallbackTime || '';
-      }
+      syncFlavourModalMethodFields();
     }
 
     function renderFlavourModalInclusionsForActiveTab() {
@@ -5533,33 +5588,40 @@ Cool completely before slicing.</textarea>
       alert(`Copied inclusions from "${source.name}" to all tin sizes.`);
     }
 
+    function switchFlavourModalTinTab(idx) {
+      if (idx === flavourModalActiveTinIdx || !flavourModalDraftTins[idx]) return;
+      snapshotCurrentFlavourTinRows();
+      flavourModalActiveTinIdx = idx;
+      renderFlavourModalTinTabs();
+      syncFlavourModalActiveTinFields();
+      renderFlavourModalBaseIngredientsForActiveTab();
+      renderFlavourModalInclusionsForActiveTab();
+    }
+
     function renderFlavourModalTinTabs() {
       const tabsRow = document.getElementById('addFlavTinTabsRow');
-      if (!tabsRow) return;
-      tabsRow.innerHTML = '';
+      const methodTabsRow = document.getElementById('addFlavMethodTinTabsRow');
+      const containers = [tabsRow, methodTabsRow].filter(Boolean);
+      if (containers.length === 0) return;
 
-      flavourModalDraftTins.forEach((t, idx) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        const isActive = idx === flavourModalActiveTinIdx;
-        btn.className = `px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
-          isActive
-            ? 'bg-amber-700 text-white border-amber-800 shadow-xs'
-            : 'bg-white text-stone-700 border-amber-200 hover:bg-amber-100/70'
-        }`;
-        const incCount = (t.inclusions || []).filter(i => i.name && (parseFloat(i.qty) || 0) > 0).length;
-        const slcCount = t.slicesPerBake || 16;
-        const timeTag = t.bakeTime ? ` • ${t.bakeTime}` : '';
-        btn.textContent = `${t.name} (${slcCount} slices • ${incCount} inc${timeTag})`;
-        btn.onclick = () => {
-          snapshotCurrentFlavourTinRows();
-          flavourModalActiveTinIdx = idx;
-          renderFlavourModalTinTabs();
-          syncFlavourModalActiveTinFields();
-          renderFlavourModalBaseIngredientsForActiveTab();
-          renderFlavourModalInclusionsForActiveTab();
-        };
-        tabsRow.appendChild(btn);
+      containers.forEach(rowEl => {
+        rowEl.innerHTML = '';
+        flavourModalDraftTins.forEach((t, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const isActive = idx === flavourModalActiveTinIdx;
+          btn.className = `px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+            isActive
+              ? 'bg-amber-700 text-white border-amber-800 shadow-xs'
+              : 'bg-white text-stone-700 border-amber-200 hover:bg-amber-100/70'
+          }`;
+          const incCount = (t.inclusions || []).filter(i => i.name && (parseFloat(i.qty) || 0) > 0).length;
+          const slcCount = t.slicesPerBake || 16;
+          const timeSuffix = t.bakeTime ? ` • ${t.bakeTime}` : '';
+          btn.textContent = `${t.name} (${slcCount} slices • ${incCount} inc${timeSuffix})`;
+          btn.onclick = () => switchFlavourModalTinTab(idx);
+          rowEl.appendChild(btn);
+        });
       });
     }
 
@@ -5570,8 +5632,7 @@ Cool completely before slicing.</textarea>
       const activeDraftTin = flavourModalDraftTins[flavourModalActiveTinIdx];
       const tinLabel = document.getElementById('addFlavTinLabel');
       if (tinLabel && activeDraftTin) {
-        const timePart = activeDraftTin.bakeTime ? ` • ${activeDraftTin.bakeTime}` : '';
-        tinLabel.textContent = `${activeDraftTin.name} • ${activeDraftTin.slicesPerBake || 16} slices${timePart}`;
+        tinLabel.textContent = `${activeDraftTin.name} • ${activeDraftTin.slicesPerBake || 16} slices`;
       }
       const ings = (activeDraftTin && Array.isArray(activeDraftTin.ingredients)) ? activeDraftTin.ingredients : [];
       ings.forEach(ing => {
@@ -5636,6 +5697,11 @@ Cool completely before slicing.</textarea>
       if (nameInput) nameInput.value = targetFlav ? (targetFlav.name || '') : '';
 
       const allTins = Array.isArray(rec.tinSizes) && rec.tinSizes.length > 0 ? rec.tinSizes : [tin];
+      const flavNameForScope = (targetFlav && targetFlav.name) || (flav && flav.name) || 'Plain / Base';
+      const cleanFlavKey = typeof sanitizeFirebaseScopeKey === 'function'
+        ? sanitizeFirebaseScopeKey(flavNameForScope)
+        : String(flavNameForScope || 'base').replace(/[\.#$\/\[\]]/g, '-');
+
       flavourModalDraftTins = allTins.map(t => {
         const tName = (t && t.name) || 'Base Tin';
         let baseIngs = Array.isArray(t && t.ingredients)
@@ -5661,28 +5727,36 @@ Cool completely before slicing.</textarea>
           }
         }
 
-        let perTinBakeTime = (t && typeof t.bakeTime === 'string' && t.bakeTime.trim()) ? t.bakeTime.trim() : '';
-        if (!perTinBakeTime && rec.scopeOverrides && typeof rec.scopeOverrides === 'object') {
-          const cleanTinKey = typeof sanitizeFirebaseScopeKey === 'function'
-            ? sanitizeFirebaseScopeKey(tName)
-            : String(tName || 'base').replace(/[\.#$\/\[\]]/g, '-');
-          const flavNameForScope = (targetFlav && targetFlav.name) || (flav && flav.name) || 'Plain / Base';
-          const cleanFlavKey = typeof sanitizeFirebaseScopeKey === 'function'
-            ? sanitizeFirebaseScopeKey(flavNameForScope)
-            : String(flavNameForScope || 'base').replace(/[\.#$\/\[\]]/g, '-');
-          const scopedObj = rec.scopeOverrides[`${cleanTinKey}__${cleanFlavKey}`];
-          if (scopedObj && typeof scopedObj.bakeTime === 'string' && scopedObj.bakeTime.trim()) {
-            perTinBakeTime = scopedObj.bakeTime.trim();
-          }
-        }
-        if (!perTinBakeTime) {
-          perTinBakeTime = (targetFlav && targetFlav.bakeTime) || rec.bakeTime || '';
-        }
+        const cleanTinKey = typeof sanitizeFirebaseScopeKey === 'function'
+          ? sanitizeFirebaseScopeKey(tName)
+          : String(tName || 'base').replace(/[\.#$\/\[\]]/g, '-');
+        const scopedObj = (rec.scopeOverrides && rec.scopeOverrides[`${cleanTinKey}__${cleanFlavKey}`]) || {};
+
+        const perTinOven = (typeof scopedObj.ovenTemp === 'string' && scopedObj.ovenTemp !== '')
+          ? scopedObj.ovenTemp
+          : ((t && t.ovenTemp) || (targetFlav && targetFlav.ovenTemp) || rec.ovenTemp || '');
+        const perTinBakeTime = (typeof scopedObj.bakeTime === 'string' && scopedObj.bakeTime !== '')
+          ? scopedObj.bakeTime
+          : ((t && t.bakeTime) || (targetFlav && targetFlav.bakeTime) || rec.bakeTime || '');
+        const perTinSteps = (Array.isArray(scopedObj.steps) && scopedObj.steps.length > 0)
+          ? scopedObj.steps
+          : ((targetFlav && targetFlav.customMethod && Array.isArray(targetFlav.steps) && targetFlav.steps.length > 0)
+              ? targetFlav.steps
+              : (Array.isArray(rec.steps) ? rec.steps : []));
+        const perTinNotes = (typeof scopedObj.bakingNotes === 'string' && scopedObj.bakingNotes.trim())
+          ? scopedObj.bakingNotes
+          : ((t && typeof t.bakingNotes === 'string' && t.bakingNotes.trim())
+              ? t.bakingNotes
+              : ((targetFlav && targetFlav.bakingNotes) || rec.bakingNotes || ''));
 
         return {
           name: tName,
           slicesPerBake: getTinBakeItemsCount(rec, t),
+          ovenTemp: perTinOven,
           bakeTime: perTinBakeTime,
+          steps: [...perTinSteps],
+          rawStepsText: perTinSteps.join('\n'),
+          bakingNotes: perTinNotes,
           ingredients: baseIngs,
           inclusions: tinIncs.length > 0 ? tinIncs : [{ name: '', qty: '', unit: 'g' }]
         };
@@ -5704,27 +5778,6 @@ Cool completely before slicing.</textarea>
       if (hoursEl) hoursEl.value = rec.hours ?? 1.5;
       if (overheadsEl) overheadsEl.value = rec.overheads ?? 2.5;
       if (profitEl) profitEl.value = rec.profitPercent ?? 40;
-
-      const ovenEl = document.getElementById('addFlavOvenInput');
-      const timeEl = document.getElementById('addFlavBakeTimeInput');
-      const stepsEl = document.getElementById('addFlavStepsInput');
-      const notesEl = document.getElementById('addFlavNotesInput');
-
-      const scopedOven = (ctx.overrides && ctx.overrides.ovenTemp) || (targetFlav && targetFlav.ovenTemp) || rec.ovenTemp || '';
-      const scopedTime = (ctx.overrides && ctx.overrides.bakeTime) || (targetFlav && targetFlav.bakeTime) || rec.bakeTime || '';
-      const scopedSteps = (ctx.overrides && Array.isArray(ctx.overrides.steps) && ctx.overrides.steps.length > 0)
-        ? ctx.overrides.steps
-        : ((targetFlav && targetFlav.customMethod && Array.isArray(targetFlav.steps) && targetFlav.steps.length > 0)
-            ? targetFlav.steps
-            : (Array.isArray(rec.steps) ? rec.steps : []));
-      const scopedNotes = (ctx.overrides && typeof ctx.overrides.bakingNotes === 'string' && ctx.overrides.bakingNotes.trim())
-        ? ctx.overrides.bakingNotes
-        : ((targetFlav && targetFlav.bakingNotes) || rec.bakingNotes || '');
-
-      if (ovenEl) ovenEl.value = scopedOven;
-      if (timeEl) timeEl.value = scopedTime;
-      if (stepsEl) stepsEl.value = scopedSteps.join('\n');
-      if (notesEl) notesEl.value = scopedNotes;
 
       const modal = document.getElementById('addFlavourModal');
       if (modal) modal.classList.remove('hidden');
@@ -5762,7 +5815,7 @@ Cool completely before slicing.</textarea>
 
       let updatedStockList = false;
 
-      // Save each tin's slicesPerBake, bakeTime, and base ingredients
+      // Save each tin's slicesPerBake and base ingredients
       if (Array.isArray(rec.tinSizes)) {
         rec.tinSizes.forEach((actualTin, tIdx) => {
           const draftTin = flavourModalDraftTins[tIdx];
@@ -5772,11 +5825,11 @@ Cool completely before slicing.</textarea>
           if (typeof draftTin.bakeTime === 'string' && draftTin.bakeTime.trim()) {
             actualTin.bakeTime = draftTin.bakeTime.trim();
           }
+          if (typeof draftTin.bakingNotes === 'string' && draftTin.bakingNotes.trim()) {
+            actualTin.bakingNotes = draftTin.bakingNotes.trim();
+          }
           if (draftTin.name && draftTin.name.trim()) {
             actualTin.name = draftTin.name.trim();
-          }
-          if (Array.isArray(draftTin.ingredients) && draftTin.ingredients.length > 0 && editingIdx === -1) {
-            // Only overwrite base tin ingredients if no flavour override is used or if creating base
           }
         });
       }
@@ -5826,7 +5879,6 @@ Cool completely before slicing.</textarea>
             }
           }
         });
-        // If this tin had no inclusions entered in the draft, fall back to any previously saved per-tin inclusions for this tin
         if (perTinList.length === 0 && existingFlav && existingFlav.tinInclusions && typeof existingFlav.tinInclusions === 'object') {
           const prevKey = Object.keys(existingFlav.tinInclusions).find(k => k.toLowerCase() === tinKey.toLowerCase());
           if (prevKey && Array.isArray(existingFlav.tinInclusions[prevKey]) && existingFlav.tinInclusions[prevKey].length > 0) {
@@ -5853,25 +5905,17 @@ Cool completely before slicing.</textarea>
         if (typeof renderInventory === 'function') renderInventory();
       }
 
-      const rawOven = (document.getElementById('addFlavOvenInput')?.value || '').trim();
-      const rawTime = (document.getElementById('addFlavBakeTimeInput')?.value || '').trim();
-      const rawStepsText = document.getElementById('addFlavStepsInput')?.value || '';
-      const parsedFlavSteps = rawStepsText
-        .split(/\r?\n/)
-        .map(s => s.replace(/^[•\-\*\d\.\)\s]+/, '').trim())
-        .filter(Boolean);
-      const rawNotes = (document.getElementById('addFlavNotesInput')?.value || '').trim();
-
-      const finalOven = rawOven || rec.ovenTemp || '';
-      const finalTime = rawTime || rec.bakeTime || '';
-      const finalSteps = parsedFlavSteps.length > 0
-        ? parsedFlavSteps
-        : (Array.isArray(rec.steps) ? [...rec.steps] : []);
-      const finalNotes = rawNotes || rec.bakingNotes || '';
-
       const activeTinObj = (rec.tinSizes && rec.tinSizes[flavourModalActiveTinIdx]) || tin;
       const activeTinName = (activeTinObj && activeTinObj.name) || 'Base Tin';
+      const activeDraftTin = flavourModalDraftTins[flavourModalActiveTinIdx] || {};
       const activeTinIncs = tinInclusions[activeTinName] || inclusions;
+
+      const activeOven = (activeDraftTin.ovenTemp || '').trim() || rec.ovenTemp || '';
+      const activeTime = (activeDraftTin.bakeTime || '').trim() || rec.bakeTime || '';
+      const activeSteps = (Array.isArray(activeDraftTin.steps) && activeDraftTin.steps.length > 0)
+        ? [...activeDraftTin.steps]
+        : (Array.isArray(rec.steps) ? [...rec.steps] : []);
+      const activeNotes = (activeDraftTin.bakingNotes || '').trim() || rec.bakingNotes || '';
 
       const flavPayload = {
         name: cleanName,
@@ -5882,11 +5926,11 @@ Cool completely before slicing.</textarea>
         incName: (activeTinIncs[0] || inclusions[0]) ? (activeTinIncs[0] || inclusions[0]).name : '',
         incQty: (activeTinIncs[0] || inclusions[0]) ? (activeTinIncs[0] || inclusions[0]).qty : 0,
         incUnit: (activeTinIncs[0] || inclusions[0]) ? (activeTinIncs[0] || inclusions[0]).unit : 'g',
-        customMethod: parsedFlavSteps.length > 0 || Boolean(rawNotes) || Boolean(rawOven) || Boolean(rawTime),
-        steps: finalSteps,
-        bakingNotes: finalNotes,
-        ovenTemp: finalOven,
-        bakeTime: finalTime
+        customMethod: activeSteps.length > 0 || Boolean(activeNotes) || Boolean(activeOven) || Boolean(activeTime),
+        steps: activeSteps,
+        bakingNotes: activeNotes,
+        ovenTemp: activeOven,
+        bakeTime: activeTime
       };
 
       if (editingIdx !== -1) {
@@ -5903,10 +5947,14 @@ Cool completely before slicing.</textarea>
       }
       const allTinsForScope = Array.isArray(rec.tinSizes) && rec.tinSizes.length > 0 ? rec.tinSizes : [activeTinObj];
       allTinsForScope.forEach((tObj, tIdx) => {
-        const draftTin = flavourModalDraftTins[tIdx];
-        const perTinTime = (draftTin && typeof draftTin.bakeTime === 'string' && draftTin.bakeTime.trim())
-          ? draftTin.bakeTime.trim()
-          : ((tObj && typeof tObj.bakeTime === 'string' && tObj.bakeTime.trim()) ? tObj.bakeTime.trim() : finalTime);
+        const draftTin = flavourModalDraftTins[tIdx] || {};
+        const perTinOven = (draftTin.ovenTemp || '').trim() || rec.ovenTemp || '';
+        const perTinTime = (draftTin.bakeTime || '').trim() || rec.bakeTime || '';
+        const perTinSteps = (Array.isArray(draftTin.steps) && draftTin.steps.length > 0)
+          ? [...draftTin.steps]
+          : (Array.isArray(rec.steps) ? [...rec.steps] : []);
+        const perTinNotes = (draftTin.bakingNotes || '').trim() || rec.bakingNotes || '';
+
         const cleanTinKey = typeof sanitizeFirebaseScopeKey === 'function'
           ? sanitizeFirebaseScopeKey(tObj ? tObj.name : 'base')
           : String((tObj && tObj.name) || 'base').replace(/[\.#$\/\[\]]/g, '-');
@@ -5916,10 +5964,10 @@ Cool completely before slicing.</textarea>
         const sk = `${cleanTinKey}__${cleanFlavKey}`;
         rec.scopeOverrides[sk] = {
           ...(rec.scopeOverrides[sk] || {}),
-          ovenTemp: finalOven,
+          ovenTemp: perTinOven,
           bakeTime: perTinTime,
-          steps: [...finalSteps],
-          bakingNotes: finalNotes
+          steps: perTinSteps,
+          bakingNotes: perTinNotes
         };
       });
 
