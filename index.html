@@ -8615,6 +8615,15 @@ function submitNewRecipe() {
       openDeleteIngredientModalFromMenu();
     }
 
+    function renderLowStockOnly() {
+      if (typeof updateLowStockBadge === 'function') {
+        updateLowStockBadge();
+      }
+      if (typeof renderInventory === 'function') {
+        renderInventory();
+      }
+    }
+
     function updateLowStockBadge() {
       const low = inventory.filter(i => i.stock <= i.threshold);
       const badge = document.getElementById('lowStockBadge');
