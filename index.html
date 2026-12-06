@@ -2564,6 +2564,43 @@ Cool completely before slicing.</textarea>
       await processUploadedRecipeFiles(files);
     }
 
+        async function extractTextFromSinglePdf(file) {
+      if (!window.pdfjsLib) {
+        throw new Error('PDF.js library is still loading. Please try again in a moment.');
+      }
+      const arrayBuf = await file.arrayBuffer();
+      const pdf = await window.pdfjsLib.getDocument({ data: arrayBuf }).promise;
+      const fullLines = [];
+
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const textContent = await page.getTextContent();
+        const items = textContent.items || [];
+        if (!items.length) continue;
+
+        // Group text items by vertical Y coordinate with a tolerance to reconstruct rows accurately
+        const lineMap = new Map();
+        for (const it of items) {
+          const str = String(it.str || '').trim();
+          if (!str) continue;
+          const y = Math.round(it.transform[5] / 3) * 3; // 3pt grouping tolerance
+          const x = it.transform[4];
+          if (!lineMap.has(y)) lineMap.set(y, []);
+          lineMap.get(y).push({ x, str });
+        }
+
+        // Sort descending by Y (top of page down), and sort items left-to-right by X
+        const sortedYs = Array.from(lineMap.keys()).sort((a, b) => b - a);
+        for (const y of sortedYs) {
+          const rowItems = lineMap.get(y).sort((a, b) => a.x - b.x);
+          const lineStr = rowItems.map(it => it.str).join('   ').trim();
+          if (lineStr) fullLines.push(lineStr);
+        }
+      }
+
+      return fullLines.join('\n');
+    }
+
     async function extractTextFromRecipeFile(file) {
       const name = (file.name || '').toLowerCase();
       if (name.endsWith('.gdoc') || name.endsWith('.gsheet')) {
@@ -2598,52 +2635,122 @@ Cool completely before slicing.</textarea>
         .replace(/\bRecipe Sheet\b/i, '')
         .trim();
 
-      // Extract Oven Temp & Bake Time
+      // Oven Temp & Bake Time
       let ovenTemp = '160°C Fan';
-      const ovenMatch = text.match(/(\d{2,3}\s*°?\s*C(?:\s*(?:Fan|Conventional|Gas))?)/i);
+      const ovenMatch = text.match(/(\d{2,3}\s*°?\s*C(?:\s*(?:Fan|Conventional|Gas|Traditional))?)/i);
       if (ovenMatch) ovenTemp = ovenMatch[1].replace(/\s+/g, ' ').trim();
 
       let bakeTime = '20-30 mins';
       const timeMatch = text.match(/(\d+\s*(?:-|–|to)?\s*\d*\s*(?:mins?|minutes?|hrs?|hours?))/i);
       if (timeMatch) bakeTime = timeMatch[1].trim();
 
-      // Extract Slices / Items
-      let slices = 16;
-      const sliceMatch = text.match(/(?:makes|yield|batch of|cut into)\s*(\d+)/i);
-      if (sliceMatch) slices = parseInt(sliceMatch[1], 10) || 16;
-
-      // Categorize lines into Ingredients, Steps, and Notes
-      const ingLines = [];
+      // Separate Table Section vs Method vs Baking Notes
+      const tableLines = [];
       const stepLines = [];
       const noteLines = [];
-      let currentSection = 'meta';
+      let currentSection = 'table';
 
-      for (const line of lines) {
-        if (/^ingredients?:?$/i.test(line)) { currentSection = 'ings'; continue; }
-        if (/^(method|instructions?|directions?):?$/i.test(line)) { currentSection = 'steps'; continue; }
-        if (/^(baking notes?|notes?|tips?|storage):?$/i.test(line)) { currentSection = 'notes'; continue; }
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (/^(2\.\s*)?(recipe\s*)?method/i.test(line)) {
+          currentSection = 'steps';
+          continue;
+        } else if (/^(3\.\s*)?(master\s*)?baking\s*(&|\+)?\s*note/i.test(line) || /^baking\s*notes?/i.test(line) || /^tin\s*lining/i.test(line)) {
+          currentSection = 'notes';
+          continue;
+        }
 
-        const hasQtyUnit = /\b\d+(?:\.\d+)?\s*(?:g|kg|ml|l|oz|lb|units?|eggs?|tbsp|tsp)\b/i.test(line) || line.includes(':');
-
-        if (currentSection === 'ings' || (currentSection === 'meta' && hasQtyUnit)) {
-          ingLines.push(line);
+        if (currentSection === 'table') {
+          tableLines.push(line);
+        } else if (currentSection === 'steps') {
+          if (!/^step\s*\d+/i.test(line)) stepLines.push(line);
         } else if (currentSection === 'notes') {
           noteLines.push(line);
-        } else if (currentSection === 'steps' || (!hasQtyUnit && line.length > 25)) {
-          stepLines.push(line);
         }
+      }
+
+      // Check for multi-column tin table matrix (e.g. 4" Round, 6" Round, 8" Round, 9x14 Tray)
+      const detectedTins = [];
+      const tinHeaderRegex = /(\d+["”'](?:\s*x\s*\d+["”'])?\s*(?:Round|Square|Tray|Loaf|Tin|Deep)?(?:\s*\([^)]+\))?)/gi;
+      let headerLineIdx = -1;
+
+      for (let i = 0; i < Math.min(tableLines.length, 12); i++) {
+        const matches = tableLines[i].match(tinHeaderRegex);
+        if (matches && matches.length >= 2) {
+          matches.forEach(m => {
+            const clean = m.trim();
+            if (!detectedTins.includes(clean)) detectedTins.push(clean);
+          });
+          headerLineIdx = i;
+        }
+      }
+
+      const tinsList = [];
+
+      if (detectedTins.length >= 2) {
+        // Multi-tin matrix found!
+        detectedTins.forEach(tName => {
+          tinsList.push({
+            name: tName,
+            slicesPerBake: /tray/i.test(tName) ? 20 : (/10["”']/i.test(tName) ? 24 : 16),
+            ingredients: []
+          });
+        });
+
+        for (let i = headerLineIdx + 1; i < tableLines.length; i++) {
+          const row = tableLines[i];
+          if (/^(component|ingredient|weights?|table)/i.test(row)) continue;
+
+          // Split row by pipes, multiple spaces, or tabs
+          let parts = row.split(/\s*\|\s*|\s{2,}|\t+/).map(p => p.trim()).filter(Boolean);
+          if (parts.length < 2) continue;
+
+          const ingName = parts[0].replace(/^[•\-\*]\s*/, '').trim();
+          const colValues = parts.slice(1);
+
+          colValues.forEach((val, cIdx) => {
+            if (cIdx < tinsList.length) {
+              const cleanVal = val.replace(/,/g, '').trim();
+              const m = cleanVal.match(/^([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)$/);
+              if (m && ingName) {
+                tinsList[cIdx].ingredients.push({
+                  name: ingName,
+                  qty: parseFloat(m[1]) || 0,
+                  unit: m[2].toLowerCase() || 'units'
+                });
+              }
+            }
+          });
+        }
+      } else {
+        // Fallback: standard recipe with single tin
+        const singleIngs = [];
+        for (const line of tableLines) {
+          const m = line.match(/^([•\-\*]?\s*)(.+?)(?::\s*|\s+-\s+|\s{2,})([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)$/);
+          if (m) {
+            singleIngs.push({
+              name: m[2].trim(),
+              qty: parseFloat(m[3]) || 0,
+              unit: m[4].toLowerCase() || 'g'
+            });
+          }
+        }
+        tinsList.push({
+          name: 'Standard Batch',
+          slicesPerBake: 16,
+          ingredients: singleIngs
+        });
       }
 
       return {
         name: cleanName || 'New Recipe',
         ovenTemp,
         bakeTime,
-        slicesPerBake: slices,
-        ratePerHour: 12.00,
-        hours: 1.5,
-        overheads: 2.50,
-        profitPercent: 40,
-        ingredientsText: ingLines.join('\n'),
+        tins: tinsList.map(t => ({
+          name: t.name,
+          slicesPerBake: t.slicesPerBake,
+          ingredientsText: t.ingredients.map(ing => `${ing.name}: ${ing.qty} ${ing.unit}`).join('\n')
+        })),
         stepsText: stepLines.join('\n'),
         bakingNotes: noteLines.join('\n')
       };
@@ -2653,7 +2760,7 @@ Cool completely before slicing.</textarea>
       document.getElementById('newRecName').value = data.name || '';
       document.getElementById('newRecOven').value = data.ovenTemp || '160°C Fan';
       document.getElementById('newRecTime').value = data.bakeTime || '20-30 mins';
-      document.getElementById('newRecDefaultBakeItems').value = data.slicesPerBake || 16;
+      document.getElementById('newRecDefaultBakeItems').value = (data.tins && data.tins[0] && data.tins[0].slicesPerBake) || 16;
       document.getElementById('newRecRate').value = (data.ratePerHour || 12).toFixed(2);
       document.getElementById('newRecHours').value = data.hours || 1.5;
       document.getElementById('newRecOverheads').value = (data.overheads || 2.5).toFixed(2);
@@ -2663,1126 +2770,22 @@ Cool completely before slicing.</textarea>
 
       const tinsWrap = document.getElementById('newRecTinsContainer');
       tinsWrap.innerHTML = '';
-      addNewRecipeTinBlock('Standard Batch', data.slicesPerBake || 16, data.ingredientsText || '');
+      if (Array.isArray(data.tins) && data.tins.length > 0) {
+        data.tins.forEach(t => {
+          addNewRecipeTinBlock(t.name, t.slicesPerBake || 16, t.ingredientsText || '');
+        });
+      } else {
+        addNewRecipeTinBlock('Standard Batch', 16, data.ingredientsText || '');
+      }
 
       const flavWrap = document.getElementById('newRecFlavoursContainer');
       flavWrap.innerHTML = '';
       addNewRecipeFlavourRow('Plain / Base', []);
 
-      const modal = document.getElementById('newRecipeModal');
-      if (modal) modal.classList.remove('hidden');
+      closeRecipeUploadModal();
+      openNewRecipeModal();
     }
-
-    async function processUploadedRecipeFiles(files) {
-      if (!files || !files.length) return;
-      const file = files[0];
-      const statusEl = document.getElementById('recipeUploadStatusText');
-      if (statusEl) statusEl.textContent = `Reading "${file.name}"...`;
-
-      try {
-        const text = await extractTextFromRecipeFile(file);
-        if (!text || !text.trim()) {
-          alert(`No readable text found in "${file.name}". If it is a photo scan, please copy and paste the text.`);
-          return;
-        }
-
-        const draft = parseSingleRecipeDocument(text, file.name);
-        openRecipeEditModalWithData(draft);
-        if (statusEl) statusEl.textContent = `Loaded "${file.name}" into review.`;
-      } catch (err) {
-        console.error('File reading error:', err);
-        alert(`Could not read file: ${err.message || err}`);
-        if (statusEl) statusEl.textContent = 'Error reading file.';
-      }
-    }
-
-    function parsePastedRecipeText() {
-      const ta = document.getElementById('recipePasteTextArea');
-      const text = (ta && ta.value || '').trim();
-      if (!text) return alert('Please paste your recipe text from Google Docs first.');
-      const draft = parseSingleRecipeDocument(text, 'Pasted Google Doc Recipe');
-      openRecipeEditModalWithData(draft);
-      const statusEl = document.getElementById('recipeUploadStatusText');
-      if (statusEl) statusEl.textContent = `Loaded pasted recipe into review.`;
-    }
-
-    function clearRecipePasteText() {
-      const ta = document.getElementById('recipePasteTextArea');
-      if (ta) ta.value = '';
-    }
-
-    function clearStagedImportedRecipes() {
-      pendingPdfRecipeDrafts = [];
-      const panel = document.getElementById('recipeImportReviewPanel');
-      if (panel) panel.classList.add('hidden');
-      const list = document.getElementById('pdfRecipePreviewList');
-      if (list) list.innerHTML = '';
-    }
-
-    function renderLowStockOnly() {
-      const tbody = document.getElementById('lowStockOnlyBody');
-      const emptyBox = document.getElementById('lowStockEmptyState');
-      const tableWrap = document.getElementById('lowStockTableWrapper');
-      if (!tbody) return;
-
-      const lowItems = inventory.filter(i => i.stock <= i.threshold);
-      tbody.innerHTML = '';
-
-      if (lowItems.length === 0) {
-        emptyBox.classList.remove('hidden');
-        tableWrap.classList.add('hidden');
-        return;
-      }
-
-      emptyBox.classList.add('hidden');
-      tableWrap.classList.remove('hidden');
-
-      lowItems.forEach(item => {
-        const deficit = Math.max(0, item.threshold - item.stock);
-        const tr = document.createElement('tr');
-        tr.className = "hover:bg-red-50/50 transition";
-        tr.innerHTML = `
-          <td class="p-3 font-bold text-stone-900">⚠️ ${item.name}</td>
-          <td class="p-3">
-            <div class="flex items-center gap-1.5">
-              <input type="number" value="${item.stock}" onchange="updateStock('${item.id}', this.value)" class="w-24 border border-red-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-red-500">
-              <span class="text-xs text-stone-600 font-medium">${item.unit}</span>
-            </div>
-          </td>
-          <td class="p-3 text-xs text-stone-600 font-semibold">${item.threshold} ${item.unit}</td>
-          <td class="p-3 text-xs font-extrabold text-red-700">-${deficit} ${item.unit}</td>
-          <td class="p-3 text-right">
-            <button type="button" onclick="quickAddStock('${item.id}', 500)" class="text-xs bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1 rounded-lg font-bold shadow transition">+500 ${item.unit}</button>
-          </td>
-        `;
-        tbody.appendChild(tr);
-      });
-    }
-
-    function copyLowStockList() {
-      const lowItems = inventory.filter(i => i.stock <= i.threshold);
-      if (lowItems.length === 0) return alert('No low stock items to copy.');
-      let lines = ['Ashlie Bakes Cakes — Low Stock Reorder List:'];
-      lowItems.forEach(i => {
-        const deficit = Math.max(0, i.threshold - i.stock);
-        lines.push(`• ${i.name}: ${i.stock}${i.unit} in stock (Min ${i.threshold}${i.unit}, short by ${deficit}${i.unit})`);
-      });
-      navigator.clipboard.writeText(lines.join('\n')).then(() => {
-        alert('Low stock reorder list copied to clipboard!');
-      }).catch(() => {
-        alert(lines.join('\n'));
-      });
-    }
-
-    function sortAlphabetical(arr, keyFn = (x => x)) {
-      if (!Array.isArray(arr)) return [];
-      return arr.sort((a, b) => {
-        const strA = String(keyFn(a) || '').trim();
-        const strB = String(keyFn(b) || '').trim();
-        return strA.localeCompare(strB, undefined, { sensitivity: 'base', numeric: true });
-      });
-    }
-
-    function initSelectors() {
-      sortAlphabetical(recipes, r => r.name);
-      const rSel = document.getElementById('recipeSelect');
-      const prev = rSel.value;
-      rSel.innerHTML = '';
-      recipes.forEach(rec => {
-        const opt = document.createElement('option');
-        opt.value = rec.id;
-        opt.textContent = rec.name;
-        rSel.appendChild(opt);
-      });
-      if (prev && recipes.some(r => r.id === prev)) rSel.value = prev;
-    }
-
-    function onRecipeChanged() {
-      activeTinIdx = 0;
-      renderActiveRecipe();
-    }
-
-    function openManageRecipesModal() {
-      const modal = document.getElementById('manageRecipesModal');
-      if (!modal) return;
-      const searchEl = document.getElementById('duplicateSearchInput');
-      if (searchEl) searchEl.value = '';
-      filterDuplicateDropdown();
-      modal.classList.remove('hidden');
-    }
-
-    function closeManageRecipesModal() {
-      const modal = document.getElementById('manageRecipesModal');
-      if (modal) modal.classList.add('hidden');
-    }
-
-    function filterDuplicateDropdown() {
-      const selectEl = document.getElementById('duplicateRecipeDropdown');
-      if (!selectEl) return;
-      const searchEl = document.getElementById('duplicateSearchInput');
-      const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
-      const matches = (Array.isArray(recipes) ? recipes : []).filter(r =>
-        r && String(r.name || '').toLowerCase().includes(q)
-      );
-      sortAlphabetical(matches, r => r.name);
-      selectEl.innerHTML = '';
-      if (matches.length === 0) {
-        const opt = document.createElement('option');
-        opt.value = '';
-        opt.textContent = 'No matching recipes';
-        selectEl.appendChild(opt);
-        return;
-      }
-      matches.forEach(r => {
-        const opt = document.createElement('option');
-        opt.value = r.id;
-        opt.textContent = r.name;
-        selectEl.appendChild(opt);
-      });
-    }
-
-    function executeDuplicateFromDropdown() {
-      const selectEl = document.getElementById('duplicateRecipeDropdown');
-      const sourceId = selectEl ? selectEl.value : '';
-      const sourceRec = (Array.isArray(recipes) ? recipes : []).find(r => r.id === sourceId);
-      if (!sourceRec) {
-        return alert('Please choose a recipe to duplicate.');
-      }
-      const cloned = JSON.parse(JSON.stringify(sourceRec));
-      const baseName = String(sourceRec.name || 'Recipe').trim();
-      let copyName = `${baseName} (Copy)`;
-      let counter = 2;
-      while (recipes.some(r => String(r.name || '').toLowerCase() === copyName.toLowerCase())) {
-        copyName = `${baseName} (Copy ${counter})`;
-        counter++;
-      }
-      cloned.id = 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-      cloned.name = copyName;
-      recipes.push(cloned);
-      activeTinIdx = 0;
-      closeManageRecipesModal();
-      initSelectors();
-      const rSel = document.getElementById('recipeSelect');
-      if (rSel) rSel.value = cloned.id;
-      renderActiveRecipe();
-      if (typeof populateBakeOptions === 'function') populateBakeOptions();
-      if (typeof renderEhoAllergenMatrix === 'function') renderEhoAllergenMatrix();
-      if (typeof persistAllState === 'function') persistAllState();
-      else if (typeof syncToFirebase === 'function') syncToFirebase();
-    }
-
-    function getActiveSelectedRecipeForDelete() {
-      const rSel = document.getElementById('recipeSelect');
-      const selId = rSel ? rSel.value : '';
-      return (Array.isArray(recipes) ? recipes : []).find(r => r.id === selId) || (recipes && recipes[0]) || null;
-    }
-
-    function openUnifiedDeleteModal() {
-      const modal = document.getElementById('unifiedDeleteModal');
-      const rec = getActiveSelectedRecipeForDelete();
-      if (!modal || !rec) return;
-
-      const panel = document.getElementById('deleteFlavoursDropdownPanel');
-      if (panel) {
-        panel.classList.remove('hidden');
-        const flavours = Array.isArray(rec.flavours) ? rec.flavours : [];
-        if (flavours.length === 0) {
-          panel.innerHTML = '<p class="text-[11px] text-stone-400 italic">No flavours on this recipe.</p>';
-        } else {
-          panel.innerHTML = flavours.map((fl, idx) => {
-            const fName = fl && fl.name ? fl.name : `Flavour ${idx + 1}`;
-            const isBase = idx === 0;
-            return `
-              <label class="flex items-center justify-between gap-2 py-1 px-1.5 rounded hover:bg-stone-50 cursor-pointer">
-                <span class="flex items-center gap-2 font-semibold text-stone-800">
-                  <input type="checkbox" class="delete-flavour-checkbox w-4 h-4 accent-rose-700 rounded" data-flavour-idx="${idx}" value="${fName.replace(/"/g, '&quot;')}">
-                  <span>${fName}</span>
-                </span>
-                ${isBase ? '<span class="text-[10px] font-bold text-stone-500 bg-stone-100 px-1.5 py-0.5 rounded">Base</span>' : ''}
-              </label>
-            `;
-          }).join('');
-        }
-      }
-      modal.classList.remove('hidden');
-    }
-
-    function closeUnifiedDeleteModal() {
-      const modal = document.getElementById('unifiedDeleteModal');
-      if (modal) modal.classList.add('hidden');
-    }
-
-    function toggleDeleteFlavoursDropdown() {
-      const panel = document.getElementById('deleteFlavoursDropdownPanel');
-      if (panel) panel.classList.toggle('hidden');
-    }
-
-    function confirmDeleteSelectedFlavours() {
-      const rec = getActiveSelectedRecipeForDelete();
-      if (!rec) return;
-      const checkboxes = [...document.querySelectorAll('#deleteFlavoursDropdownPanel .delete-flavour-checkbox:checked')];
-      if (checkboxes.length === 0) {
-        return alert('Please tick at least one flavour to delete.');
-      }
-
-      const indicesToRemove = checkboxes
-        .map(cb => parseInt(cb.getAttribute('data-flavour-idx'), 10))
-        .filter(idx => !isNaN(idx) && idx >= 0 && idx < rec.flavours.length);
-
-      if (indicesToRemove.length >= rec.flavours.length) {
-        return alert('You cannot delete every flavour on a recipe. Delete the whole recipe instead if you want to remove it.');
-      }
-
-      const namesToRemove = indicesToRemove.map(idx => rec.flavours[idx].name);
-      if (!confirm(`Delete selected flavour(s) from "${rec.name}": ${namesToRemove.join(', ')}?`)) {
-        return;
-      }
-
-      const removeSet = new Set(indicesToRemove);
-      rec.flavours = rec.flavours.filter((_, idx) => !removeSet.has(idx));
-      if (!Array.isArray(rec.flavours) || rec.flavours.length === 0) {
-        rec.flavours = [{ name: 'Plain / Base', incName: '', incQty: 0 }];
-      }
-
-      const fSel = document.getElementById('flavourSelect');
-      if (fSel) fSel.value = rec.flavours[0].name;
-
-      closeUnifiedDeleteModal();
-      renderActiveRecipe();
-      if (typeof populateBakeOptions === 'function') populateBakeOptions();
-      if (typeof renderEhoAllergenMatrix === 'function') renderEhoAllergenMatrix();
-      if (typeof persistAllState === 'function') persistAllState();
-      else if (typeof syncToFirebase === 'function') syncToFirebase();
-    }
-
-    function confirmDeleteFullRecipe() {
-      const rec = getActiveSelectedRecipeForDelete();
-      if (!rec) return;
-      if (!Array.isArray(recipes) || recipes.length <= 1) {
-        return alert('At least one recipe must remain in your bakery manager.');
-      }
-      if (!confirm(`Delete the entire recipe "${rec.name}" and all of its flavours and tin sizes?`)) {
-        return;
-      }
-
-      recipes = recipes.filter(r => r.id !== rec.id);
-      activeTinIdx = 0;
-      closeUnifiedDeleteModal();
-      initSelectors();
-      const rSel = document.getElementById('recipeSelect');
-      if (rSel && recipes[0]) rSel.value = recipes[0].id;
-      renderActiveRecipe();
-      if (typeof populateBakeOptions === 'function') populateBakeOptions();
-      if (typeof renderEhoAllergenMatrix === 'function') renderEhoAllergenMatrix();
-      if (typeof persistAllState === 'function') persistAllState();
-      else if (typeof syncToFirebase === 'function') syncToFirebase();
-    }
-
-    function setPriceDisplayMode(mode) {
-      priceDisplayMode = mode;
-      const btnBake = document.getElementById('modeBtn-bake');
-      const btnSlice = document.getElementById('modeBtn-slice');
-      if (mode === 'bake') {
-        btnBake.className = 'px-3.5 py-1.5 rounded-lg bg-amber-700 text-white transition';
-        btnSlice.className = 'px-3.5 py-1.5 rounded-lg text-stone-700 hover:bg-amber-50 transition';
-      } else {
-        btnSlice.className = 'px-3.5 py-1.5 rounded-lg bg-amber-700 text-white transition';
-        btnBake.className = 'px-3.5 py-1.5 rounded-lg text-stone-700 hover:bg-amber-50 transition';
-      }
-      recalculateRecipeCosting();
-    }
-
-    function renderActiveRecipe() {
-      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec) return;
-
-      document.getElementById('recipeTitleDisplay').textContent = rec.name;
-      document.getElementById('ovenDisplay').textContent = rec.ovenTemp;
-      document.getElementById('timeDisplay').textContent = rec.bakeTime;
-
-      const fSel = document.getElementById('flavourSelect');
-      const prevFlav = fSel.value;
-      fSel.innerHTML = '';
-      if (Array.isArray(rec.flavours)) {
-        sortAlphabetical(rec.flavours, f => f.name);
-      }
-      rec.flavours.forEach(f => {
-        const opt = document.createElement('option');
-        opt.value = f.name;
-        opt.textContent = f.name;
-        fSel.appendChild(opt);
-      });
-      if (prevFlav && rec.flavours.some(f => f.name === prevFlav)) fSel.value = prevFlav;
-
-      const chosenFlav = rec.flavours.find(f => f.name === fSel.value) || rec.flavours[0];
-      document.getElementById('activeFlavourPill').textContent = chosenFlav.name;
-
-      const tinRow = document.getElementById('tinButtonsRow');
-      tinRow.innerHTML = '';
-      rec.tinSizes.forEach((t, idx) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = `tin-btn px-3 py-1 rounded text-xs border border-stone-600 transition ${idx === activeTinIdx ? 'active' : 'bg-stone-800 text-stone-200'}`;
-        b.textContent = t.name;
-        b.onclick = () => { activeTinIdx = idx; renderActiveRecipe(); };
-        tinRow.appendChild(b);
-      });
-
-      const tin = rec.tinSizes[activeTinIdx] || rec.tinSizes[0];
-      document.getElementById('selectedTinLabel').textContent = tin.name;
-
-      const tbody = document.getElementById('recipeIngredientsBody');
-      tbody.innerHTML = '';
-
-      let ingredientsTotalCost = 0;
-
-      let activeBaseIngredients = getEffectiveTinIngredients(chosenFlav, tin);
-      if (Array.isArray(activeBaseIngredients)) {
-        activeBaseIngredients = activeBaseIngredients.slice();
-        sortAlphabetical(activeBaseIngredients, ing => ing.name);
-      }
-      activeBaseIngredients.forEach((ing, ingIdx) => {
-        const stockObj = inventory.find(i => i.name.toLowerCase() === ing.name.toLowerCase());
-        const lineCost = (parseFloat(ing.qty) || 0) * getIngredientUnitCost(ing.name, ing.unit);
-        ingredientsTotalCost += lineCost;
-
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td class="p-3 font-semibold">${ing.name}</td>
-          <td class="p-3 font-extrabold text-stone-900">${ing.qty} <span class="text-xs text-stone-500 font-semibold">${ing.unit}</span></td>
-          <td class="p-3 text-xs">${stockObj ? `${stockObj.stock} ${stockObj.unit}` : '—'}</td>
-          <td class="p-3 font-bold text-stone-800">${formatGBP(lineCost)}</td>
-          <td class="p-3 text-right">
-            <button type="button" onclick="deleteIngredientFromActiveTin(${ingIdx})" class="text-rose-600 hover:text-rose-800 text-xs font-bold px-1.5 py-0.5" title="Remove ingredient">✕</button>
-          </td>
-        `;
-        tbody.appendChild(tr);
-      });
-
-      const inclusions = getFlavourInclusions(chosenFlav, rec, tin);
-      inclusions.forEach((inc, incIdx) => {
-        const incCost = (parseFloat(inc.qty) || 0) * getIngredientUnitCost(inc.name, inc.unit);
-        ingredientsTotalCost += incCost;
-        const stockObj = inventory.find(i => i.name.toLowerCase() === inc.name.toLowerCase());
-        const trF = document.createElement('tr');
-        trF.className = 'bg-amber-50 font-bold';
-        trF.innerHTML = `
-          <td class="p-3 text-amber-950">✨ ${inc.name}</td>
-          <td class="p-3 text-amber-950 font-extrabold">${inc.qty} ${inc.unit}</td>
-          <td class="p-3 text-xs text-amber-800">${stockObj ? `${stockObj.stock} ${stockObj.unit}` : 'Flavour Inclusion'}</td>
-          <td class="p-3 text-amber-950">${formatGBP(incCost)}</td>
-          <td class="p-3 text-right">
-            <button type="button" onclick="deleteInclusionFromActiveFlavour(${incIdx})" class="text-rose-600 hover:text-rose-800 text-xs font-bold px-1.5 py-0.5" title="Remove flavour inclusion">✕</button>
-          </td>
-        `;
-        tbody.appendChild(trF);
-      });
-
-      // Render scoped method, baking notes, and oven/time
-      renderActiveScopeMethodAndNotes();
-
-      document.getElementById('costRatePerHour').value = rec.ratePerHour ?? 12;
-      document.getElementById('costHours').value = rec.hours ?? 1.5;
-      document.getElementById('costOverheads').value = rec.overheads ?? 2.5;
-      document.getElementById('costProfitPercent').value = rec.profitPercent ?? 40;
-      const tinBakeCount = getTinBakeItemsCount(rec, tin);
-      document.getElementById('costSlices').value = tinBakeCount;
-
-      renderRecipeAllergensAndLabel(rec);
-      switchRecipeSubtab(activeRecipeSubtab);
-      recalculateRecipeCosting(ingredientsTotalCost);
-    }
-
-    // --- SCOPE-SPECIFIC METHOD, TIMINGS & NOTES (PER TIN & PER FLAVOUR) ---
-    function sanitizeFirebaseScopeKey(str) {
-      return String(str || 'base')
-        .replace(/[\.\#\$\/\[\]]/g, '-')
-        .replace(/\s+/g, ' ')
-        .trim();
-    }
-
-    function getActiveRecipeScope() {
-      const sel = document.getElementById('recipeSelect');
-      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
-      if (!rec) return null;
-
-      const tin = (rec.tinSizes && rec.tinSizes[activeTinIdx]) ? rec.tinSizes[activeTinIdx] : rec.tinSizes[0];
-      const fSel = document.getElementById('flavourSelect');
-      const flav = (rec.flavours && rec.flavours.find(f => f.name === (fSel ? fSel.value : ''))) || (rec.flavours ? rec.flavours[0] : { name: 'Base' });
-
-      if (!rec.scopeOverrides || typeof rec.scopeOverrides !== 'object') {
-        rec.scopeOverrides = {};
-      }
-      
-      // Clean up any existing legacy keys in scopeOverrides that have illegal Firebase characters like '/' or '.'
-      Object.keys(rec.scopeOverrides).forEach(k => {
-        if (/[\.\#\$\/\[\]]/.test(k)) {
-          const cleanK = sanitizeFirebaseScopeKey(k);
-          rec.scopeOverrides[cleanK] = { ...(rec.scopeOverrides[cleanK] || {}), ...rec.scopeOverrides[k] };
-          delete rec.scopeOverrides[k];
-        }
-      });
-
-      const cleanTin = sanitizeFirebaseScopeKey(tin ? tin.name : 'base');
-      const cleanFlav = sanitizeFirebaseScopeKey(flav ? flav.name : 'base');
-      const scopeKey = `${cleanTin}__${cleanFlav}`;
-      if (!rec.scopeOverrides[scopeKey]) {
-        rec.scopeOverrides[scopeKey] = {};
-      }
-
-      return { rec, tin, flav, scopeKey, overrides: rec.scopeOverrides[scopeKey] };
-    }
-
-    function renderActiveScopeMethodAndNotes() {
-      const scope = getActiveRecipeScope();
-      if (!scope) return;
-      const { rec, tin, flav, overrides } = scope;
-
-      const activeOven = (typeof overrides.ovenTemp === 'string' && overrides.ovenTemp !== '')
-        ? overrides.ovenTemp
-        : ((tin && tin.ovenTemp) || (flav && flav.ovenTemp) || rec.ovenTemp || '160°C Fan');
-
-      const activeTime = (typeof overrides.bakeTime === 'string' && overrides.bakeTime !== '')
-        ? overrides.bakeTime
-        : ((tin && tin.bakeTime) || (flav && flav.bakeTime) || rec.bakeTime || '20-30 mins');
-
-      let activeSteps = [];
-      if (Array.isArray(overrides.steps) && overrides.steps.length > 0) {
-        activeSteps = overrides.steps;
-      } else if (tin && Array.isArray(tin.steps) && tin.steps.length > 0) {
-        activeSteps = tin.steps;
-      } else if (flav && Array.isArray(flav.steps) && flav.steps.length > 0) {
-        activeSteps = flav.steps;
-      } else {
-        activeSteps = Array.isArray(rec.steps) ? rec.steps : [];
-      }
-
-      const activeNotes = (typeof overrides.bakingNotes === 'string')
-        ? overrides.bakingNotes
-        : ((tin && typeof tin.bakingNotes === 'string')
-            ? tin.bakingNotes
-            : (rec.bakingNotes || ''));
-
-      document.getElementById('ovenDisplay').textContent = activeOven || '—';
-      document.getElementById('timeDisplay').textContent = activeTime || '—';
-      const badge = document.getElementById('methodTargetBadge');
-      if (badge) {
-        badge.textContent = `${tin ? tin.name : 'Tin'} • ${flav ? flav.name : 'Flavour'}`;
-      }
-
-      const ovenInput = document.getElementById('recipeOvenTempInput');
-      if (ovenInput && document.activeElement !== ovenInput) ovenInput.value = activeOven;
-
-      const timeInput = document.getElementById('recipeBakeTimeInput');
-      if (timeInput && document.activeElement !== timeInput) timeInput.value = activeTime;
-
-      const notesInput = document.getElementById('recipeBakingNotesInput');
-      if (notesInput && document.activeElement !== notesInput) notesInput.value = activeNotes;
-
-      renderMethodBulletList(activeSteps);
-
-      const stepsTextarea = document.getElementById('recipeMethodStepsInput');
-      if (stepsTextarea && document.activeElement !== stepsTextarea) {
-        stepsTextarea.value = activeSteps
-          .map(s => s.replace(/^[•\-\*\d\.\)\s]+/, '').trim())
-          .filter(Boolean)
-          .map(s => `• ${s}`)
-          .join('\n');
-      }
-    }
-
-    function renderMethodBulletList(steps) {
-      const mList = document.getElementById('recipeMethodList');
-      if (!mList) return;
-      mList.innerHTML = '';
-
-      (steps || []).forEach(st => {
-        const cleanStep = st.replace(/^[•\-\*\d\.\)\s]+/, '').trim();
-        if (!cleanStep) return;
-        const li = document.createElement('li');
-        li.className = 'flex items-start gap-2.5 text-stone-800';
-        li.innerHTML = `<span class="text-amber-700 font-bold select-none text-base leading-tight">•</span><span class="flex-1">${cleanStep}</span>`;
-        mList.appendChild(li);
-      });
-    }
-
-    function handleMethodTextareaKeyDown(e) {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const textarea = e.target;
-        const start = textarea.selectionStart;
-        const end = textarea.selectionEnd;
-        const val = textarea.value;
-
-        textarea.value = val.substring(0, start) + '\n• ' + val.substring(end);
-        textarea.selectionStart = textarea.selectionEnd = start + 3;
-        updateActiveScopeMethodSteps();
-      }
-    }
-
-    function updateActiveScopeMethodSteps() {
-      const scope = getActiveRecipeScope();
-      if (!scope) return;
-      const raw = document.getElementById('recipeMethodStepsInput').value || '';
-      const parsedSteps = raw
-        .split(/\r?\n/)
-        .map(s => s.replace(/^[•\-\*\d\.\)\s]+/, '').trim())
-        .filter(Boolean);
-
-      scope.overrides.steps = parsedSteps;
-      if (scope.tin) scope.tin.steps = parsedSteps;
-      renderMethodBulletList(parsedSteps);
-      persistAllState();
-    }
-
-    function updateActiveScopeOvenAndTime() {
-      const scope = getActiveRecipeScope();
-      if (!scope) return;
-      const ovenVal = document.getElementById('recipeOvenTempInput').value;
-      const timeVal = document.getElementById('recipeBakeTimeInput').value;
-
-      scope.overrides.ovenTemp = ovenVal;
-      scope.overrides.bakeTime = timeVal;
-
-      if (scope.tin) {
-        scope.tin.ovenTemp = ovenVal;
-        scope.tin.bakeTime = timeVal;
-      }
-
-      if (activeTinIdx === 0 && (!scope.rec.flavours || scope.rec.flavours.indexOf(scope.flav) === 0)) {
-        scope.rec.ovenTemp = ovenVal;
-        scope.rec.bakeTime = timeVal;
-      }
-
-      document.getElementById('ovenDisplay').textContent = ovenVal || '—';
-      document.getElementById('timeDisplay').textContent = timeVal || '—';
-      persistAllState();
-    }
-
-    function updateActiveScopeBakingNotes() {
-      const scope = getActiveRecipeScope();
-      if (!scope) return;
-      const noteVal = document.getElementById('recipeBakingNotesInput').value;
-      scope.overrides.bakingNotes = noteVal;
-      if (scope.tin) scope.tin.bakingNotes = noteVal;
-      persistAllState();
-    }
-
-    function resetMethodToBasePrompt() {
-      const scope = getActiveRecipeScope();
-      if (!scope) return;
-      const tName = scope.tin ? scope.tin.name : 'this tin';
-      const fName = scope.flav ? scope.flav.name : 'this flavour';
-      if (!confirm(`Copy base recipe method and timings into ${tName} (${fName})?`)) return;
-
-      scope.overrides.ovenTemp = scope.rec.ovenTemp || '';
-      scope.overrides.bakeTime = scope.rec.bakeTime || '';
-      scope.overrides.steps = Array.isArray(scope.rec.steps) ? [...scope.rec.steps] : [];
-      scope.overrides.bakingNotes = scope.rec.bakingNotes || '';
-
-      renderActiveScopeMethodAndNotes();
-      persistAllState();
-    }
-
-    function persistAllState() {
-      try {
-        localStorage.setItem('ashlie_bakery_state_v1', JSON.stringify({
-          inventory: inventory,
-          bakedStock: bakedStock,
-          recipes: recipes,
-          accountsData: accountsData,
-          ehoData: ehoData,
-          savedAt: new Date().toISOString()
-        }));
-      } catch (e) {}
-      syncToFirebase();
-    }
-
-    function updateRecipeCostingInputs() {
-      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec) return;
-
-      rec.ratePerHour = Math.max(0, parseFloat(document.getElementById('costRatePerHour').value) || 0);
-      rec.hours = Math.max(0, parseFloat(document.getElementById('costHours').value) || 0);
-      rec.overheads = Math.max(0, parseFloat(document.getElementById('costOverheads').value) || 0);
-      rec.profitPercent = Math.max(0, parseFloat(document.getElementById('costProfitPercent').value) || 0);
-      const updatedSlices = Math.max(1, parseInt(document.getElementById('costSlices').value) || 1);
-      const activeTinObj = rec.tinSizes[activeTinIdx] || rec.tinSizes[0];
-      if (activeTinObj) {
-        activeTinObj.slicesPerBake = updatedSlices;
-      }
-      rec.slicesPerBake = updatedSlices;
-
-      recalculateRecipeCosting();
-      syncToFirebase();
-    }
-
-    function recalculateRecipeCosting(precomputedIngCost) {
-      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec) return;
-
-      let ingCostBake = typeof precomputedIngCost === 'number' ? precomputedIngCost : 0;
-      if (typeof precomputedIngCost !== 'number') {
-        const fSel = document.getElementById('flavourSelect');
-        const chosenFlav = rec.flavours.find(f => f.name === fSel.value) || rec.flavours[0];
-        const tin = rec.tinSizes[activeTinIdx] || rec.tinSizes[0];
-        tin.ingredients.forEach(ing => {
-          ingCostBake += (parseFloat(ing.qty) || 0) * getIngredientUnitCost(ing.name, ing.unit);
-        });
-        const inclusions = getFlavourInclusions(chosenFlav, rec, tin);
-        inclusions.forEach(inc => {
-          ingCostBake += (parseFloat(inc.qty) || 0) * getIngredientUnitCost(inc.name, inc.unit);
-        });
-      }
-
-      const rate = Math.max(0, parseFloat(document.getElementById('costRatePerHour').value) || 0);
-      const hours = Math.max(0, parseFloat(document.getElementById('costHours').value) || 0);
-      const overheadsBake = Math.max(0, parseFloat(document.getElementById('costOverheads').value) || 0);
-      const profitPct = Math.max(0, parseFloat(document.getElementById('costProfitPercent').value) || 0);
-      const currentTinObj = rec.tinSizes[activeTinIdx] || rec.tinSizes[0];
-      const slices = Math.max(1, parseInt(document.getElementById('costSlices').value) || getTinBakeItemsCount(rec, currentTinObj));
-
-      const labourBake = rate * hours;
-      const labourOverheadsBake = labourBake + overheadsBake;
-      const totalCostBake = ingCostBake + labourOverheadsBake;
-      const profitBake = totalCostBake * (profitPct / 100);
-      const sellPriceBake = totalCostBake + profitBake;
-
-      const divisor = priceDisplayMode === 'slice' ? slices : 1;
-      const suffix = priceDisplayMode === 'slice' ? `Per slice (${slices} slices)` : 'Whole bake';
-
-      document.getElementById('outIngredientsCost').textContent = formatGBP(ingCostBake / divisor);
-      document.getElementById('outIngredientsSub').textContent = suffix;
-
-      document.getElementById('outLabourOverheads').textContent = formatGBP(labourOverheadsBake / divisor);
-      document.getElementById('outLabourOverheadsSub').textContent = `Labour ${formatGBP(labourBake / divisor)} + Overheads ${formatGBP(overheadsBake / divisor)}`;
-
-      document.getElementById('outTotalCost').textContent = formatGBP(totalCostBake / divisor);
-      document.getElementById('outTotalCostSub').textContent = suffix;
-
-      document.getElementById('outProfitLabel').textContent = `${formatPct(profitPct)} Profit`;
-      document.getElementById('outProfitValue').textContent = formatGBP(profitBake / divisor);
-      document.getElementById('outProfitSub').textContent = suffix;
-
-      document.getElementById('outSellPriceLabel').textContent = priceDisplayMode === 'slice' ? 'Sell Price Per Slice' : 'Sell Price Whole Bake';
-      document.getElementById('outSellPrice').textContent = formatGBP(sellPriceBake / divisor);
-      document.getElementById('outSellPriceBoth').textContent = `Bake: ${formatGBP(sellPriceBake)} • Slice (${slices}): ${formatGBP(sellPriceBake / slices)}`;
-
-      // Actual Sale Price & Actual Profit (£ and %)
-      const actualBakePrice = typeof rec.actualSalePriceBake === 'number' ? rec.actualSalePriceBake : 0;
-      const actualShownPrice = actualBakePrice / divisor;
-      const actualInputEl = document.getElementById('actualSalePriceInput');
-      if (actualInputEl && document.activeElement !== actualInputEl) {
-        actualInputEl.value = actualShownPrice > 0 ? actualShownPrice.toFixed(2) : '';
-      }
-
-      const actualSaleLabelEl = document.getElementById('actualSalePriceLabel');
-      if (actualSaleLabelEl) {
-        actualSaleLabelEl.textContent = priceDisplayMode === 'slice' ? 'Actual Sale Price Per Slice (£)' : 'Actual Sale Price Whole Bake (£)';
-      }
-
-      const costShown = totalCostBake / divisor;
-      const actualProfitShown = actualShownPrice - costShown;
-      const actualPctMarkup = costShown > 0 ? (actualProfitShown / costShown) * 100 : 0;
-      const actualPctMargin = actualShownPrice > 0 ? (actualProfitShown / actualShownPrice) * 100 : 0;
-
-      const profGbpEl = document.getElementById('outActualProfitGBP');
-      if (profGbpEl) {
-        profGbpEl.textContent = formatGBP(actualProfitShown);
-        profGbpEl.className = `text-xl font-extrabold ${actualProfitShown >= 0 ? 'text-emerald-800' : 'text-rose-700'}`;
-      }
-
-      const profPctEl = document.getElementById('outActualProfitPct');
-      if (profPctEl) {
-        profPctEl.textContent = `${actualPctMarkup.toFixed(1)}% markup`;
-        profPctEl.className = `text-xs font-extrabold px-2 py-0.5 rounded-full ${actualProfitShown >= 0 ? 'bg-emerald-200/80 text-emerald-950' : 'bg-rose-200/80 text-rose-950'}`;
-      }
-
-      const profDetailEl = document.getElementById('outActualProfitDetail');
-      if (profDetailEl) {
-        profDetailEl.textContent = `${suffix} • Margin: ${actualPctMargin.toFixed(1)}% • Sale ${formatGBP(actualShownPrice)} minus Cost ${formatGBP(costShown)}`;
-      }
-    }
-
-    function updateActualSalePriceInput() {
-      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec) return;
-      const slices = Math.max(1, parseInt(document.getElementById('costSlices').value) || rec.slicesPerBake || 16);
-      const entered = Math.max(0, parseFloat(document.getElementById('actualSalePriceInput').value) || 0);
-      rec.actualSalePriceBake = priceDisplayMode === 'slice' ? (entered * slices) : entered;
-      recalculateRecipeCosting();
-      syncToFirebase();
-    }
-
-
-    function getTinBakeItemsCount(rec, tin) {
-      if (tin && typeof tin.slicesPerBake === 'number' && tin.slicesPerBake > 0) {
-        return tin.slicesPerBake;
-      }
-      return (rec && typeof rec.slicesPerBake === 'number' && rec.slicesPerBake > 0) ? rec.slicesPerBake : 16;
-    }
-
-    function openNewRecipeModal() {
-      document.getElementById('newRecName').value = '';
-      document.getElementById('newRecOven').value = '160°C Fan';
-      document.getElementById('newRecTime').value = '20-30 mins';
-      document.getElementById('newRecDefaultBakeItems').value = '16';
-      document.getElementById('newRecRate').value = '12.00';
-      document.getElementById('newRecHours').value = '1.5';
-      document.getElementById('newRecOverheads').value = '2.50';
-      document.getElementById('newRecProfitPct').value = '40';
-      document.getElementById('newRecNotes').value = '';
-
-      const tinsWrap = document.getElementById('newRecTinsContainer');
-      tinsWrap.innerHTML = '';
-      addNewRecipeTinBlock('9" x 9" Square Tray Bake', 16, 'Dark Chocolate: 295 g\nButter: 283 g\nCaster Sugar: 123 g\nGF Plain Flour: 114 g');
-      addNewRecipeTinBlock('9" x 14" Tray Bake', 24, 'Dark Chocolate: 488 g\nButter: 468 g\nCaster Sugar: 204 g\nGF Plain Flour: 188 g');
-
-      const flavWrap = document.getElementById('newRecFlavoursContainer');
-      flavWrap.innerHTML = '';
-      addNewRecipeFlavourRow('Plain / Base', '', 0);
-
-      document.getElementById('newRecipeModal').classList.remove('hidden');
-    }
-
-    function closeNewRecipeModal() {
-      document.getElementById('newRecipeModal').classList.add('hidden');
-    }
-
-    function applyTinPreset(btn, presetName, defaultSlices) {
-      const block = btn.closest('.new-rec-tin-block');
-      if (!block) return;
-      const nameInput = block.querySelector('.new-rec-tin-name');
-      const itemsInput = block.querySelector('.new-rec-tin-items');
-      if (nameInput) nameInput.value = presetName;
-      if (itemsInput && defaultSlices) itemsInput.value = defaultSlices;
-    }
-
-    function onTinSelectPresetChange(sel) {
-      if (!sel.value) return;
-      const opt = sel.options[sel.selectedIndex];
-      const slices = opt ? opt.getAttribute('data-slices') : '';
-      applyTinPreset(sel, sel.value, slices);
-    }
-
-    function addNewRecipeTinBlock(tinName = '', bakeItems = 16, ingText = '') {
-      const container = document.getElementById('newRecTinsContainer');
-      if (!container) return;
-      const block = document.createElement('div');
-      block.className = 'new-rec-tin-block bg-white border border-stone-300 rounded-xl p-3.5 space-y-2.5 shadow-xs';
-      block.innerHTML = `
-        <div class="flex flex-wrap justify-between items-center gap-2 pb-1.5 border-b border-stone-100">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-[10px] font-extrabold uppercase text-amber-900 tracking-wider">Quick Presets:</span>
-            <button type="button" onclick="applyTinPreset(this, '9&quot; x 9&quot; Square Tray Bake', 16)" class="text-[10px] bg-amber-100 hover:bg-amber-200 text-amber-950 px-2 py-0.5 rounded font-bold transition">9"x9" Square (16)</button>
-            <button type="button" onclick="applyTinPreset(this, '9&quot; x 14&quot; Tray Bake', 24)" class="text-[10px] bg-amber-100 hover:bg-amber-200 text-amber-950 px-2 py-0.5 rounded font-bold transition">9"x14" (24)</button>
-            <button type="button" onclick="applyTinPreset(this, '8&quot; Round Cake Tin', 12)" class="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-800 px-2 py-0.5 rounded font-bold transition">8" Round (12)</button>
-            <button type="button" onclick="applyTinPreset(this, '10&quot; Round Cake Tin', 16)" class="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-800 px-2 py-0.5 rounded font-bold transition">10" Round (16)</button>
-            <button type="button" onclick="applyTinPreset(this, '2lb Loaf Tin', 10)" class="text-[10px] bg-stone-100 hover:bg-stone-200 text-stone-800 px-2 py-0.5 rounded font-bold transition">2lb Loaf (10)</button>
-          </div>
-          <button type="button" onclick="this.closest('.new-rec-tin-block').remove()" class="text-rose-600 hover:text-rose-800 text-xs font-bold px-1 transition" title="Delete tin size">✕ Remove</button>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-          <div class="sm:col-span-4">
-            <label class="block font-bold text-stone-700 mb-1 text-[10px] uppercase">Choose Standard Size</label>
-            <select onchange="onTinSelectPresetChange(this)" class="w-full border border-stone-300 rounded-lg p-2 font-bold text-xs bg-stone-50 outline-none focus:ring-2 focus:ring-amber-500">
-              <option value="">-- Choose or enter custom --</option>
-              <option value="9&quot; x 9&quot; Square Tray Bake" data-slices="16" ${tinName.includes('9-inch Square') || tinName.includes('9" x 9"') || tinName.includes('9"x9"') ? 'selected' : ''}>9" x 9" Square Tray Bake (16 slices)</option>
-              <option value="9&quot; x 14&quot; Tray Bake" data-slices="24" ${tinName.includes('9x14') || tinName.includes('9" x 14"') || tinName.includes('9"X14"') ? 'selected' : ''}>9" x 14" Tray Bake (24 slices)</option>
-              <option value="8&quot; Round Cake Tin" data-slices="12" ${tinName.includes('8"') || tinName.includes('8-inch') ? 'selected' : ''}>8" Round Cake Tin (12 slices)</option>
-              <option value="10&quot; Round Cake Tin" data-slices="16" ${tinName.includes('10"') || tinName.includes('10-inch') ? 'selected' : ''}>10" Round Cake Tin (16 slices)</option>
-              <option value="12-Hole Cupcake Tin" data-slices="12" ${tinName.includes('Cupcake') ? 'selected' : ''}>12-Hole Cupcake / Muffin Tin (12 items)</option>
-              <option value="2lb Loaf Tin" data-slices="10" ${tinName.includes('Loaf') ? 'selected' : ''}>2lb Loaf Tin (10 slices)</option>
-            </select>
-          </div>
-
-          <div class="sm:col-span-5">
-            <label class="block font-bold text-stone-700 mb-1 text-[10px] uppercase">Tin Size Name / Dimensions</label>
-            <input type="text" list="commonTinSizesDatalist" value="${tinName.replace(/"/g, '&quot;')}" class="new-rec-tin-name w-full border border-stone-300 rounded-lg p-2 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 9&quot; x 9&quot; Square or custom name">
-          </div>
-
-          <div class="sm:col-span-3">
-            <label class="block font-bold text-stone-700 mb-1 text-[10px] uppercase">Slices / Items</label>
-            <input type="number" min="1" step="1" value="${bakeItems}" class="new-rec-tin-items w-full border border-amber-300 bg-amber-50/50 rounded-lg p-2 font-extrabold text-xs outline-none focus:ring-2 focus:ring-amber-500">
-          </div>
-        </div>
-
-        <div>
-          <label class="block font-bold text-stone-600 mb-1 text-[10px] uppercase">Ingredients for this Tin (one per line: Name: Qty unit)</label>
-          <textarea rows="3" class="new-rec-tin-ings w-full border border-stone-300 rounded-lg p-2 text-[11px] font-mono outline-none focus:ring-2 focus:ring-amber-500" placeholder="Butter: 250 g&#10;Caster Sugar: 150 g&#10;Eggs: 4 units">${ingText}</textarea>
-        </div>
-      `;
-      container.appendChild(block);
-    }
-
-
-    function getTinWeightRatio(rec, tin, baseTin) {
-      if (!rec || !tin || !baseTin || tin === baseTin) return 1;
-      const baseWeight = (Array.isArray(baseTin.ingredients) ? baseTin.ingredients : [])
-        .reduce((sum, item) => sum + (parseFloat(item.qty) || 0), 0);
-      const tinWeight = (Array.isArray(tin.ingredients) ? tin.ingredients : [])
-        .reduce((sum, item) => sum + (parseFloat(item.qty) || 0), 0);
-      if (baseWeight > 0 && tinWeight > 0) {
-        return tinWeight / baseWeight;
-      }
-      const baseSlices = parseFloat(baseTin.slicesPerBake) || parseFloat(rec.slicesPerBake) || 0;
-      const tinSlices = parseFloat(tin.slicesPerBake) || parseFloat(rec.slicesPerBake) || 0;
-      if (baseSlices > 0 && tinSlices > 0) {
-        return tinSlices / baseSlices;
-      }
-      return 1;
-    }
-
-        function getEffectiveTinIngredients(flav, tin) {
-      const baseList = Array.isArray(tin && tin.ingredients) ? tin.ingredients : [];
-      if (!flav || !tin) return baseList;
-      const tinName = tin.name || 'Base Tin';
-      if (flav.tinBaseIngredients && typeof flav.tinBaseIngredients === 'object') {
-        const matchedKey = Object.keys(flav.tinBaseIngredients).find(k => k.toLowerCase() === tinName.toLowerCase());
-        if (matchedKey && Array.isArray(flav.tinBaseIngredients[matchedKey])) {
-          return flav.tinBaseIngredients[matchedKey];
-        }
-      }
-      if (Array.isArray(flav.baseIngredients)) {
-        return flav.baseIngredients;
-      }
-      return baseList;
-    }
-
-    function getFlavourInclusions(flav, rec = null, tin = null) {
-      if (!flav) return [];
-      let rawList = [];
-
-      // Check if this flavour has explicit per-tin inclusions saved for this tin size
-      if (tin && flav.tinInclusions && typeof flav.tinInclusions === 'object') {
-        const tinKey = tin.name || 'Base Tin';
-        const matchedKey = Object.keys(flav.tinInclusions).find(k => k.toLowerCase() === tinKey.toLowerCase());
-        const perTinArr = matchedKey ? flav.tinInclusions[matchedKey] : null;
-        if (Array.isArray(perTinArr) && perTinArr.length > 0) {
-          return perTinArr
-            .map(inc => ({
-              name: String(inc.name || '').trim(),
-              qty: Math.max(0, parseFloat(inc.qty) || 0),
-              unit: String(inc.unit || 'g').trim() || 'g'
-            }))
-            .filter(inc => inc.name && inc.qty > 0);
-        }
-      }
-
-      if (Array.isArray(flav.inclusions) && flav.inclusions.length > 0) {
-        rawList = flav.inclusions
-          .map(inc => ({
-            name: String(inc.name || '').trim(),
-            qty: Math.max(0, parseFloat(inc.qty) || 0),
-            unit: String(inc.unit || 'g').trim() || 'g'
-          }))
-          .filter(inc => inc.name && inc.qty > 0);
-      } else if (flav.incName && (parseFloat(flav.incQty) || 0) > 0) {
-        rawList = [{
-          name: String(flav.incName).trim(),
-          qty: parseFloat(flav.incQty) || 0,
-          unit: String(flav.incUnit || 'g').trim() || 'g'
-        }];
-      }
-
-      if (!rec || !tin || !Array.isArray(rec.tinSizes) || rec.tinSizes.length <= 1) {
-        return rawList;
-      }
-
-      const sourceTin = rec.tinSizes.find(t => t.name === flav.sourceTinName) || rec.tinSizes[0];
-      const ratio = getTinWeightRatio(rec, tin, sourceTin);
-      if (Math.abs(ratio - 1) < 0.0001) return rawList;
-
-      return rawList.map(inc => {
-        const scaledQty = inc.unit === 'units'
-          ? Math.max(1, Math.round(inc.qty * ratio))
-          : Math.round(inc.qty * ratio * 10) / 10;
-        return {
-          name: inc.name,
-          qty: scaledQty,
-          unit: inc.unit
-        };
-      });
-    }
-
-    function ensureInclusionInRawStock(rawName, unit = 'g') {
-      const cleanName = String(rawName || '').trim();
-      if (!cleanName) return '';
-      const existing = inventory.find(i => String(i.name || '').toLowerCase() === cleanName.toLowerCase());
-      if (existing) return existing.name;
-
-      const newId = 'ing_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-      const newIng = {
-        id: newId,
-        name: cleanName,
-        stock: 0,
-        threshold: 250,
-        unit: unit || 'g',
-        packPrice: 2.00,
-        packSize: 250
-      };
-      inventory.push(newIng);
-      return cleanName;
-    }
-
-    function updateRawStockDatalist() {
-      sortAlphabetical(inventory, i => i.name);
-      let dl = document.getElementById('rawStockDatalist');
-      if (!dl) {
-        dl = document.createElement('datalist');
-        dl.id = 'rawStockDatalist';
-        document.body.appendChild(dl);
-      }
-      dl.innerHTML = inventory.map(i => `<option value="${i.name.replace(/"/g, '&quot;')}">`).join('');
-    }
-
-    function addNewRecipeFlavourRow(flavName = '', initialInclusions = []) {
-      const container = document.getElementById('newRecFlavoursContainer');
-      if (!container) return;
-      updateRawStockDatalist();
-
-      const flavCard = document.createElement('div');
-      flavCard.className = 'new-rec-flav-card bg-white border border-stone-300 rounded-xl p-3 space-y-2.5 shadow-xs';
-
-      flavCard.innerHTML = `
-        <div class="flex flex-wrap justify-between items-center gap-2 pb-2 border-b border-stone-200">
-          <div class="flex-1 min-w-[200px]">
-            <label class="block font-bold text-stone-700 text-[10px] uppercase tracking-wide">Flavour / Style Name</label>
-            <input type="text" value="${flavName.replace(/"/g, '&quot;')}" class="new-rec-flav-name w-full border border-stone-300 rounded-lg p-2 font-bold text-xs focus:ring-2 focus:ring-amber-500 outline-none" placeholder="e.g. Plain / Base, Triple Chocolate, Reese's PB">
-          </div>
-          <button type="button" onclick="this.closest('.new-rec-flav-card').remove()" class="text-rose-600 hover:text-rose-800 text-xs font-bold px-2 py-1 transition mt-3">✕ Remove Flavour</button>
-        </div>
-        <div class="space-y-2">
-          <div class="flex justify-between items-center">
-            <span class="text-[10px] font-extrabold text-stone-600 uppercase tracking-wide">Inclusions (Optional)</span>
-            <button type="button" class="btn-add-inc text-[10px] bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1">+ Add Inclusion</button>
-          </div>
-          <div class="flav-inc-rows-container space-y-1.5"></div>
-        </div>
-      `;
-
-      const incContainer = flavCard.querySelector('.flav-inc-rows-container');
-      const addIncBtn = flavCard.querySelector('.btn-add-inc');
-
-      const addIncRow = (incName = '', incQty = '') => {
-        const row = document.createElement('div');
-        row.className = 'flav-inc-row flex flex-wrap sm:flex-nowrap items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg p-2';
-        row.innerHTML = `
-          <div class="flex-1 min-w-[150px]">
-            <input type="text" list="rawStockDatalist" value="${(incName || '').replace(/"/g, '&quot;')}" class="flav-inc-name w-full border border-stone-300 rounded p-1.5 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="Type or pick inclusion ingredient...">
-          </div>
-          <div class="flex items-center gap-1.5 w-28 shrink-0">
-            <input type="number" step="any" min="0" value="${incQty !== '' ? incQty : ''}" class="flav-inc-qty w-full border border-stone-300 rounded p-1.5 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="Qty">
-            <span class="text-stone-600 font-bold text-xs">g</span>
-          </div>
-          <button type="button" onclick="this.closest('.flav-inc-row').remove()" title="Delete inclusion" class="text-stone-400 hover:text-rose-600 font-bold px-1.5 text-xs">✕</button>
-        `;
-        incContainer.appendChild(row);
-      };
-
-      addIncBtn.onclick = () => addIncRow('', '');
-
-      if (Array.isArray(initialInclusions) && initialInclusions.length > 0) {
-        initialInclusions.forEach(inc => {
-          if (inc && inc.name) addIncRow(inc.name, inc.qty || '');
-        });
-      } else if (typeof initialInclusions === 'string' && initialInclusions) {
-        addIncRow(initialInclusions, arguments[2] || '');
-      }
-
-      container.appendChild(flavCard);
-    }
-
-    
-    function normalizeMeasurementUnit(rawUnit) {
-      if (!rawUnit) return 'g';
-      const u = rawUnit.toLowerCase().trim();
-      if (['g', 'gram', 'grams', 'gr', 'gm', 'gms'].includes(u)) return 'g';
-      if (['kg', 'kilo', 'kilos', 'kilogram', 'kilograms'].includes(u)) return 'kg';
-      if (['ml', 'mls', 'millilitre', 'millilitres', 'milliliter', 'milliliters'].includes(u)) return 'ml';
-      if (['l', 'litre', 'litres', 'liter', 'liters'].includes(u)) return 'L';
-      if (['tsp', 'tsps', 'teaspoon', 'teaspoons'].includes(u)) return 'tsp';
-      if (['tbsp', 'tbsps', 'tablespoon', 'tablespoons'].includes(u)) return 'tbsp';
-      if (['oz', 'ounce', 'ounces'].includes(u)) return 'oz';
-      if (['lb', 'lbs', 'pound', 'pounds'].includes(u)) return 'lb';
-      if (['egg', 'eggs', 'unit', 'units', 'item', 'items', 'piece', 'pieces', 'pinch', 'pinches', 'drop', 'drops'].includes(u)) return 'units';
-      return rawUnit.trim();
-    }
-
-    function robustParseIngredientLine(rawLine) {
-      if (!rawLine) return null;
-      let line = String(rawLine).trim();
-      if (!line) return null;
-
-      // Remove leading bullet points, asterisks, or numbered list markers (e.g. "1. ", "2) ") without stripping standalone numbers
-      line = line.replace(/^[•*–—\-]\s*|^\d+[\.\)]\s+/, '').trim();
-      if (!line) return null;
-
-      const unitPattern = '(?:grams?|gms?|gr|kg|kilograms?|kilos?|millilitres?|milliliters?|mls?|litres?|liters?|l|teaspoons?|tsps?|tablespoons?|tbsps?|ounces?|oz|pounds?|lbs?|units?|items?|eggs?|pieces?|pinches?|drops?|g)';
-
-      // 1. Separators: colon (:), tab (\t), or isolated space-dash (" - ")
-      for (const sep of [':', '\t', ' - ']) {
-        if (line.includes(sep)) {
-          const parts = line.split(sep);
-          const namePart = parts[0].trim();
-          const rest = parts.slice(1).join(sep).trim();
-          const m = rest.match(new RegExp('^([0-9]+(?:\\.[0-9]+)?)\\s*(' + unitPattern + ')?$', 'i'));
-          if (m && namePart) {
-            const qty = parseFloat(m[1]) || 0;
-            const unit = normalizeMeasurementUnit(m[2] || 'g');
-            if (qty > 0) return { name: namePart, qty, unit };
-          }
-        }
-      }
-
-      // 2. Trailing quantity: "Gluten-Free Oats 420g", "Lemon Juice 2.5ml", "Butter 200 grams"
-      const rxEnd = new RegExp('^(.*?)\\s+([0-9]+(?:\\.[0-9]+)?)\\s*(' + unitPattern + ')?$', 'i');
-      const mEnd = line.match(rxEnd);
-      if (mEnd) {
-        const namePart = mEnd[1].replace(/[:]/g, '').trim();
-        const qty = parseFloat(mEnd[2]) || 0;
-        const unit = normalizeMeasurementUnit(mEnd[3] || 'g');
-        if (namePart && qty > 0) return { name: namePart, qty, unit };
-      }
-
-      // 3. Leading quantity: "420g Gluten-Free Oats", "200 grams of Butter", "2.5 ml Lemon Juice"
-      const rxStart = new RegExp('^([0-9]+(?:\\.[0-9]+)?)\\s*(' + unitPattern + ')?\\s*(?:of\\s+)?(.*)$', 'i');
-      const mStart = line.match(rxStart);
-      if (mStart) {
-        const qty = parseFloat(mStart[1]) || 0;
-        const unit = normalizeMeasurementUnit(mStart[2] || 'g');
-        const namePart = mStart[3].replace(/[:]/g, '').trim();
-        if (namePart && qty > 0) return { name: namePart, qty, unit };
-      }
-
-      // 4. Catch-all fallback: extracts numbers and unit anywhere in the line
-      const rxAnywhere = new RegExp('([0-9]+(?:\\.[0-9]+)?)\\s*(' + unitPattern + ')?', 'i');
-      const mAny = line.match(rxAnywhere);
-      if (mAny) {
-        const qty = parseFloat(mAny[1]) || 0;
-        const unit = normalizeMeasurementUnit(mAny[2] || 'g');
-        const namePart = line.replace(mAny[0], '').replace(/[:–—]/g, ' ').replace(/\\s+/g, ' ').trim();
-        if (namePart && qty > 0) return { name: namePart, qty, unit };
-      }
-
-      // 5. Bare ingredient name fallback (e.g. "Pinch of Salt", "Vanilla Pod")
-      return { name: line.replace(/[:]/g, '').trim(), qty: 1, unit: 'units' };
-    }
-
-    function parseTinIngredientsText(rawText) {
-      const lines = (rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      const list = [];
-      lines.forEach(line => {
-        const parsed = robustParseIngredientLine(line);
-        if (parsed && parsed.name) {
-          list.push(parsed);
-        }
-      });
-      return list;
-    }
-
-    function submitNewRecipe() {
+function submitNewRecipe() {
       const name = document.getElementById('newRecName').value.trim();
       if (!name) return alert('Please enter a recipe name.');
 
@@ -9888,19 +8891,38 @@ Cool completely before slicing.</textarea>
     function submitNewIngredient() {
       const name = document.getElementById('newIngName').value.trim();
       if (!name) return alert('Name required');
+      const catSelect = document.getElementById('newIngCategory');
+      const chosenCat = (catSelect && catSelect.value) ? catSelect.value : autoDetectIngredientCategory(name);
+
       const incomingItem = {
         id: 'ing_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
         name: name,
+        category: chosenCat,
         stock: parseFloat(document.getElementById('newIngStock').value) || 0,
-        unit: document.getElementById('newIngUnit').value.trim() || 'g',
+        unit: normalizeUnitToken(document.getElementById('newIngUnit').value.trim() || 'g'),
         packPrice: parseFloat(document.getElementById('newIngPackPrice').value) || 0,
-        packSize: Math.max(0.01, parseFloat(document.getElementById('newIngPackSize').value) || 100),
+        packSize: Math.max(0.001, parseFloat(document.getElementById('newIngPackSize').value) || 100),
         threshold: parseFloat(document.getElementById('newIngThreshold').value) || 500,
         hasExplicitStock: true,
         hasExplicitThreshold: true
       };
+
+      const match = findMatchingInventoryItem(name);
       closeNewItemModal();
-      enqueueIngredientsWithDuplicateCheck([incomingItem], { source: 'single' });
+      if (match) {
+        currentDuplicatePair = {
+          incoming: incomingItem,
+          existing: match,
+          remainingCount: 0
+        };
+        openDuplicateIngredientModal(incomingItem, match, 0);
+      } else {
+        inventory.push(incomingItem);
+        syncToFirebase();
+        renderInventory();
+        renderLowStockOnly();
+        renderActiveRecipe();
+      }
     }
 
     window.addEventListener('DOMContentLoaded', () => {
