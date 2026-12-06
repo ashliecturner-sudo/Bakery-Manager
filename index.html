@@ -1256,35 +1256,44 @@
   <!-- MODAL: ADD NEW INGREDIENT -->
   <div id="newIngModal" class="hidden fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl border border-stone-200">
-      <h3 class="text-base font-bold text-stone-900 font-serif-title">+ Add New Ingredient</h3>
+      <div>
+        <h3 class="text-base font-bold text-stone-900 font-serif-title">+ Add New Ingredient</h3>
+        <p class="text-[11px] text-stone-500 mt-0.5">Enter quantities in your buying unit (e.g. kg, L, g, ml, or units).</p>
+      </div>
       <div class="space-y-3 text-xs">
         <div>
           <label for="newIngName" class="block font-bold text-stone-700 mb-1">Ingredient Name</label>
-          <input type="text" id="newIngName" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" placeholder="e.g. White Chocolate Chips">
+          <input type="text" id="newIngName" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" placeholder="e.g. Callebaut Chocolate / Vegetable Oil">
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
-            <label for="newIngStock" class="block font-bold text-stone-700 mb-1">Starting Stock</label>
-            <input type="number" id="newIngStock" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="1000">
+            <label for="newIngUnit" class="block font-bold text-stone-700 mb-1">Buying / Stock Unit</label>
+            <select id="newIngUnit" class="w-full border border-stone-300 bg-amber-50/50 rounded-lg p-2 font-bold outline-none">
+              <option value="kg">kg (Kilograms)</option>
+              <option value="g">g (Grams)</option>
+              <option value="L">L (Litres)</option>
+              <option value="ml">ml (Millilitres)</option>
+              <option value="units">units (Each / Eggs)</option>
+            </select>
           </div>
           <div>
-            <label for="newIngUnit" class="block font-bold text-stone-700 mb-1">Unit</label>
-            <input type="text" id="newIngUnit" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="g">
+            <label for="newIngStock" class="block font-bold text-stone-700 mb-1">Starting Stock</label>
+            <input type="number" step="any" min="0" id="newIngStock" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="1">
           </div>
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label for="newIngPackPrice" class="block font-bold text-stone-700 mb-1">Pack Price (£)</label>
-            <input type="number" step="0.01" id="newIngPackPrice" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="1.00">
+            <input type="number" step="0.01" min="0" id="newIngPackPrice" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="10.00">
           </div>
           <div>
-            <label for="newIngPackSize" class="block font-bold text-stone-700 mb-1">Pack Size (in unit)</label>
-            <input type="number" step="0.01" id="newIngPackSize" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="100">
+            <label for="newIngPackSize" class="block font-bold text-stone-700 mb-1">Pack Size (in selected unit)</label>
+            <input type="number" step="any" min="0.001" id="newIngPackSize" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="2.5">
           </div>
         </div>
         <div>
-          <label for="newIngThreshold" class="block font-bold text-stone-700 mb-1">Low Alert Threshold</label>
-          <input type="number" id="newIngThreshold" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="500">
+          <label for="newIngThreshold" class="block font-bold text-stone-700 mb-1">Low Alert Threshold (in selected unit)</label>
+          <input type="number" step="any" min="0" id="newIngThreshold" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none" value="0.5">
         </div>
       </div>
       <div class="flex justify-end gap-2 pt-2 border-t">
@@ -2053,13 +2062,43 @@ Cool completely before slicing.</textarea>
       return Number.isInteger(num) ? `${num}%` : `${num.toFixed(1)}%`;
     }
 
-    function getIngredientUnitCost(ingName) {
-      const inv = inventory.find(i => i.name.toLowerCase() === ingName.toLowerCase());
+    const STOCK_UNIT_OPTIONS = ['kg', 'g', 'L', 'ml', 'units'];
+
+    function normalizeUnitToken(u) {
+      const clean = String(u || 'g').trim().toLowerCase();
+      if (clean === 'kg' || clean === 'kgs' || clean === 'kilogram' || clean === 'kilograms' || clean === 'kilo') return 'kg';
+      if (clean === 'g' || clean === 'gm' || clean === 'gms' || clean === 'gram' || clean === 'grams') return 'g';
+      if (clean === 'l' || clean === 'lt' || clean === 'lts' || clean === 'litre' || clean === 'litres' || clean === 'liter' || clean === 'liters') return 'L';
+      if (clean === 'ml' || clean === 'mls' || clean === 'millilitre' || clean === 'millilitres' || clean === 'milliliter' || clean === 'milliliters') return 'ml';
+      if (clean === 'unit' || clean === 'units' || clean === 'each' || clean === 'ea' || clean === 'egg' || clean === 'eggs' || clean === 'pc' || clean === 'pcs') return 'units';
+      return String(u || 'g').trim() || 'g';
+    }
+
+    function convertQuantityBetweenUnits(qty, fromUnit, toUnit) {
+      const val = parseFloat(qty) || 0;
+      const f = normalizeUnitToken(fromUnit);
+      const t = normalizeUnitToken(toUnit);
+      if (f === t) return val;
+      if (f === 'kg' && t === 'g') return val * 1000;
+      if (f === 'g' && t === 'kg') return val / 1000;
+      if (f === 'L' && t === 'ml') return val * 1000;
+      if (f === 'ml' && t === 'L') return val / 1000;
+      return null;
+    }
+
+    function getIngredientUnitCost(ingName, recipeUnit = null) {
+      const inv = inventory.find(i => i.name.toLowerCase() === String(ingName || '').toLowerCase());
       if (!inv) return 0;
       const price = parseFloat(inv.packPrice) || 0;
       const size = parseFloat(inv.packSize) || 0;
-      if (size <= 0) return 0;
-      return price / size;
+      if (size <= 0 || price <= 0) return 0;
+      const costPerStockUnit = price / size;
+      if (!recipeUnit) return costPerStockUnit;
+      const convertedOneRecipeUnitInStockUnit = convertQuantityBetweenUnits(1, recipeUnit, inv.unit);
+      if (convertedOneRecipeUnitInStockUnit !== null) {
+        return costPerStockUnit * convertedOneRecipeUnitInStockUnit;
+      }
+      return costPerStockUnit;
     }
 
 
@@ -2459,7 +2498,7 @@ Cool completely before slicing.</textarea>
       const activeBaseIngredients = getEffectiveTinIngredients(chosenFlav, tin);
       activeBaseIngredients.forEach((ing, ingIdx) => {
         const stockObj = inventory.find(i => i.name.toLowerCase() === ing.name.toLowerCase());
-        const lineCost = (parseFloat(ing.qty) || 0) * getIngredientUnitCost(ing.name);
+        const lineCost = (parseFloat(ing.qty) || 0) * getIngredientUnitCost(ing.name, ing.unit);
         ingredientsTotalCost += lineCost;
 
         const tr = document.createElement('tr');
@@ -2477,7 +2516,7 @@ Cool completely before slicing.</textarea>
 
       const inclusions = getFlavourInclusions(chosenFlav, rec, tin);
       inclusions.forEach((inc, incIdx) => {
-        const incCost = (parseFloat(inc.qty) || 0) * getIngredientUnitCost(inc.name);
+        const incCost = (parseFloat(inc.qty) || 0) * getIngredientUnitCost(inc.name, inc.unit);
         ingredientsTotalCost += incCost;
         const stockObj = inventory.find(i => i.name.toLowerCase() === inc.name.toLowerCase());
         const trF = document.createElement('tr');
@@ -2743,11 +2782,11 @@ Cool completely before slicing.</textarea>
         const chosenFlav = rec.flavours.find(f => f.name === fSel.value) || rec.flavours[0];
         const tin = rec.tinSizes[activeTinIdx] || rec.tinSizes[0];
         tin.ingredients.forEach(ing => {
-          ingCostBake += (parseFloat(ing.qty) || 0) * getIngredientUnitCost(ing.name);
+          ingCostBake += (parseFloat(ing.qty) || 0) * getIngredientUnitCost(ing.name, ing.unit);
         });
         const inclusions = getFlavourInclusions(chosenFlav, rec, tin);
         inclusions.forEach(inc => {
-          ingCostBake += (parseFloat(inc.qty) || 0) * getIngredientUnitCost(inc.name);
+          ingCostBake += (parseFloat(inc.qty) || 0) * getIngredientUnitCost(inc.name, inc.unit);
         });
       }
 
@@ -7765,16 +7804,22 @@ Cool completely before slicing.</textarea>
       const tinCount = Math.max(1, parseInt(multInput ? multInput.value : '1') || 1);
 
       list.forEach(item => {
-        const totalDeduct = (parseFloat(item.qty) || 0) * tinCount;
+        const rawTotalDeduct = (parseFloat(item.qty) || 0) * tinCount;
         const invItem = inventory.find(i => i.name.toLowerCase() === item.name.toLowerCase());
-        const curr = invItem ? invItem.stock : 0;
-        const after = curr - totalDeduct;
+        const convertedDeduct = invItem ? convertQuantityBetweenUnits(rawTotalDeduct, item.unit, invItem.unit) : null;
+        const deductInStockUnit = convertedDeduct !== null ? convertedDeduct : rawTotalDeduct;
+        const stockUnitLabel = invItem ? invItem.unit : (item.unit || 'g');
+        const curr = invItem ? (parseFloat(invItem.stock) || 0) : 0;
+        const after = Math.round((curr - deductInStockUnit) * 1000) / 1000;
+        const deductDisplay = convertedDeduct !== null && normalizeUnitToken(item.unit) !== normalizeUnitToken(stockUnitLabel)
+          ? `-${Math.round(deductInStockUnit * 1000) / 1000} ${stockUnitLabel} <span class="text-[10px] text-stone-500">(${rawTotalDeduct}${item.unit})</span>`
+          : `-${rawTotalDeduct} ${item.unit || stockUnitLabel}`;
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td class="p-2.5 font-semibold text-stone-800">${item.name}</td>
-          <td class="p-2.5 text-red-700 font-bold">-${totalDeduct} ${item.unit} ${tinCount > 1 ? `<span class="text-[10px] text-stone-500">(${tinCount} tins)</span>` : ''}</td>
-          <td class="p-2.5 text-stone-600">${curr} ${item.unit}</td>
-          <td class="p-2.5 font-bold ${after < 0 ? 'text-red-600' : 'text-stone-800'}">${after} ${item.unit}</td>
+          <td class="p-2.5 text-red-700 font-bold">${deductDisplay} ${tinCount > 1 ? `<span class="text-[10px] text-stone-500">(${tinCount} tins)</span>` : ''}</td>
+          <td class="p-2.5 text-stone-600">${curr} ${stockUnitLabel}</td>
+          <td class="p-2.5 font-bold ${after < 0 ? 'text-red-600' : 'text-stone-800'}">${after} ${stockUnitLabel}</td>
           <td class="p-2.5">${after < 0 ? '<span class="text-red-700 font-bold">⚠️ Low</span>' : '<span class="text-emerald-700 font-bold">OK</span>'}</td>
         `;
         tbody.appendChild(tr);
@@ -7796,7 +7841,13 @@ Cool completely before slicing.</textarea>
 
       list.forEach(item => {
         const invItem = inventory.find(i => i.name.toLowerCase() === item.name.toLowerCase());
-        if (invItem) invItem.stock = Math.max(0, invItem.stock - ((parseFloat(item.qty) || 0) * tinCount));
+        if (invItem) {
+          const perTinQty = parseFloat(item.qty) || 0;
+          const rawTotalDeduct = perTinQty * tinCount;
+          const convertedDeduct = convertQuantityBetweenUnits(rawTotalDeduct, item.unit, invItem.unit);
+          const deductAmt = convertedDeduct !== null ? convertedDeduct : rawTotalDeduct;
+          invItem.stock = Math.max(0, Math.round(((parseFloat(invItem.stock) || 0) - deductAmt) * 1000) / 1000);
+        }
       });
 
       const bakedName = `${flav.name} ${rec.name} Slices`;
@@ -7830,8 +7881,16 @@ Cool completely before slicing.</textarea>
       filteredInv.forEach(item => {
         const isLow = item.stock <= item.threshold;
         const packPrice = parseFloat(item.packPrice) || 0;
-        const packSize = parseFloat(item.packSize) || 100;
+        const packSize = parseFloat(item.packSize) || 1;
         const unitCost = packSize > 0 ? packPrice / packSize : 0;
+        const currentUnit = normalizeUnitToken(item.unit || 'g');
+        const opts = [...new Set([...STOCK_UNIT_OPTIONS, currentUnit])];
+        const unitSelectHtml = `
+          <select aria-label="Unit for ${item.name}" onchange="updateIngredientUnit('${item.id}', this.value)" class="border border-stone-300 bg-stone-50 rounded px-1.5 py-1 text-xs font-bold text-stone-800 outline-none focus:ring-2 focus:ring-amber-500">
+            ${opts.map(u => `<option value="${u}" ${u === currentUnit ? 'selected' : ''}>${u}</option>`).join('')}
+          </select>
+        `;
+        const quickStep = (currentUnit === 'kg' || currentUnit === 'L') ? 1 : (currentUnit === 'units' ? 6 : 500);
 
         const tr = document.createElement('tr');
         tr.className = "hover:bg-stone-50 transition";
@@ -7840,7 +7899,7 @@ Cool completely before slicing.</textarea>
           <td class="p-3">
             <div class="flex items-center gap-1.5">
               <input type="number" step="any" value="${item.stock}" onchange="updateStock('${item.id}', this.value)" class="w-24 border border-stone-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-amber-500">
-              <span class="text-xs text-stone-500 font-medium">${item.unit}</span>
+              ${unitSelectHtml}
             </div>
           </td>
           <td class="p-3">
@@ -7851,18 +7910,18 @@ Cool completely before slicing.</textarea>
           </td>
           <td class="p-3">
             <div class="flex items-center gap-1">
-              <input type="number" step="any" min="0.01" value="${packSize}" onchange="updateIngredientPricing('${item.id}', null, this.value)" class="w-20 border border-stone-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-amber-500">
-              <span class="text-xs text-stone-500 font-medium">${item.unit}</span>
+              <input type="number" step="any" min="0.001" value="${packSize}" onchange="updateIngredientPricing('${item.id}', null, this.value)" class="w-20 border border-stone-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-amber-500">
+              <span class="text-xs text-stone-600 font-bold">${currentUnit}</span>
             </div>
           </td>
-          <td class="p-3 text-xs font-bold text-stone-700">${formatGBP(unitCost)} / ${item.unit}</td>
+          <td class="p-3 text-xs font-bold text-stone-700">${formatGBP(unitCost)} / ${currentUnit}</td>
           <td class="p-3 text-xs">
             <span class="px-2.5 py-0.5 rounded-full font-bold ${isLow ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}">
               ${isLow ? 'Reorder Needed' : 'In Stock'}
             </span>
           </td>
           <td class="p-3 text-right">
-            <button type="button" onclick="quickAddStock('${item.id}', 500)" class="text-xs bg-stone-100 hover:bg-stone-200 border border-stone-300 px-2.5 py-1 rounded font-bold text-stone-700 transition">+500</button>
+            <button type="button" onclick="quickAddStock('${item.id}', ${quickStep})" class="text-xs bg-stone-100 hover:bg-stone-200 border border-stone-300 px-2.5 py-1 rounded font-bold text-stone-700 transition">+${quickStep}${currentUnit}</button>
             <button type="button" onclick="deleteStockItem('${item.id}')" class="text-xs text-red-600 hover:text-red-800 ml-2 font-medium">Delete</button>
           </td>
         `;
@@ -7871,11 +7930,39 @@ Cool completely before slicing.</textarea>
       updateLowStockBadge();
     }
 
+    function updateIngredientUnit(id, nextUnit) {
+      const item = inventory.find(i => i.id === id);
+      if (!item) return;
+      const oldUnit = normalizeUnitToken(item.unit || 'g');
+      const newUnit = normalizeUnitToken(nextUnit || 'g');
+      if (oldUnit === newUnit) return;
+
+      const convertedStock = convertQuantityBetweenUnits(item.stock, oldUnit, newUnit);
+      const convertedPackSize = convertQuantityBetweenUnits(item.packSize, oldUnit, newUnit);
+      const convertedThreshold = convertQuantityBetweenUnits(item.threshold, oldUnit, newUnit);
+
+      if (convertedStock !== null) {
+        item.stock = Math.round(convertedStock * 1000) / 1000;
+      }
+      if (convertedPackSize !== null && convertedPackSize > 0) {
+        item.packSize = Math.round(convertedPackSize * 1000) / 1000;
+      }
+      if (convertedThreshold !== null) {
+        item.threshold = Math.round(convertedThreshold * 1000) / 1000;
+      }
+      item.unit = newUnit;
+
+      syncToFirebase();
+      renderInventory();
+      renderLowStockOnly();
+      renderActiveRecipe();
+    }
+
     function updateIngredientPricing(id, newPrice, newSize) {
       const item = inventory.find(i => i.id === id);
       if (!item) return;
       if (newPrice !== null) item.packPrice = Math.max(0, parseFloat(newPrice) || 0);
-      if (newSize !== null) item.packSize = Math.max(0.01, parseFloat(newSize) || 100);
+      if (newSize !== null) item.packSize = Math.max(0.001, parseFloat(newSize) || 1);
       syncToFirebase();
       renderInventory();
       renderActiveRecipe();
@@ -7895,7 +7982,7 @@ Cool completely before slicing.</textarea>
     function quickAddStock(id, amt) {
       const item = inventory.find(i => i.id === id);
       if (item) {
-        item.stock += amt;
+        item.stock = Math.round(((parseFloat(item.stock) || 0) + (parseFloat(amt) || 0)) * 1000) / 1000;
         syncToFirebase();
         renderInventory();
         renderLowStockOnly();
