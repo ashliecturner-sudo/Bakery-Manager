@@ -2664,12 +2664,15 @@ Cool completely before slicing.</textarea>
       if (nameInp) nameInp.value = inp.value.trim();
     }
 
-    function addNewRecipeTinBlock() {
+    function addNewRecipeTinBlock(presetName, presetSlices, presetIngsText) {
       const c = document.getElementById('newRecTinsContainer');
       if (!c) return;
       const tinOptions = getAvailableTinSizeOptions();
-      const initialTin = tinOptions[0] || '2lb loaf tin';
-      const optionsHtml = tinOptions.map(nm => `<option value="${nm.replace(/"/g, '&quot;')}" ${nm === initialTin ? 'selected' : ''}>${nm}</option>`).join('');
+      const targetName = (presetName && String(presetName).trim()) || tinOptions[0] || '2lb loaf tin';
+      const isKnown = tinOptions.some(opt => opt.toLowerCase() === targetName.toLowerCase());
+      const selectedValue = isKnown ? (tinOptions.find(opt => opt.toLowerCase() === targetName.toLowerCase()) || targetName) : '__custom__';
+
+      const optionsHtml = tinOptions.map(nm => `<option value="${nm.replace(/"/g, '&quot;')}" ${nm.toLowerCase() === selectedValue.toLowerCase() ? 'selected' : ''}>${nm}</option>`).join('');
 
       const div = document.createElement('div');
       div.className = 'new-rec-tin-block p-3 bg-white border border-stone-200 rounded-lg space-y-2';
@@ -2677,13 +2680,13 @@ Cool completely before slicing.</textarea>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
           <select onchange="handleNewRecTinDropdownChange(this)" class="new-rec-tin-select sm:col-span-2 border border-stone-300 bg-amber-50/40 rounded p-1.5 font-bold text-stone-900">
             ${optionsHtml}
-            <option value="__custom__">+ Add New Tin Size...</option>
+            <option value="__custom__" ${selectedValue === '__custom__' ? 'selected' : ''}>+ Add New Tin Size...</option>
           </select>
-          <input type="number" class="new-rec-tin-items border border-stone-300 rounded p-1.5 font-bold" value="1" min="1" placeholder="Slices">
+          <input type="number" class="new-rec-tin-items border border-stone-300 rounded p-1.5 font-bold" value="${presetSlices || 1}" min="1" placeholder="Slices">
         </div>
-        <input type="text" oninput="syncNewRecCustomTinName(this)" class="new-rec-tin-custom-name hidden w-full border border-amber-400 bg-white rounded p-1.5 font-bold text-xs" placeholder="Enter new tin size name (e.g. 1lb loaf tin)">
-        <input type="hidden" class="new-rec-tin-name" value="${initialTin.replace(/"/g, '&quot;')}">
-        <textarea rows="3" class="new-rec-tin-ings w-full border border-stone-300 rounded p-1.5 font-mono text-[11px]" placeholder="456g butter&#10;546ml double cream"></textarea>
+        <input type="text" oninput="syncNewRecCustomTinName(this)" value="${selectedValue === '__custom__' ? targetName.replace(/"/g, '&quot;') : ''}" class="new-rec-tin-custom-name ${selectedValue === '__custom__' ? '' : 'hidden'} w-full border border-amber-400 bg-white rounded p-1.5 font-bold text-xs" placeholder="Enter new tin size name (e.g. 1lb loaf tin)">
+        <input type="hidden" class="new-rec-tin-name" value="${targetName.replace(/"/g, '&quot;')}">
+        <textarea rows="3" class="new-rec-tin-ings w-full border border-stone-300 rounded p-1.5 font-mono text-[11px]" placeholder="456g butter&#10;546ml double cream">${(presetIngsText || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</textarea>
       `;
       c.appendChild(div);
     }
@@ -2727,14 +2730,27 @@ Cool completely before slicing.</textarea>
       const ta = document.getElementById('recipePasteTextArea');
       if (ta) ta.value = '';
     }
+
     function parsePastedRecipeText() {
-      const panel = document.getElementById('recipeImportReviewPanel');
-      if (panel) panel.classList.remove('hidden');
+      const ta = document.getElementById('recipePasteTextArea');
+      const rawText = (ta ? ta.value : '').trim();
+      if (!rawText) {
+        return alert('Please paste your Google Sheet or recipe text into the box first.');
+      }
+
+      const parsed = parseSingleRecipeDocument(rawText, 'Imported Google Sheet Recipe');
+      if (!parsed || !parsed.tins || parsed.tins.length === 0) {
+        return alert('Could not identify any ingredient or tin rows. Please check your pasted text.');
+      }
+
+      openRecipeEditModalWithData(parsed);
     }
+
     function clearStagedImportedRecipes() {
       const panel = document.getElementById('recipeImportReviewPanel');
       if (panel) panel.classList.add('hidden');
     }
+
     function confirmImportedPdfRecipes() {
       clearStagedImportedRecipes();
       closeRecipeUploadModal();
@@ -3281,11 +3297,16 @@ Cool completely before slicing.</textarea>
       const text = String(rawText || '').trim();
       const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
-      const cleanName = (fileName || 'New Recipe')
-        .replace(/\.(pdf|docx|txt|gdoc)$/i, '')
+      let cleanName = (fileName || 'New Recipe')
+        .replace(/\.(pdf|docx|txt|gdoc|xlsx|csv)$/i, '')
         .replace(/[_-]+/g, ' ')
         .replace(/\bRecipe Sheet\b/i, '')
         .trim();
+
+      // Look for a title in line 1 if it has no numbers/delimiters
+      if (lines.length > 0 && !/\d/.test(lines[0]) && !/\t|\||:/.test(lines[0])) {
+        cleanName = lines[0].trim();
+      }
 
       // Oven Temp & Bake Time
       let ovenTemp = '160°C Fan';
@@ -3296,7 +3317,7 @@ Cool completely before slicing.</textarea>
       const timeMatch = text.match(/(\d+\s*(?:-|–|to)?\s*\d*\s*(?:mins?|minutes?|hrs?|hours?))/i);
       if (timeMatch) bakeTime = timeMatch[1].trim();
 
-      // Separate Table Section vs Method vs Baking Notes
+      // Separate table lines, method steps, notes
       const tableLines = [];
       const stepLines = [];
       const noteLines = [];
@@ -3321,70 +3342,114 @@ Cool completely before slicing.</textarea>
         }
       }
 
-      // Check for multi-column tin table matrix (e.g. 4" Round, 6" Round, 8" Round, 9x14 Tray)
-      const detectedTins = [];
-      const tinHeaderRegex = /(\d+["”'](?:\s*x\s*\d+["”'])?\s*(?:Round|Square|Tray|Loaf|Tin|Deep)?(?:\s*\([^)]+\))?)/gi;
-      let headerLineIdx = -1;
+      // Detect multi-column sheet headers (tab, pipe, or multiple spaces)
+      let headerRowIdx = -1;
+      let detectedHeaders = [];
 
-      for (let i = 0; i < Math.min(tableLines.length, 12); i++) {
-        const matches = tableLines[i].match(tinHeaderRegex);
-        if (matches && matches.length >= 2) {
-          matches.forEach(m => {
-            const clean = m.trim();
-            if (!detectedTins.includes(clean)) detectedTins.push(clean);
-          });
-          headerLineIdx = i;
+      for (let i = 0; i < Math.min(tableLines.length, 10); i++) {
+        const row = tableLines[i];
+        // Split by tab, pipe, or 2+ spaces
+        const parts = row.split(/\t+|\s*\|\s*|\s{2,}/).map(p => p.trim()).filter(Boolean);
+        if (parts.length >= 2) {
+          // Check if at least one column looks like a tin or batch or numeric specification
+          const hasTinHeader = parts.some((p, colIdx) => colIdx > 0 && (/tin|tray|round|square|loaf|batch|\d+["”']|size|x\d+/i.test(p) || /slices?/i.test(p)));
+          if (hasTinHeader) {
+            headerRowIdx = i;
+            detectedHeaders = parts;
+            break;
+          }
+        }
+      }
+
+      // If no explicit tin keyword found, but table has 2+ columns across multiple rows
+      if (headerRowIdx === -1) {
+        for (let i = 0; i < Math.min(tableLines.length, 5); i++) {
+          const parts = tableLines[i].split(/\t+|\s*\|\s*/).map(p => p.trim()).filter(Boolean);
+          if (parts.length >= 2 && !/^[0-9]/.test(parts[0])) {
+            // Check if next row has quantities in those positions
+            if (i + 1 < tableLines.length) {
+              const nextParts = tableLines[i + 1].split(/\t+|\s*\|\s*/).map(p => p.trim()).filter(Boolean);
+              if (nextParts.length >= 2 && /[0-9]/.test(nextParts[1])) {
+                headerRowIdx = i;
+                detectedHeaders = parts;
+                break;
+              }
+            }
+          }
         }
       }
 
       const tinsList = [];
 
-      if (detectedTins.length >= 2) {
-        // Multi-tin matrix found!
-        detectedTins.forEach(tName => {
+      if (headerRowIdx !== -1 && detectedHeaders.length >= 2) {
+        // Multi-column tin layout found!
+        const tinColNames = detectedHeaders.slice(1);
+        tinColNames.forEach((colName, cIdx) => {
+          const cleanCol = colName.replace(/^[•\-\*]\s*/, '').trim() || `Tin ${cIdx + 1}`;
           tinsList.push({
-            name: tName,
-            slicesPerBake: /tray/i.test(tName) ? 20 : (/10["”']/i.test(tName) ? 24 : 16),
+            name: cleanCol,
+            slicesPerBake: /tray/i.test(cleanCol) ? 20 : (/loaf/i.test(cleanCol) ? 12 : 16),
             ingredients: []
           });
         });
 
-        for (let i = headerLineIdx + 1; i < tableLines.length; i++) {
+        for (let i = headerRowIdx + 1; i < tableLines.length; i++) {
           const row = tableLines[i];
-          if (/^(component|ingredient|weights?|table)/i.test(row)) continue;
+          if (/^(component|ingredient|weights?|table|items?)/i.test(row)) continue;
 
-          // Split row by pipes, multiple spaces, or tabs
-          let parts = row.split(/\s*\|\s*|\s{2,}|\t+/).map(p => p.trim()).filter(Boolean);
+          const parts = row.split(/\t+|\s*\|\s*/).map(p => p.trim());
           if (parts.length < 2) continue;
 
           const ingName = parts[0].replace(/^[•\-\*]\s*/, '').trim();
-          const colValues = parts.slice(1);
+          if (!ingName) continue;
 
+          const colValues = parts.slice(1);
           colValues.forEach((val, cIdx) => {
             if (cIdx < tinsList.length) {
-              const cleanVal = val.replace(/,/g, '').trim();
+              const cleanVal = (val || '').replace(/,/g, '').trim();
+              if (!cleanVal) return;
               const m = cleanVal.match(/^([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)$/);
-              if (m && ingName) {
+              if (m) {
                 tinsList[cIdx].ingredients.push({
                   name: ingName,
                   qty: parseFloat(m[1]) || 0,
-                  unit: m[2].toLowerCase() || 'units'
+                  unit: m[2].toLowerCase() || 'g'
                 });
+              } else {
+                // If value is just text or has leading unit
+                const m2 = cleanVal.match(/([0-9]+(?:\.[0-9]+)?)/);
+                if (m2) {
+                  tinsList[cIdx].ingredients.push({
+                    name: ingName,
+                    qty: parseFloat(m2[1]) || 0,
+                    unit: 'g'
+                  });
+                }
               }
             }
           });
         }
       } else {
-        // Fallback: standard recipe with single tin
+        // Fallback: single column or list of ingredients
         const singleIngs = [];
         for (const line of tableLines) {
-          const m = line.match(/^([•\-\*]?\s*)(.+?)(?::\s*|\s+-\s+|\s{2,})([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)$/);
+          const m = line.match(/^([•\-\*]?\s*)(.+?)(?::\s*|\s+-\s+|\s{2,}|\t+)([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)$/);
           if (m) {
             singleIngs.push({
               name: m[2].trim(),
               qty: parseFloat(m[3]) || 0,
               unit: m[4].toLowerCase() || 'g'
             });
+          } else {
+            // Also test leading qty (e.g. "456g butter")
+            const leading = line.match(/^([0-9]+(?:\.[0-9]+)?)\s*(kg|g|ml|l|units|unit|each)?\s+(.+)$/i);
+            if (leading) {
+              singleIngs.push({
+                name: leading[3].trim(),
+                qty: parseFloat(leading[1]) || 0,
+                unit: (leading[2] || 'g').toLowerCase()
+              });
+            }
           }
         }
         tinsList.push({
