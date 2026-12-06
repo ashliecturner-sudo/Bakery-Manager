@@ -1650,7 +1650,7 @@ Cool completely before slicing.</textarea>
             </div>
             <button type="button" onclick="addFlavourBaseIngredientRow()" class="bg-stone-800 hover:bg-stone-700 text-white px-2.5 py-1 rounded-lg font-bold text-[11px]">+ Base Ingredient</button>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white border border-amber-200 rounded-xl p-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-white border border-amber-200 rounded-xl p-2.5">
             <div>
               <label for="addFlavTinNameInput" class="block font-bold text-stone-700 mb-1">Selected Tin Name</label>
               <input type="text" id="addFlavTinNameInput" class="w-full border border-stone-300 rounded-lg p-1.5 bg-stone-50 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 9-inch Square Tray Bake">
@@ -1658,6 +1658,10 @@ Cool completely before slicing.</textarea>
             <div>
               <label for="addFlavSlicesInput" class="block font-bold text-stone-700 mb-1">Yield Slices for Selected Tin</label>
               <input type="number" step="1" min="1" id="addFlavSlicesInput" oninput="snapshotCurrentFlavourTinRows(); renderFlavourModalTinTabs();" class="w-full border border-stone-300 rounded-lg p-1.5 bg-stone-50 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="16">
+            </div>
+            <div>
+              <label for="addFlavTinBakeTimeInput" class="block font-bold text-stone-700 mb-1">Bake Time for Selected Tin</label>
+              <input type="text" id="addFlavTinBakeTimeInput" oninput="snapshotCurrentFlavourTinRows(); renderFlavourModalTinTabs();" class="w-full border border-amber-300 rounded-lg p-1.5 bg-amber-50/40 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 25-35 mins">
             </div>
           </div>
           <div id="addFlavTinTabsRow" class="flex flex-wrap gap-1.5"></div>
@@ -5457,6 +5461,11 @@ Cool completely before slicing.</textarea>
         }
       }
 
+      const tinBakeTimeInp = document.getElementById('addFlavTinBakeTimeInput');
+      if (tinBakeTimeInp) {
+        draftTin.bakeTime = tinBakeTimeInp.value.trim();
+      }
+
       const rows = Array.from(document.querySelectorAll('#addFlavBaseIngredientsList .flav-base-ing-row'));
       const updated = [];
       rows.forEach(r => {
@@ -5487,6 +5496,12 @@ Cool completely before slicing.</textarea>
 
       const slicesInp = document.getElementById('addFlavSlicesInput');
       if (slicesInp) slicesInp.value = draftTin.slicesPerBake || 16;
+
+      const tinBakeTimeInp = document.getElementById('addFlavTinBakeTimeInput');
+      if (tinBakeTimeInp) {
+        const fallbackTime = (document.getElementById('addFlavBakeTimeInput')?.value || '').trim();
+        tinBakeTimeInp.value = draftTin.bakeTime || fallbackTime || '';
+      }
     }
 
     function renderFlavourModalInclusionsForActiveTab() {
@@ -5534,7 +5549,8 @@ Cool completely before slicing.</textarea>
         }`;
         const incCount = (t.inclusions || []).filter(i => i.name && (parseFloat(i.qty) || 0) > 0).length;
         const slcCount = t.slicesPerBake || 16;
-        btn.textContent = `${t.name} (${slcCount} slices • ${incCount} inc)`;
+        const timeTag = t.bakeTime ? ` • ${t.bakeTime}` : '';
+        btn.textContent = `${t.name} (${slcCount} slices • ${incCount} inc${timeTag})`;
         btn.onclick = () => {
           snapshotCurrentFlavourTinRows();
           flavourModalActiveTinIdx = idx;
@@ -5554,7 +5570,8 @@ Cool completely before slicing.</textarea>
       const activeDraftTin = flavourModalDraftTins[flavourModalActiveTinIdx];
       const tinLabel = document.getElementById('addFlavTinLabel');
       if (tinLabel && activeDraftTin) {
-        tinLabel.textContent = `${activeDraftTin.name} • ${activeDraftTin.slicesPerBake || 16} slices`;
+        const timePart = activeDraftTin.bakeTime ? ` • ${activeDraftTin.bakeTime}` : '';
+        tinLabel.textContent = `${activeDraftTin.name} • ${activeDraftTin.slicesPerBake || 16} slices${timePart}`;
       }
       const ings = (activeDraftTin && Array.isArray(activeDraftTin.ingredients)) ? activeDraftTin.ingredients : [];
       ings.forEach(ing => {
@@ -5644,9 +5661,28 @@ Cool completely before slicing.</textarea>
           }
         }
 
+        let perTinBakeTime = (t && typeof t.bakeTime === 'string' && t.bakeTime.trim()) ? t.bakeTime.trim() : '';
+        if (!perTinBakeTime && rec.scopeOverrides && typeof rec.scopeOverrides === 'object') {
+          const cleanTinKey = typeof sanitizeFirebaseScopeKey === 'function'
+            ? sanitizeFirebaseScopeKey(tName)
+            : String(tName || 'base').replace(/[\.#$\/\[\]]/g, '-');
+          const flavNameForScope = (targetFlav && targetFlav.name) || (flav && flav.name) || 'Plain / Base';
+          const cleanFlavKey = typeof sanitizeFirebaseScopeKey === 'function'
+            ? sanitizeFirebaseScopeKey(flavNameForScope)
+            : String(flavNameForScope || 'base').replace(/[\.#$\/\[\]]/g, '-');
+          const scopedObj = rec.scopeOverrides[`${cleanTinKey}__${cleanFlavKey}`];
+          if (scopedObj && typeof scopedObj.bakeTime === 'string' && scopedObj.bakeTime.trim()) {
+            perTinBakeTime = scopedObj.bakeTime.trim();
+          }
+        }
+        if (!perTinBakeTime) {
+          perTinBakeTime = (targetFlav && targetFlav.bakeTime) || rec.bakeTime || '';
+        }
+
         return {
           name: tName,
           slicesPerBake: getTinBakeItemsCount(rec, t),
+          bakeTime: perTinBakeTime,
           ingredients: baseIngs,
           inclusions: tinIncs.length > 0 ? tinIncs : [{ name: '', qty: '', unit: 'g' }]
         };
@@ -5726,13 +5762,16 @@ Cool completely before slicing.</textarea>
 
       let updatedStockList = false;
 
-      // Save each tin's slicesPerBake and base ingredients
+      // Save each tin's slicesPerBake, bakeTime, and base ingredients
       if (Array.isArray(rec.tinSizes)) {
         rec.tinSizes.forEach((actualTin, tIdx) => {
           const draftTin = flavourModalDraftTins[tIdx];
           if (!draftTin) return;
           const tinSlices = Math.max(1, parseInt(draftTin.slicesPerBake, 10) || getTinBakeItemsCount(rec, actualTin) || 16);
           actualTin.slicesPerBake = tinSlices;
+          if (typeof draftTin.bakeTime === 'string' && draftTin.bakeTime.trim()) {
+            actualTin.bakeTime = draftTin.bakeTime.trim();
+          }
           if (draftTin.name && draftTin.name.trim()) {
             actualTin.name = draftTin.name.trim();
           }
@@ -5863,18 +5902,22 @@ Cool completely before slicing.</textarea>
         rec.scopeOverrides = {};
       }
       const allTinsForScope = Array.isArray(rec.tinSizes) && rec.tinSizes.length > 0 ? rec.tinSizes : [activeTinObj];
-      allTinsForScope.forEach(tObj => {
+      allTinsForScope.forEach((tObj, tIdx) => {
+        const draftTin = flavourModalDraftTins[tIdx];
+        const perTinTime = (draftTin && typeof draftTin.bakeTime === 'string' && draftTin.bakeTime.trim())
+          ? draftTin.bakeTime.trim()
+          : ((tObj && typeof tObj.bakeTime === 'string' && tObj.bakeTime.trim()) ? tObj.bakeTime.trim() : finalTime);
         const cleanTinKey = typeof sanitizeFirebaseScopeKey === 'function'
           ? sanitizeFirebaseScopeKey(tObj ? tObj.name : 'base')
-          : String((tObj && tObj.name) || 'base').replace(/[\.\#\$\/\[\]]/g, '-');
+          : String((tObj && tObj.name) || 'base').replace(/[\.#$\/\[\]]/g, '-');
         const cleanFlavKey = typeof sanitizeFirebaseScopeKey === 'function'
           ? sanitizeFirebaseScopeKey(cleanName)
-          : String(cleanName || 'base').replace(/[\.\#\$\/\[\]]/g, '-');
+          : String(cleanName || 'base').replace(/[\.#$\/\[\]]/g, '-');
         const sk = `${cleanTinKey}__${cleanFlavKey}`;
         rec.scopeOverrides[sk] = {
           ...(rec.scopeOverrides[sk] || {}),
           ovenTemp: finalOven,
-          bakeTime: finalTime,
+          bakeTime: perTinTime,
           steps: [...finalSteps],
           bakingNotes: finalNotes
         };
