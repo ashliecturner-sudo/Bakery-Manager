@@ -3297,13 +3297,20 @@ Cool completely before slicing.</textarea>
       const text = String(rawText || '').trim();
       const rawLines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
-      let cleanName = 'Imported Recipe';
+      // 1. First line is the title/item name
+      let cleanName = (rawLines[0] || fileName || 'New Recipe')
+        .replace(/\.(pdf|docx|txt|gdoc|xlsx|csv)$/i, '')
+        .replace(/[_-]+/g, ' ')
+        .replace(/\bRecipe Sheet\b/i, '')
+        .trim();
+
+      // 2. Separate sections
+      const tableSectionLines = [];
       const stepLines = [];
       const noteLines = [];
-      const tableLines = [];
       let section = 'table';
 
-      for (let i = 0; i < rawLines.length; i++) {
+      for (let i = 1; i < rawLines.length; i++) {
         const line = rawLines[i];
         if (/^(2\.\s*)?(recipe\s*)?method/i.test(line)) {
           section = 'steps';
@@ -3312,118 +3319,156 @@ Cool completely before slicing.</textarea>
           section = 'notes';
           continue;
         }
+
         if (section === 'steps') {
-          if (!/^step\s*\d+/i.test(line)) stepLines.push(line);
+          if (!/^step\s*\d+/i.test(line) && !/^\d+\.\s+/.test(line)) {
+            stepLines.push(line.replace(/^[•\-\*]\s*/, '').trim());
+          } else {
+            stepLines.push(line.replace(/^\d+\.\s*/, '').trim());
+          }
         } else if (section === 'notes') {
           noteLines.push(line);
         } else {
-          tableLines.push(line);
+          tableSectionLines.push(line);
         }
       }
 
-      // Detect header row (e.g. "Component / Ingredient	Tin A	Tin B")
-      let headerIdx = -1;
-      let headers = [];
-      for (let i = 0; i < Math.min(tableLines.length, 10); i++) {
-        const cols = tableLines[i].split(/\t+|\s{2,}/).map(c => c.trim()).filter(Boolean);
-        if (cols.length >= 2) {
-          if (i === 0 && !/^[0-9]/.test(cols[0]) && !/\d+\s*(g|kg|ml|l|units?)$/i.test(cols[1])) {
-            headerIdx = i;
-            headers = cols;
-            break;
+      // 3. Extract tin headers and ingredient rows
+      // Supports both:
+      //  A) Flattened Google Doc / pasted list where tin headers appear in sequence, then each ingredient
+      //     (starting with "- ") is followed by N measurement lines in the exact same order as the tins.
+      //  B) Tab/pipe/multi-space table rows where each row has ingredient name followed by values per tin.
+      const knownTinNames = [];
+      let inIngredientsList = false;
+      const ingredientBlocks = []; // { name, measLines: [] }
+      const flatTableRows = [];
+
+      for (let i = 0; i < tableSectionLines.length; i++) {
+        const line = tableSectionLines[i];
+        if (/^ingredients?\s*weights?\s*table$/i.test(line) || /^component\s*\/\s*ingredient$/i.test(line)) {
+          continue;
+        }
+
+        // Check if this line is a tabular row with delimiters (tab or pipe)
+        if (line.includes('\t') || line.includes('|')) {
+          flatTableRows.push(line);
+          continue;
+        }
+
+        // Check if this is an ingredient line starting with "- " (or bullet)
+        const isBulletIng = /^[•\-\*]\s+/.test(line) && !/\d+\s*(g|kg|ml|l|units?)$/i.test(line);
+        if (isBulletIng) {
+          inIngredientsList = true;
+          ingredientBlocks.push({
+            name: line.replace(/^[•\-\*]\s*/, '').trim(),
+            measLines: []
+          });
+          continue;
+        }
+
+        if (!inIngredientsList) {
+          // Before ingredients start, lines like `4" Round`, `6" Round`, `8" Round (Base)`, etc. are tin sizes
+          if (!/^(oven|bake\s*time|notes?|method)/i.test(line)) {
+            knownTinNames.push(line.trim());
           }
-          if (cols.some((c, idx) => idx > 0 && /tin|tray|round|square|loaf|batch|\d+["”']|size|x\d+|cake|slice/i.test(c))) {
-            headerIdx = i;
-            headers = cols;
-            break;
-          }
+        } else if (ingredientBlocks.length > 0) {
+          // After ingredients start, non-bullet lines are measurement lines for the current ingredient
+          ingredientBlocks[ingredientBlocks.length - 1].measLines.push(line.trim());
         }
       }
-
-      // If line 0 is a recipe title (e.g. "GF and DF Christmas Cake") before the table header
-      if (headerIdx > 0) {
-        const titleCandidate = tableLines.slice(0, headerIdx).join(' ').replace(/^(recipe|title)[:\s-]*/i, '').trim();
-        if (titleCandidate && !/component\s*\/\s*ingredient/i.test(titleCandidate)) {
-          cleanName = titleCandidate;
-        }
-      } else if (headerIdx === 0) {
-        // If line 0 is the table header itself, check if fileName is meaningful
-        const fnClean = (fileName || '').replace(/\.(pdf|docx|txt|gdoc|xlsx|csv)$/i, '').replace(/[_-]+/g, ' ').trim();
-        if (fnClean && !/imported google sheet recipe/i.test(fnClean)) {
-          cleanName = fnClean;
-        } else {
-          cleanName = 'New Recipe';
-        }
-      }
-
-      let ovenTemp = '160°C Fan';
-      const ovenMatch = text.match(/(\d{2,3}\s*°?\s*C(?:\s*(?:Fan|Conventional|Gas|Traditional))?)/i);
-      if (ovenMatch) ovenTemp = ovenMatch[1].replace(/\s+/g, ' ').trim();
-
-      let bakeTime = '20-30 mins';
-      const timeMatch = text.match(/(\d+\s*(?:-|–|to)?\s*\d*\s*(?:mins?|minutes?|hrs?|hours?))/i);
-      if (timeMatch) bakeTime = timeMatch[1].trim();
 
       const tinsList = [];
 
-      if (headerIdx !== -1 && headers.length >= 2) {
-        const tinNames = headers.slice(1);
-        tinNames.forEach((tName, idx) => {
-          const cleanTin = tName.trim() || `Tin ${idx + 1}`;
+      if (knownTinNames.length >= 2 && ingredientBlocks.length > 0) {
+        // Flattened column-by-column sequence detected!
+        knownTinNames.forEach((tName, idx) => {
           tinsList.push({
-            name: cleanTin,
-            slicesPerBake: /tray/i.test(cleanTin) ? 20 : (/loaf/i.test(cleanTin) ? 12 : 16),
+            name: tName,
+            slicesPerBake: /tray/i.test(tName) ? 20 : (/loaf/i.test(tName) ? 12 : 16),
             ingredients: []
           });
         });
 
-        for (let i = headerIdx + 1; i < tableLines.length; i++) {
-          const row = tableLines[i];
-          if (/^(component\s*\/\s*ingredient|ingredient|weights?|totals?|oven|bake\s*time)/i.test(row)) continue;
+        ingredientBlocks.forEach(blk => {
+          blk.measLines.forEach((mLine, mIdx) => {
+            if (mIdx < tinsList.length) {
+              const cleanVal = mLine.replace(/,/g, '').trim();
+              if (!cleanVal || cleanVal === '-' || cleanVal === '—') return;
+              const match = cleanVal.match(/^([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)$/);
+              if (match) {
+                tinsList[mIdx].ingredients.push({
+                  name: blk.name,
+                  qty: parseFloat(match[1]) || 0,
+                  unit: (match[2] || 'units').toLowerCase()
+                });
+              }
+            }
+          });
+        });
+      } else if (flatTableRows.length >= 2) {
+        // Tab / pipe delimited table detected
+        const headerCols = flatTableRows[0].split(/\t+|\s*\|\s*/).map(c => c.trim()).filter(Boolean);
+        const tinCols = headerCols.slice(1);
+        tinCols.forEach((tName, idx) => {
+          tinsList.push({
+            name: tName || `Tin ${idx + 1}`,
+            slicesPerBake: /tray/i.test(tName) ? 20 : (/loaf/i.test(tName) ? 12 : 16),
+            ingredients: []
+          });
+        });
 
-          // Split preserving empty cells if tab-separated
-          const parts = row.includes('\t')
-            ? row.split('\t').map(p => p.trim())
-            : row.split(/\s{2,}/).map(p => p.trim());
-
+        for (let r = 1; r < flatTableRows.length; r++) {
+          const parts = flatTableRows[r].includes('\t')
+            ? flatTableRows[r].split('\t').map(p => p.trim())
+            : flatTableRows[r].split(/\s*\|\s*/).map(p => p.trim());
           const ingName = (parts[0] || '').replace(/^[•\-\*]\s*/, '').trim();
-          if (!ingName || /^component\s*\/\s*ingredient$/i.test(ingName)) continue;
-
-          const vals = parts.slice(1);
-          vals.forEach((v, cIdx) => {
+          if (!ingName) continue;
+          parts.slice(1).forEach((val, cIdx) => {
             if (cIdx < tinsList.length) {
-              const cleanV = (v || '').replace(/,/g, '').trim();
-              if (!cleanV || cleanV === '-' || cleanV === '—') return;
-              const m = cleanV.match(/^([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)$/);
+              const cleanVal = (val || '').replace(/,/g, '').trim();
+              if (!cleanVal || cleanVal === '-' || cleanVal === '—') return;
+              const m = cleanVal.match(/^([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)$/);
               if (m) {
                 tinsList[cIdx].ingredients.push({
                   name: ingName,
                   qty: parseFloat(m[1]) || 0,
-                  unit: (m[2] || 'g').toLowerCase()
+                  unit: (m[2] || 'units').toLowerCase()
                 });
               }
             }
           });
         }
       } else {
+        // Single batch fallback
         const singleIngs = [];
-        for (const line of tableLines) {
-          if (/^component\s*\/\s*ingredient$/i.test(line)) continue;
-          const m = line.match(/^([•\-\*]?\s*)(.+?)(?::\s*|\s+-\s+|\s{2,}|\t+)([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)$/);
-          if (m && m[2].trim()) {
-            singleIngs.push({
-              name: m[2].trim(),
-              qty: parseFloat(m[3]) || 0,
-              unit: (m[4] || 'g').toLowerCase()
-            });
+        ingredientBlocks.forEach(blk => {
+          if (blk.measLines[0]) {
+            const cleanVal = blk.measLines[0].replace(/,/g, '').trim();
+            const m = cleanVal.match(/^([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)$/);
+            if (m) {
+              singleIngs.push({
+                name: blk.name,
+                qty: parseFloat(m[1]) || 0,
+                unit: (m[2] || 'units').toLowerCase()
+              });
+            }
           }
-        }
+        });
         tinsList.push({
           name: 'Standard Batch',
           slicesPerBake: 16,
           ingredients: singleIngs
         });
       }
+
+      // Oven Temp & Bake Time defaults
+      let ovenTemp = '140°C Traditional';
+      const ovenMatch = text.match(/(\d{2,3}\s*°?\s*C(?:\s*(?:Fan|Conventional|Gas|Traditional))?)/i);
+      if (ovenMatch) ovenTemp = ovenMatch[1].replace(/\s+/g, ' ').trim();
+
+      let bakeTime = '75-90 mins';
+      const bakeMatch = text.match(/Bake\s+for\s+(\d+\s*(?:to|-|–)\s*\d+\s*(?:minutes?|mins?|hours?|hrs?))/i);
+      if (bakeMatch) bakeTime = bakeMatch[1].trim();
 
       return {
         name: cleanName,
