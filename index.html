@@ -2891,7 +2891,14 @@ Cool completely before slicing.</textarea>
       // Formula Ingredients Table & Yellow Inclusions Section at Bottom
       const tbody = document.getElementById('recipeIngredientsBody');
       let totalIngCost = 0;
-      const baseIngs = Array.isArray(activeTin.ingredients) ? activeTin.ingredients.slice() : [];
+      let baseIngs = Array.isArray(activeTin.ingredients) ? activeTin.ingredients.slice() : [];
+      if (activeFlav && activeFlav.tinBaseIngredients && typeof activeFlav.tinBaseIngredients === 'object') {
+        const tinKey = String(activeTin.name || '').trim().toLowerCase();
+        const matchedKey = Object.keys(activeFlav.tinBaseIngredients).find(k => k.trim().toLowerCase() === tinKey);
+        if (matchedKey && Array.isArray(activeFlav.tinBaseIngredients[matchedKey]) && activeFlav.tinBaseIngredients[matchedKey].length > 0) {
+          baseIngs = activeFlav.tinBaseIngredients[matchedKey].map(ing => ({ ...ing }));
+        }
+      }
       const flavIncs = (typeof getFlavourInclusions === 'function')
         ? getFlavourInclusions(activeFlav, rec, activeTin)
         : (Array.isArray(activeFlav.inclusions) ? activeFlav.inclusions : []);
