@@ -5374,7 +5374,66 @@ Cool completely before slicing.</textarea>
       if (!rec) return null;
       const tinArr = Array.isArray(rec.tinSizes) ? rec.tinSizes : [];
       const tin = tinArr[activeTinIdx] || tinArr[0] || { name: 'Base Tin', ingredients: [] };
-      return { rec, tin };
+      const fSel = document.getElementById('flavourSelect');
+      const flavArr = Array.isArray(rec.flavours) ? rec.flavours : [];
+      const flav = (fSel && flavArr.find(f => f.name === fSel.value)) || flavArr[0] || { name: 'Plain / Base' };
+      const cleanTin = typeof sanitizeFirebaseScopeKey === 'function'
+        ? sanitizeFirebaseScopeKey(tin ? tin.name : 'base')
+        : String((tin && tin.name) || 'base').replace(/[\.#$\/\[\]]/g, '-');
+      const cleanFlav = typeof sanitizeFirebaseScopeKey === 'function'
+        ? sanitizeFirebaseScopeKey(flav ? flav.name : 'base')
+        : String((flav && flav.name) || 'base').replace(/[\.#$\/\[\]]/g, '-');
+      const overrides = (rec.scopeOverrides && rec.scopeOverrides[`${cleanTin}__${cleanFlav}`]) || {};
+      return { rec, tin, flav, overrides };
+    }
+
+    function extractAllInclusionsForFlavour(flav, rec, tin) {
+      const collected = [];
+      const pushUnique = (name, qty, unit) => {
+        const cleanName = String(name || '').trim();
+        const numQty = Math.max(0, parseFloat(qty) || 0);
+        const cleanUnit = String(unit || 'g').trim() || 'g';
+        if (!cleanName || numQty <= 0) return;
+        if (!collected.some(x => x.name.toLowerCase() === cleanName.toLowerCase() && Math.abs(x.qty - numQty) < 0.0001)) {
+          collected.push({ name: cleanName, qty: numQty, unit: cleanUnit });
+        }
+      };
+
+      if (!flav) return collected;
+
+      // 1. Check per-tin inclusions for the matching tin first
+      if (tin && flav.tinInclusions && typeof flav.tinInclusions === 'object') {
+        const tinKey = (tin.name || '').toLowerCase();
+        const matchedKey = Object.keys(flav.tinInclusions).find(k => k.toLowerCase() === tinKey);
+        if (matchedKey && Array.isArray(flav.tinInclusions[matchedKey])) {
+          flav.tinInclusions[matchedKey].forEach(inc => pushUnique(inc.name, inc.qty, inc.unit));
+        }
+        // If empty for this tin, check if any other tin in tinInclusions has saved inclusions
+        if (collected.length === 0) {
+          Object.keys(flav.tinInclusions).forEach(k => {
+            if (Array.isArray(flav.tinInclusions[k])) {
+              flav.tinInclusions[k].forEach(inc => pushUnique(inc.name, inc.qty, inc.unit));
+            }
+          });
+        }
+      }
+
+      // 2. Check flav.inclusions array
+      if (Array.isArray(flav.inclusions)) {
+        flav.inclusions.forEach(inc => pushUnique(inc.name, inc.qty, inc.unit));
+      }
+
+      // 3. Check legacy single incName / incQty fields
+      if (flav.incName && (parseFloat(flav.incQty) || 0) > 0) {
+        pushUnique(flav.incName, flav.incQty, flav.incUnit || 'g');
+      }
+
+      // 4. Fallback: if still empty, check `getFlavourInclusions` result
+      if (collected.length === 0 && typeof getFlavourInclusions === 'function') {
+        getFlavourInclusions(flav, rec, tin).forEach(inc => pushUnique(inc.name, inc.qty, inc.unit));
+      }
+
+      return collected;
     }
 
     let flavourModalDraftTins = [];
@@ -5576,14 +5635,12 @@ Cool completely before slicing.</textarea>
         if (targetFlav) {
           if (targetFlav.tinInclusions && typeof targetFlav.tinInclusions === 'object') {
             const matchedIncKey = Object.keys(targetFlav.tinInclusions).find(k => k.toLowerCase() === tName.toLowerCase());
-            if (matchedIncKey && Array.isArray(targetFlav.tinInclusions[matchedIncKey])) {
+            if (matchedIncKey && Array.isArray(targetFlav.tinInclusions[matchedIncKey]) && targetFlav.tinInclusions[matchedIncKey].length > 0) {
               tinIncs = targetFlav.tinInclusions[matchedIncKey].map(inc => ({ name: inc.name, qty: inc.qty, unit: inc.unit || 'g' }));
             }
           }
-          if (tinIncs.length === 0 && Array.isArray(targetFlav.inclusions) && targetFlav.inclusions.length > 0) {
-            tinIncs = targetFlav.inclusions.map(inc => ({ name: inc.name, qty: inc.qty, unit: inc.unit || 'g' }));
-          } else if (tinIncs.length === 0 && targetFlav.incName && (parseFloat(targetFlav.incQty) || 0) > 0) {
-            tinIncs = [{ name: targetFlav.incName, qty: targetFlav.incQty, unit: targetFlav.incUnit || 'g' }];
+          if (tinIncs.length === 0) {
+            tinIncs = extractAllInclusionsForFlavour(targetFlav, rec, t);
           }
         }
 
@@ -5709,6 +5766,7 @@ Cool completely before slicing.</textarea>
       }
 
       // Build per-tin inclusions map AND merged inclusions list
+      const existingFlav = editingIdx !== -1 ? rec.flavours[editingIdx] : null;
       const tinInclusions = {};
       const inclusions = [];
       flavourModalDraftTins.forEach((draftTin, tIdx) => {
@@ -5729,6 +5787,25 @@ Cool completely before slicing.</textarea>
             }
           }
         });
+        // If this tin had no inclusions entered in the draft, fall back to any previously saved per-tin inclusions for this tin
+        if (perTinList.length === 0 && existingFlav && existingFlav.tinInclusions && typeof existingFlav.tinInclusions === 'object') {
+          const prevKey = Object.keys(existingFlav.tinInclusions).find(k => k.toLowerCase() === tinKey.toLowerCase());
+          if (prevKey && Array.isArray(existingFlav.tinInclusions[prevKey]) && existingFlav.tinInclusions[prevKey].length > 0) {
+            existingFlav.tinInclusions[prevKey].forEach(prevInc => {
+              if (prevInc && prevInc.name && (parseFloat(prevInc.qty) || 0) > 0) {
+                const entry = {
+                  name: String(prevInc.name).trim(),
+                  qty: Math.max(0, parseFloat(prevInc.qty) || 0),
+                  unit: String(prevInc.unit || 'g').trim() || 'g'
+                };
+                perTinList.push(entry);
+                if (!inclusions.some(existing => existing.name.toLowerCase() === entry.name.toLowerCase())) {
+                  inclusions.push(entry);
+                }
+              }
+            });
+          }
+        }
         tinInclusions[tinKey] = perTinList;
       });
 
@@ -5888,6 +5965,37 @@ Cool completely before slicing.</textarea>
       renderActiveRecipe();
       populateBakeOptions();
       syncToFirebase();
+    }
+
+    function deleteInclusionFromActiveFlavour(incIdx) {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec || !Array.isArray(rec.flavours)) return;
+      const fSel = document.getElementById('flavourSelect');
+      const flav = rec.flavours.find(f => f.name === (fSel ? fSel.value : '')) || rec.flavours[0];
+      if (!flav) return;
+      const tin = (rec.tinSizes && rec.tinSizes[activeTinIdx]) || (rec.tinSizes && rec.tinSizes[0]);
+      const curList = extractAllInclusionsForFlavour(flav, rec, tin);
+      if (!curList[incIdx]) return;
+      const targetName = curList[incIdx].name.toLowerCase();
+      if (Array.isArray(flav.inclusions)) {
+        flav.inclusions = flav.inclusions.filter(i => String(i.name || '').toLowerCase() !== targetName);
+      }
+      if (flav.tinInclusions && typeof flav.tinInclusions === 'object') {
+        Object.keys(flav.tinInclusions).forEach(k => {
+          if (Array.isArray(flav.tinInclusions[k])) {
+            flav.tinInclusions[k] = flav.tinInclusions[k].filter(i => String(i.name || '').toLowerCase() !== targetName);
+          }
+        });
+      }
+      if (flav.incName && String(flav.incName).toLowerCase() === targetName) {
+        const nextInc = (flav.inclusions && flav.inclusions[0]) || null;
+        flav.incName = nextInc ? nextInc.name : '';
+        flav.incQty = nextInc ? nextInc.qty : 0;
+      }
+      renderActiveRecipe();
+      populateBakeOptions();
+      persistAllState();
     }
 
     function deleteCurrentFlavour() {
