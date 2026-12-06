@@ -2107,7 +2107,7 @@ Cool completely before slicing.</textarea>
     const UK_ALLERGENS = [
       'Celery', 'Cereals containing gluten', 'Crustaceans', 'Eggs',
       'Fish', 'Lupin', 'Milk', 'Molluscs', 'Mustard', 'Peanuts',
-      'Sesame', 'Soybeans', 'Sulphur dioxide', 'Tree nuts'
+      'Sesame', 'Soya', 'Sulphur dioxide', 'Tree nuts'
     ];
     function formatDateUK(dateStr) {
       if (!dateStr) return '';
@@ -4328,7 +4328,7 @@ Cool completely before slicing.</textarea>
     const UK_14_ALLERGENS = [
       'Celery', 'Cereals containing gluten', 'Crustaceans', 'Eggs', 'Fish',
       'Lupin', 'Milk', 'Molluscs', 'Mustard', 'Peanuts',
-      'Sesame', 'Soybeans', 'Sulphur dioxide / sulphites', 'Tree nuts'
+      'Sesame', 'Soya', 'Sulphur dioxide / sulphites', 'Tree nuts'
     ];
 
     const DEFAULT_MUNBYN_SIZES = ['4" (101mm) x 2" (50mm)'];
@@ -4366,8 +4366,8 @@ Cool completely before slicing.</textarea>
 
       const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
       if (rec) {
-        if (!rec.natashaLabel) rec.natashaLabel = {};
-        rec.natashaLabel.munbynSize = cleanSize;
+        const lbl = getActiveNatashaLabelObj(rec, true);
+        lbl.munbynSize = cleanSize;
         renderRecipeAllergensAndLabel(rec);
       }
       syncToFirebase();
@@ -4390,13 +4390,52 @@ Cool completely before slicing.</textarea>
     }
 
     
-    async function scanExistingUploadedLabelIfNeeded(rec) {
-      if (!rec || !rec.natashaLabel || !rec.natashaLabel.uploadedDataUrl) return;
-      const sig = `${rec.natashaLabel.uploadedFileName || ''}::${rec.natashaLabel.uploadedDataUrl.length}`;
-      if (rec.natashaLabel.scannedAllergenSignature === sig) return;
-      rec.natashaLabel.scannedAllergenSignature = sig;
+    
+    function getActiveNatashaLabelObj(rec, createIfMissing = false) {
+      if (!rec) return {};
+      const defaultSize = (typeof getAvailableLabelSizes === 'function' && getAvailableLabelSizes()[0]) || '4" (101mm) x 2" (50mm)';
+      const flav = (typeof getActiveRecipeFlavour === 'function') ? getActiveRecipeFlavour(rec) : null;
 
-      const text = await extractTextFromUploadedLabelFile(null, rec.natashaLabel.uploadedDataUrl);
+      // Migrate legacy recipe-level label onto the first/base flavour once so flavours stay separate
+      if (rec.natashaLabel && typeof rec.natashaLabel === 'object' && Array.isArray(rec.flavours) && rec.flavours.length > 0) {
+        const baseFlav = rec.flavours[0];
+        if (!baseFlav.natashaLabel && (rec.natashaLabel.uploadedDataUrl || rec.natashaLabel.bestBefore || rec.natashaLabel.munbynSize)) {
+          baseFlav.natashaLabel = Object.assign({}, rec.natashaLabel);
+        }
+        delete rec.natashaLabel;
+      }
+
+      if (flav && typeof flav === 'object') {
+        if (!flav.natashaLabel || typeof flav.natashaLabel !== 'object') {
+          if (!createIfMissing) {
+            return { bestBefore: '', munbynSize: defaultSize, uploadedDataUrl: '', uploadedFileName: '' };
+          }
+          flav.natashaLabel = {
+            bestBefore: '',
+            munbynSize: defaultSize,
+            uploadedDataUrl: '',
+            uploadedFileName: ''
+          };
+        }
+        if (!flav.natashaLabel.munbynSize) flav.natashaLabel.munbynSize = defaultSize;
+        return flav.natashaLabel;
+      }
+
+      if (!rec._fallbackLabel || typeof rec._fallbackLabel !== 'object') {
+        rec._fallbackLabel = { bestBefore: '', munbynSize: defaultSize, uploadedDataUrl: '', uploadedFileName: '' };
+      }
+      return rec._fallbackLabel;
+    }
+
+    async function scanExistingUploadedLabelIfNeeded(rec) {
+      const lbl = getActiveNatashaLabelObj(rec, false);
+      if (!rec || !lbl || !lbl.uploadedDataUrl) return;
+      const sig = `${lbl.uploadedFileName || ''}::${lbl.uploadedDataUrl.length}`;
+      if (lbl.scannedAllergenSignature === sig) return;
+      const mutableLbl = getActiveNatashaLabelObj(rec, true);
+      mutableLbl.scannedAllergenSignature = sig;
+
+      const text = await extractTextFromUploadedLabelFile(null, lbl.uploadedDataUrl);
       const detected = detectAllergensFromLabelText(text);
       if (detected.length > 0) {
         applyDetectedAllergensToRecipeScope(rec, detected);
@@ -4421,7 +4460,7 @@ Cool completely before slicing.</textarea>
       if (scopeBadge) {
         scopeBadge.textContent = `Flavour: ${flav.name || 'Plain / Base'}`;
       }
-      if (rec && rec.natashaLabel && rec.natashaLabel.uploadedDataUrl) {
+      if (rec && getActiveNatashaLabelObj(rec, false).uploadedDataUrl) {
         scanExistingUploadedLabelIfNeeded(rec);
       }
       if (copyBtn) {
@@ -4474,27 +4513,18 @@ Cool completely before slicing.</textarea>
       }
 
       const sizes = getAvailableLabelSizes();
-      if (!rec.natashaLabel || typeof rec.natashaLabel !== 'object') {
-        rec.natashaLabel = {
-          bestBefore: '',
-          munbynSize: sizes[0],
-          uploadedDataUrl: '',
-          uploadedFileName: ''
-        };
-      }
-      if (!sizes.includes(rec.natashaLabel.munbynSize)) {
-        rec.natashaLabel.munbynSize = sizes[0];
-      }
+      const activeLbl = getActiveNatashaLabelObj(rec, false);
+      const chosenSize = sizes.includes(activeLbl.munbynSize) ? activeLbl.munbynSize : sizes[0];
 
       const sizeSel = document.getElementById('munbynLabelSizeSelect');
       if (sizeSel) {
         sizeSel.innerHTML = sizes.map(sz => `<option value="${sz.replace(/"/g, '&quot;')}">${sz}</option>`).join('');
-        sizeSel.value = rec.natashaLabel.munbynSize;
+        sizeSel.value = chosenSize;
       }
 
       const bbInp = document.getElementById('natashaBatchBestBeforeInput');
       if (bbInp && document.activeElement !== bbInp) {
-        bbInp.value = rec.natashaLabel.bestBefore || '';
+        bbInp.value = activeLbl.bestBefore || '';
       }
 
       refreshNatashaLabelPreview(rec);
@@ -4539,11 +4569,11 @@ Cool completely before slicing.</textarea>
     function updateMunbynSizeChoice() {
       const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
       if (!rec) return;
-      if (!rec.natashaLabel) rec.natashaLabel = {};
+      const lbl = getActiveNatashaLabelObj(rec, true);
       const sizeSel = document.getElementById('munbynLabelSizeSelect');
       const bbInp = document.getElementById('natashaBatchBestBeforeInput');
-      if (sizeSel) rec.natashaLabel.munbynSize = sizeSel.value;
-      if (bbInp) rec.natashaLabel.bestBefore = bbInp.value;
+      if (sizeSel) lbl.munbynSize = sizeSel.value;
+      if (bbInp) lbl.bestBefore = bbInp.value;
       refreshNatashaLabelPreview(rec);
       syncToFirebase();
     }
@@ -4565,7 +4595,7 @@ Cool completely before slicing.</textarea>
         { allergen: 'Mustard', patterns: [/\bmustard\b/] },
         { allergen: 'Peanuts', patterns: [/\bpeanuts?\b/, /\bgroundnuts?\b/, /\bpeanut\s+butter\b/] },
         { allergen: 'Sesame', patterns: [/\bsesame\b/, /\btahini\b/] },
-        { allergen: 'Soybeans', patterns: [/\bsoybeans?\b/, /\bsoya\b/, /\bsoy\b/, /\blecithin\b/, /\btofu\b/] },
+        { allergen: 'Soya', patterns: [/\bsoybeans?\b/, /\bsoya\b/, /\bsoy\b/, /\blecithin\b/, /\btofu\b/] },
         { allergen: 'Sulphur dioxide / sulphites', patterns: [/\bsulphur\s+dioxide\b/, /\bsulfur\s+dioxide\b/, /\bsulphites?\b/, /\bsulfites?\b/] },
         { allergen: 'Tree nuts', patterns: [/\btree\s+nuts?\b/, /\balmonds?\b/, /\bhazelnuts?\b/, /\bwalnuts?\b/, /\bcashews?\b/, /\bpecans?\b/, /\bbrasil\s+nuts?\b/, /\bbrazil\s+nuts?\b/, /\bpistachios?\b/, /\bmacadamias?\b/] }
       ];
@@ -4632,9 +4662,9 @@ Cool completely before slicing.</textarea>
       if (!rec) return;
       const reader = new FileReader();
       reader.onload = async function(evt) {
-        if (!rec.natashaLabel) rec.natashaLabel = {};
-        rec.natashaLabel.uploadedDataUrl = evt.target.result;
-        rec.natashaLabel.uploadedFileName = file.name;
+        const lbl = getActiveNatashaLabelObj(rec, true);
+        lbl.uploadedDataUrl = evt.target.result;
+        lbl.uploadedFileName = file.name;
 
         const extractedText = await extractTextFromUploadedLabelFile(file, evt.target.result);
         const detected = detectAllergensFromLabelText(extractedText);
@@ -4654,15 +4684,16 @@ Cool completely before slicing.</textarea>
 
     function clearNatashaUploadedAsset() {
       const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec || !rec.natashaLabel) return;
-      rec.natashaLabel.uploadedDataUrl = '';
-      rec.natashaLabel.uploadedFileName = '';
+      if (!rec) return;
+      const lbl = getActiveNatashaLabelObj(rec, true);
+      lbl.uploadedDataUrl = '';
+      lbl.uploadedFileName = '';
       renderRecipeAllergensAndLabel(rec);
       syncToFirebase();
     }
 
     function refreshNatashaLabelPreview(rec) {
-      const lbl = rec.natashaLabel || {};
+      const lbl = getActiveNatashaLabelObj(rec, false);
       const sizeText = lbl.munbynSize || '4" (101mm) x 2" (50mm)';
       const sizeTag = document.getElementById('previewLabelSizeTag');
       const bbEl = document.getElementById('previewLabelBestBefore');
@@ -4716,7 +4747,7 @@ Cool completely before slicing.</textarea>
     function printNatashaLabelForMunbyn() {
       const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
       if (!rec) return;
-      const lbl = rec.natashaLabel || {};
+      const lbl = getActiveNatashaLabelObj(rec, false);
       if (!lbl.uploadedDataUrl) {
         return alert('Please upload a label file first before printing to your Munbyn label printer.');
       }
@@ -5813,8 +5844,8 @@ Cool completely before slicing.</textarea>
         if ((incLower.includes('chocolate') || incLower.includes('fudge') || incLower.includes('biscoff') || incLower.includes('kinder') || incLower.includes('cadbury') || incLower.includes('nutella') || incLower.includes('butter') || incLower.includes('milk')) && !flav.allergens['Milk']) {
           if (!merged['Milk']) merged['Milk'] = 'contains';
         }
-        if ((incLower.includes('chocolate') || incLower.includes('fudge') || incLower.includes("reese's")) && !flav.allergens['Soybeans']) {
-          if (!merged['Soybeans']) merged['Soybeans'] = 'may';
+        if ((incLower.includes('chocolate') || incLower.includes('fudge') || incLower.includes("reese's")) && !flav.allergens['Soya']) {
+          if (!merged['Soya']) merged['Soya'] = 'may';
         }
       }
 
