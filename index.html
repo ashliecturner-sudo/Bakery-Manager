@@ -2385,6 +2385,25 @@ Cool completely before slicing.</textarea>
       });
     }
 
+    function getFlavourInclusions(flavObj, recObj, tinObj) {
+      if (!flavObj) return [];
+      const tinName = tinObj && tinObj.name ? String(tinObj.name) : '';
+      if (flavObj.tinInclusions && tinName && Array.isArray(flavObj.tinInclusions[tinName])) {
+        return flavObj.tinInclusions[tinName]
+          .filter(inc => inc && inc.name && Number(inc.qty) > 0)
+          .map(inc => ({ name: inc.name, qty: Number(inc.qty), unit: inc.unit || 'g' }));
+      }
+      if (Array.isArray(flavObj.inclusions) && flavObj.inclusions.length > 0) {
+        return flavObj.inclusions
+          .filter(inc => inc && inc.name && Number(inc.qty) > 0)
+          .map(inc => ({ name: inc.name, qty: Number(inc.qty), unit: inc.unit || 'g' }));
+      }
+      if (flavObj.incName && Number(flavObj.incQty) > 0) {
+        return [{ name: flavObj.incName, qty: Number(flavObj.incQty), unit: 'g' }];
+      }
+      return [];
+    }
+
     function getEffectiveTinIngredients(rec, tinObj, flavObj) {
       const base = (tinObj && Array.isArray(tinObj.ingredients)) ? tinObj.ingredients.map(i => ({ ...i })) : [];
       if (flavObj) {
