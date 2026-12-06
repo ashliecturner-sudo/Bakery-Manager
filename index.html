@@ -87,7 +87,7 @@
           <div class="flex items-center gap-2">
             <label for="flavourSelect" class="font-bold text-stone-700 text-xs uppercase">Flavour:</label>
             <select id="flavourSelect" onchange="renderActiveRecipe()" class="border border-amber-300 bg-amber-50 rounded-lg px-3 py-2 text-xs font-bold text-amber-950"></select>
-            <button type="button" onclick="addNewFlavourPrompt()" title="Add a new flavour to this recipe" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs px-2.5 py-2 rounded-lg font-bold shadow transition">+ Flavour</button>
+
 
           </div>
         </div>
@@ -1146,6 +1146,15 @@
           </div>
           <button type="button" onclick="closeManageRecipesModal(); openNewRecipeModal();" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-lg font-bold shadow transition shrink-0">
             + New Recipe
+          </button>
+        </div>
+        <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 flex items-center justify-between gap-3">
+          <div>
+            <span class="font-extrabold text-emerald-950 block">🍨 Add Flavour to Active Recipe</span>
+            <p class="text-[11px] text-emerald-800">Add a new flavour variation with custom inclusions, tin yields, pricing, and method.</p>
+          </div>
+          <button type="button" onclick="closeManageRecipesModal(); addNewFlavourPrompt();" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-lg font-bold shadow transition shrink-0">
+            + Add Flavour
           </button>
         </div>
 
