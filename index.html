@@ -9250,6 +9250,7 @@ Cool completely before slicing.</textarea>
       const item = inventory.find(i => i.id === activeIngredientActionId);
       closeIngredientActionModal();
       if (!item) return;
+      ensureIngredientCategory(item);
       const unitLabel = normalizeUnitToken(item.unit || 'g');
       const unitSelect = document.getElementById('editIngUnit');
       if (unitSelect) {
@@ -9260,6 +9261,10 @@ Cool completely before slicing.</textarea>
           unitSelect.appendChild(opt);
         }
         unitSelect.value = unitLabel;
+      }
+      const catSelect = document.getElementById('editIngCategory');
+      if (catSelect) {
+        catSelect.value = item.category || autoDetectIngredientCategory(item.name);
       }
       document.getElementById('editIngName').value = item.name || '';
       document.getElementById('editIngStock').value = parseFloat(item.stock) || 0;
@@ -9451,6 +9456,13 @@ Cool completely before slicing.</textarea>
       if (!nextName) return alert('Please enter an ingredient name.');
       const previousName = String(item.name || '').trim();
       const nameChanged = previousName.toLowerCase() !== nextName.toLowerCase();
+
+      const catSelect = document.getElementById('editIngCategory');
+      if (catSelect && catSelect.value) {
+        item.category = catSelect.value;
+      } else {
+        ensureIngredientCategory(item);
+      }
 
       item.name = nextName;
       item.unit = normalizeUnitToken(document.getElementById('editIngUnit').value || item.unit || 'g');
