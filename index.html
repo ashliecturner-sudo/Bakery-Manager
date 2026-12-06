@@ -1630,37 +1630,41 @@ Cool completely before slicing.</textarea>
       </div>
 
       <div class="space-y-4 text-xs">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="sm:col-span-2">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
             <label for="newFlavNameInput" class="block font-bold text-stone-700 mb-1">Flavour / Style Name</label>
             <input type="text" id="newFlavNameInput" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Glace Cherry & Dark Chocolate, Lotus Biscoff">
           </div>
           <div>
-            <label for="addFlavSlicesInput" class="block font-bold text-stone-700 mb-1">Slices / Yield Per Bake</label>
-            <input type="number" step="1" min="1" id="addFlavDefaultSlicesInput" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="16">
+            <label for="addFlavSlicesInput" class="block font-bold text-stone-700 mb-1">Yield Slices for Selected Tin</label>
+            <input type="number" step="1" min="1" id="addFlavSlicesInput" oninput="snapshotCurrentFlavourTinRows(); renderFlavourModalTinTabs();" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="16">
           </div>
         </div>
 
-        <!-- ALL BASE TIN SIZES (ADAPTABLE PER TIN WHEN ADDING FLAVOUR) -->
-        <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 space-y-3">
+        <!-- SINGLE TIN SIZE SELECTOR BAR NEAR TOP -->
+        <div class="bg-amber-50/90 border border-amber-300 rounded-xl p-3 space-y-2">
           <div class="flex flex-wrap justify-between items-center gap-2">
             <div>
-              <span class="font-extrabold text-amber-950 uppercase tracking-wider block text-[11px]">All Base Tin Sizes (<span id="addFlavTinLabel">All Tins</span>)</span>
-              <span class="text-[11px] text-amber-800">Every tin size in this recipe is shown below — switch tabs to review or adjust quantities for any tin before saving.</span>
+              <span class="font-extrabold text-amber-950 uppercase tracking-wider block text-[11px]">Tin Size Selector (<span id="addFlavTinLabel">Selected Tin</span>)</span>
+              <span class="text-[11px] text-amber-800">Select a tin size below to edit its name, slices, base ingredients, inclusions, and method/oven details.</span>
             </div>
-            <button type="button" onclick="addFlavourBaseIngredientRow()" class="bg-stone-800 hover:bg-stone-700 text-white px-2.5 py-1 rounded-lg font-bold text-[11px]">+ Base Ingredient</button>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white border border-amber-200 rounded-xl p-2.5">
-            <div>
-              <label for="addFlavTinNameInput" class="block font-bold text-stone-700 mb-1">Selected Tin Name</label>
-              <input type="text" id="addFlavTinNameInput" class="w-full border border-stone-300 rounded-lg p-1.5 bg-stone-50 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 9-inch Square Tray Bake">
-            </div>
-            <div>
-              <label for="addFlavSlicesInput" class="block font-bold text-stone-700 mb-1">Yield Slices for Selected Tin</label>
-              <input type="number" step="1" min="1" id="addFlavSlicesInput" oninput="snapshotCurrentFlavourTinRows(); renderFlavourModalTinTabs();" class="w-full border border-stone-300 rounded-lg p-1.5 bg-stone-50 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="16">
+            <div class="w-full sm:w-56">
+              <label for="addFlavTinNameInput" class="block font-bold text-stone-700 mb-0.5 text-[11px]">Selected Tin Name</label>
+              <input type="text" id="addFlavTinNameInput" oninput="snapshotCurrentFlavourTinRows(); renderFlavourModalTinTabs();" class="w-full border border-stone-300 rounded-lg p-1.5 bg-white font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 9-inch Square Tray Bake">
             </div>
           </div>
           <div id="addFlavTinTabsRow" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <!-- BASE INGREDIENTS FOR SELECTED TIN -->
+        <div class="bg-amber-50/50 border border-amber-200 rounded-xl p-3.5 space-y-2.5">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <span class="font-extrabold text-amber-950 uppercase tracking-wider block text-[11px]">Base Ingredients</span>
+              <span class="text-[11px] text-amber-800">Adjust base quantities for the selected tin size above.</span>
+            </div>
+            <button type="button" onclick="addFlavourBaseIngredientRow()" class="bg-stone-800 hover:bg-stone-700 text-white px-2.5 py-1 rounded-lg font-bold text-[11px]">+ Base Ingredient</button>
+          </div>
           <div id="addFlavBaseIngredientsList" class="space-y-1.5 max-h-52 overflow-y-auto pr-1"></div>
         </div>
 
@@ -1669,7 +1673,7 @@ Cool completely before slicing.</textarea>
           <div class="flex flex-wrap justify-between items-center gap-2">
             <div>
               <span class="font-extrabold text-stone-900 uppercase tracking-wider block text-[11px]">Flavour Inclusions for <span id="addFlavIncTinLabel" class="text-amber-800">Selected Tin</span> (Separate Per Tin)</span>
-              <span class="text-[11px] text-stone-500">Set exact inclusion amounts for the currently selected tin tab above, or add as many inclusions as you want.</span>
+              <span class="text-[11px] text-stone-500">Set exact inclusion amounts for the selected tin size above, or add as many inclusions as you want.</span>
             </div>
             <div class="flex items-center gap-2">
               <button type="button" onclick="copyInclusionsToAllDraftTins()" class="bg-stone-200 hover:bg-stone-300 text-stone-800 px-2.5 py-1.5 rounded-lg font-bold text-[11px]" title="Copy this tin's inclusions to all other tin sizes">Copy to All Tins</button>
@@ -1707,11 +1711,10 @@ Cool completely before slicing.</textarea>
           <div class="flex flex-wrap justify-between items-center gap-2">
             <div>
               <span class="font-extrabold text-stone-900 uppercase tracking-wider block text-[11px]">Production Method, Oven &amp; Notes for <span id="addFlavMethodTinLabel" class="text-amber-800">Selected Tin</span></span>
-              <span class="text-[11px] text-stone-500">Differentiate oven temp, bake time, method steps, and baking notes per tin size if needed (follows the selected tin tab above).</span>
+              <span class="text-[11px] text-stone-500">Edit oven temp, bake time, method steps, and baking notes for the selected tin size above.</span>
             </div>
             <button type="button" onclick="copyMethodToAllDraftTins()" class="bg-stone-200 hover:bg-stone-300 text-stone-800 px-2.5 py-1.5 rounded-lg font-bold text-[11px]" title="Copy this tin's oven temp, bake time, method steps, and notes to all other tin sizes">Copy to All Tins</button>
           </div>
-          <div id="addFlavMethodTinTabsRow" class="flex flex-wrap gap-1.5"></div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label for="addFlavOvenInput" class="block font-bold text-stone-700 mb-1">Oven Temp</label>
