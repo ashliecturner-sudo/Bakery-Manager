@@ -416,7 +416,7 @@
           <p class="text-xs text-stone-500 mt-1">Deducts exact ingredients automatically and credits finished slices to Fresh or Frozen Baked Stock across all devices instantly.</p>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-5 gap-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
           <div>
             <label for="bakeRecipeSelect" class="block font-bold text-stone-700 mb-1 uppercase">1. Item</label>
             <select id="bakeRecipeSelect" onchange="populateBakeOptions()" class="w-full border border-stone-300 rounded-lg p-2.5 bg-stone-50 font-bold"></select>
@@ -430,17 +430,25 @@
             <select id="bakeTinSelect" onchange="renderBakePreview()" class="w-full border border-stone-300 rounded-lg p-2.5 bg-stone-50 font-bold"></select>
           </div>
           <div>
-            <label for="bakeTinMultiplierInput" class="block font-bold text-stone-700 mb-1 uppercase">4. No. of Tins</label>
+            <label for="bakeFormatSelect" class="block font-bold text-stone-700 mb-1 uppercase">4. Format</label>
+            <select id="bakeFormatSelect" onchange="renderBakePreview()" class="w-full border border-amber-300 bg-amber-50/70 rounded-lg p-2.5 font-bold text-amber-950">
+              <option value="slices">🔪 Slices (Cut Up)</option>
+              <option value="b2b_tray">🏢 B2B Whole Tray</option>
+            </select>
+          </div>
+          <div>
+            <label for="bakeTinMultiplierInput" class="block font-bold text-stone-700 mb-1 uppercase">5. No. of Tins</label>
             <input type="number" id="bakeTinMultiplierInput" min="1" step="1" value="1" oninput="renderBakePreview()" class="w-full border border-amber-300 bg-amber-50/50 rounded-lg p-2.5 font-extrabold text-stone-900">
           </div>
           <div>
-            <label for="bakeStorageSelect" class="block font-bold text-stone-700 mb-1 uppercase">5. Credit To Stock</label>
+            <label for="bakeStorageSelect" class="block font-bold text-stone-700 mb-1 uppercase">6. Credit To Stock</label>
             <select id="bakeStorageSelect" class="w-full border border-stone-300 rounded-lg p-2.5 bg-stone-50 font-bold">
               <option value="fresh">☀️ Fresh Stock</option>
               <option value="frozen">❄️ Frozen Stock</option>
             </select>
           </div>
         </div>
+        <div id="bakeOutputSummaryBanner" class="bg-amber-50/80 border border-amber-200 rounded-xl px-4 py-2.5 text-xs font-bold text-amber-950 flex flex-wrap justify-between items-center gap-2"></div>
 
         <div class="overflow-x-auto border border-stone-200 rounded-xl">
           <table class="w-full text-left text-xs border-collapse">
@@ -8144,19 +8152,52 @@ Cool completely before slicing.</textarea>
       renderBakePreview();
     }
 
+    function getBakeOutputDetails(rec, tin, flav, tinCount, formatMode) {
+      const isB2BWholeTray = formatMode === 'b2b_tray';
+      const tinLabel = tin && tin.name ? tin.name : 'Tray';
+      const flavLabel = flav && flav.name ? flav.name : 'Plain / Base';
+      const recLabel = rec && rec.name ? rec.name : 'Bake';
+      if (isB2BWholeTray) {
+        return {
+          isB2BWholeTray: true,
+          qtyAdded: tinCount,
+          unitLabel: tinCount === 1 ? 'Whole Tray' : 'Whole Trays',
+          bakedName: `${flavLabel} ${recLabel} — B2B Whole Tray (${tinLabel})`
+        };
+      }
+      const slicesPerTin = getTinBakeItemsCount(rec, tin);
+      const totalSlices = slicesPerTin * tinCount;
+      return {
+        isB2BWholeTray: false,
+        qtyAdded: totalSlices,
+        unitLabel: totalSlices === 1 ? 'Slice' : 'Slices',
+        bakedName: `${flavLabel} ${recLabel} Slices`
+      };
+    }
+
     function renderBakePreview() {
       const rec = recipes.find(r => r.id === document.getElementById('bakeRecipeSelect').value) || recipes[0];
       const tin = rec.tinSizes[parseInt(document.getElementById('bakeTinSelect').value) || 0] || rec.tinSizes[0];
       const flav = rec.flavours.find(f => f.name === document.getElementById('bakeFlavourSelect').value) || rec.flavours[0];
+      const fmtEl = document.getElementById('bakeFormatSelect');
+      const formatMode = fmtEl ? fmtEl.value : 'slices';
+      const multInput = document.getElementById('bakeTinMultiplierInput');
+      const tinCount = Math.max(1, parseInt(multInput ? multInput.value : '1') || 1);
+
+      const outInfo = getBakeOutputDetails(rec, tin, flav, tinCount, formatMode);
+      const bannerEl = document.getElementById('bakeOutputSummaryBanner');
+      if (bannerEl) {
+        bannerEl.innerHTML = outInfo.isB2BWholeTray
+          ? `<span>🏢 <strong>B2B Whole Tray Mode:</strong> Will credit <strong>${outInfo.qtyAdded} ${outInfo.unitLabel}</strong> as <em>${outInfo.bakedName}</em> without cutting into slices.</span>`
+          : `<span>🔪 <strong>Sliced Mode:</strong> Will cut into <strong>${outInfo.qtyAdded} ${outInfo.unitLabel}</strong> as <em>${outInfo.bakedName}</em>.</span>`;
+      }
+
       const tbody = document.getElementById('bakePreviewBody');
       tbody.innerHTML = '';
 
       const list = [...getEffectiveTinIngredients(flav, tin)];
       const inclusions = getFlavourInclusions(flav, rec, tin);
       inclusions.forEach(inc => list.push({ name: inc.name, qty: inc.qty, unit: inc.unit || 'g' }));
-
-      const multInput = document.getElementById('bakeTinMultiplierInput');
-      const tinCount = Math.max(1, parseInt(multInput ? multInput.value : '1') || 1);
 
       list.forEach(item => {
         const rawTotalDeduct = (parseFloat(item.qty) || 0) * tinCount;
@@ -8186,9 +8227,13 @@ Cool completely before slicing.</textarea>
       const tin = rec.tinSizes[parseInt(document.getElementById('bakeTinSelect').value) || 0] || rec.tinSizes[0];
       const flav = rec.flavours.find(f => f.name === document.getElementById('bakeFlavourSelect').value) || rec.flavours[0];
       const storageType = document.getElementById('bakeStorageSelect').value === 'frozen' ? 'frozen' : 'fresh';
+      const fmtEl = document.getElementById('bakeFormatSelect');
+      const formatMode = fmtEl ? fmtEl.value : 'slices';
       const multInput = document.getElementById('bakeTinMultiplierInput');
       const tinCount = Math.max(1, parseInt(multInput ? multInput.value : '1') || 1);
-      const qtyAdded = getTinBakeItemsCount(rec, tin) * tinCount;
+
+      const outInfo = getBakeOutputDetails(rec, tin, flav, tinCount, formatMode);
+      const qtyAdded = outInfo.qtyAdded;
 
       const list = [...getEffectiveTinIngredients(flav, tin)];
       const inclusions = getFlavourInclusions(flav, rec, tin);
@@ -8205,7 +8250,7 @@ Cool completely before slicing.</textarea>
         }
       });
 
-      const bakedName = `${flav.name} ${rec.name} Slices`;
+      const bakedName = outInfo.bakedName;
       const bItem = bakedStock.find(s => s.name === bakedName);
       if (bItem) {
         bItem[storageType] = (bItem[storageType] || 0) + qtyAdded;
@@ -8219,7 +8264,7 @@ Cool completely before slicing.</textarea>
       }
 
       syncToFirebase();
-      alert(`Bake logged! Deducted ingredients and added ${qtyAdded} ${storageType.toUpperCase()} to ${bakedName}.`);
+      alert(`Bake logged! Deducted ingredients and added ${qtyAdded} ${outInfo.unitLabel} (${storageType.toUpperCase()}) to ${bakedName}.`);
       switchTab('baked');
     }
 
@@ -8661,7 +8706,21 @@ Cool completely before slicing.</textarea>
       document.getElementById('totalFrozenCount').textContent = String(sumFrozen);
       document.getElementById('totalCombinedBakedCount').textContent = String(sumFresh + sumFrozen);
 
-      bakedStock.forEach(s => {
+      const inStockItems = bakedStock.filter(s => {
+        const freshVal = parseInt(s.fresh) || 0;
+        const frozenVal = parseInt(s.frozen) || 0;
+        if (bakedFilter === 'fresh') return freshVal > 0;
+        if (bakedFilter === 'frozen') return frozenVal > 0;
+        return (freshVal + frozenVal) > 0;
+      });
+
+      if (inStockItems.length === 0) {
+        const emptyTr = document.createElement('tr');
+        emptyTr.innerHTML = `<td colspan="4" class="p-6 text-center text-xs text-stone-500 italic">No baked items currently in stock for this view.</td>`;
+        tbody.appendChild(emptyTr);
+      }
+
+      inStockItems.forEach(s => {
         const freshVal = parseInt(s.fresh) || 0;
         const frozenVal = parseInt(s.frozen) || 0;
 
