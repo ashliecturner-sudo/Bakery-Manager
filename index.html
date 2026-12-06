@@ -2385,6 +2385,22 @@ Cool completely before slicing.</textarea>
       });
     }
 
+    function getEffectiveTinIngredients(rec, tinObj, flavObj) {
+      const base = (tinObj && Array.isArray(tinObj.ingredients)) ? tinObj.ingredients.map(i => ({ ...i })) : [];
+      if (flavObj) {
+        if (Array.isArray(flavObj.inclusions) && flavObj.inclusions.length > 0) {
+          flavObj.inclusions.forEach(inc => {
+            if (inc && inc.name && Number(inc.qty) > 0) {
+              base.push({ name: inc.name, qty: Number(inc.qty), unit: inc.unit || 'g', isInclusion: true });
+            }
+          });
+        } else if (flavObj.incName && Number(flavObj.incQty) > 0) {
+          base.push({ name: flavObj.incName, qty: Number(flavObj.incQty), unit: 'g', isInclusion: true });
+        }
+      }
+      return base;
+    }
+
     function getTinBakeItemsCount(rec, tinObj, flavObj) {
       if (flavObj && Number(flavObj.slicesPerBake) > 0) return Number(flavObj.slicesPerBake);
       if (tinObj && Number(tinObj.slicesPerBake) > 0) return Number(tinObj.slicesPerBake);
