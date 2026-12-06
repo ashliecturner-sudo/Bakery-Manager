@@ -493,11 +493,11 @@
               <tr>
                 <th class="p-3">Ingredient</th>
                 <th class="p-3">Current Stock</th>
-                <th class="p-3">Pack Price (£)</th>
+                <th class="p-3">Pack Price</th>
                 <th class="p-3">Pack Size</th>
                 <th class="p-3">Unit Rate</th>
                 <th class="p-3">Status</th>
-                <th class="p-3 text-right">Actions</th>
+                <th class="p-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody id="inventoryBody" class="divide-y divide-stone-100"></tbody>
@@ -1303,26 +1303,138 @@
     </div>
   </div>
 
-  <!-- MODAL: ADD CUSTOM STOCK AMOUNT FOR AN INGREDIENT -->
-  <div id="addStockModal" class="hidden fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+  <!-- MODAL: INGREDIENT ROW ACTIONS (EDIT / AMEND STOCK / DELETE) -->
+  <div id="ingredientActionModal" class="hidden fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl border border-stone-200">
-      <div>
-        <h3 class="text-base font-bold text-stone-900 font-serif-title">+ Add Stock</h3>
-        <p id="addStockItemTitle" class="text-xs font-bold text-amber-900 mt-0.5">Ingredient</p>
-        <p id="addStockCurrentLabel" class="text-[11px] text-stone-500 mt-0.5">Current stock: 0</p>
+      <div class="flex justify-between items-start border-b border-stone-200 pb-3">
+        <div>
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 block">Ingredient Options</span>
+          <h3 id="ingActionItemTitle" class="text-base font-bold text-stone-900 font-serif-title mt-0.5">Ingredient</h3>
+          <p id="ingActionItemSubtitle" class="text-[11px] text-stone-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="closeIngredientActionModal()" aria-label="Close ingredient options" class="text-stone-400 hover:text-stone-600 font-bold text-sm px-1">✕</button>
+      </div>
+
+      <div class="space-y-2.5 text-xs">
+        <button type="button" onclick="openEditIngredientModalFromMenu()" class="w-full text-left p-3.5 rounded-xl border border-amber-300 bg-amber-50/60 hover:bg-amber-100/70 transition flex items-center justify-between gap-2">
+          <div>
+            <span class="font-extrabold text-stone-900 block">✏️ Edit</span>
+            <span class="text-[11px] text-stone-600">Edit name, unit, stock, pack price, pack size, and low alert</span>
+          </div>
+          <span class="text-amber-800 font-bold">→</span>
+        </button>
+
+        <button type="button" onclick="openAmendStockModalFromMenu()" class="w-full text-left p-3.5 rounded-xl border border-emerald-300 bg-emerald-50/60 hover:bg-emerald-100/70 transition flex items-center justify-between gap-2">
+          <div>
+            <span class="font-extrabold text-stone-900 block">⚖️ Amend Stock</span>
+            <span class="text-[11px] text-stone-600">Add (+) or subtract (-) stock quantity</span>
+          </div>
+          <span class="text-emerald-800 font-bold">→</span>
+        </button>
+
+        <button type="button" onclick="openDeleteIngredientModalFromMenu()" class="w-full text-left p-3.5 rounded-xl border border-rose-300 bg-rose-50/60 hover:bg-rose-100/70 transition flex items-center justify-between gap-2">
+          <div>
+            <span class="font-extrabold text-rose-900 block">🗑️ Delete</span>
+            <span class="text-[11px] text-rose-700">Permanently remove this ingredient</span>
+          </div>
+          <span class="text-rose-800 font-bold">→</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT FULL INGREDIENT DETAILS -->
+  <div id="editIngredientModal" class="hidden fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl border border-stone-200">
+      <div class="border-b border-stone-200 pb-2.5">
+        <h3 class="text-base font-bold text-stone-900 font-serif-title">✏️ Edit Ingredient</h3>
+        <p class="text-[11px] text-stone-500 mt-0.5">Update all details for this ingredient.</p>
       </div>
       <div class="space-y-3 text-xs">
         <div>
-          <label for="addStockAmountInput" class="block font-bold text-stone-700 mb-1">How much would you like to add?</label>
-          <div class="flex items-center gap-2">
-            <input type="number" step="any" min="0.001" id="addStockAmountInput" onkeydown="if(event.key==='Enter'){event.preventDefault();confirmAddStockModal();}" class="flex-1 border border-stone-300 rounded-lg p-2.5 text-sm font-extrabold bg-white outline-none focus:ring-2 focus:ring-amber-500" placeholder="0">
-            <span id="addStockDesignatedUnit" class="px-3 py-2.5 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 font-extrabold text-xs shrink-0">g</span>
+          <label for="editIngName" class="block font-bold text-stone-700 mb-1">Ingredient Name</label>
+          <input type="text" id="editIngName" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="editIngUnit" class="block font-bold text-stone-700 mb-1">Unit</label>
+            <select id="editIngUnit" class="w-full border border-stone-300 bg-stone-50 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500">
+              <option value="kg">kg</option>
+              <option value="g">g</option>
+              <option value="L">L</option>
+              <option value="ml">ml</option>
+              <option value="units">units</option>
+            </select>
           </div>
+          <div>
+            <label for="editIngStock" class="block font-bold text-stone-700 mb-1">Current Stock</label>
+            <input type="number" step="any" min="0" id="editIngStock" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="editIngPackPrice" class="block font-bold text-stone-700 mb-1">Pack Price (£)</label>
+            <input type="number" step="0.01" min="0" id="editIngPackPrice" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500">
+          </div>
+          <div>
+            <label for="editIngPackSize" class="block font-bold text-stone-700 mb-1">Pack Size</label>
+            <input type="number" step="any" min="0.001" id="editIngPackSize" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500">
+          </div>
+        </div>
+        <div>
+          <label for="editIngThreshold" class="block font-bold text-stone-700 mb-1">Low Alert Threshold</label>
+          <input type="number" step="any" min="0" id="editIngThreshold" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500">
         </div>
       </div>
       <div class="flex justify-end gap-2 pt-2 border-t">
-        <button type="button" onclick="closeAddStockModal()" class="px-3.5 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600">Cancel</button>
-        <button type="button" onclick="confirmAddStockModal()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-xs font-bold shadow transition">Add Stock</button>
+        <button type="button" onclick="closeEditIngredientModal()" class="px-3.5 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600">Cancel</button>
+        <button type="button" onclick="saveEditIngredientModal()" class="bg-amber-700 hover:bg-amber-600 text-white px-4 py-2 rounded-lg text-xs font-bold shadow transition">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AMEND STOCK (ADD OR MINUS) -->
+  <div id="amendStockModal" class="hidden fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl border border-stone-200">
+      <div class="border-b border-stone-200 pb-2.5">
+        <h3 class="text-base font-bold text-stone-900 font-serif-title">⚖️ Amend Stock</h3>
+        <p id="amendStockItemTitle" class="text-xs font-bold text-amber-900 mt-0.5">Ingredient</p>
+        <p id="amendStockCurrentLabel" class="text-[11px] text-stone-500 mt-0.5">Current stock: 0</p>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <span class="block font-bold text-stone-700 mb-1">Adjustment Direction</span>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="amendDirAddBtn" onclick="setAmendStockDirection('add')" class="py-2 px-3 rounded-lg border font-extrabold bg-emerald-700 text-white border-emerald-700 transition">+ Add Stock</button>
+            <button type="button" id="amendDirMinusBtn" onclick="setAmendStockDirection('minus')" class="py-2 px-3 rounded-lg border font-extrabold bg-white text-stone-700 border-stone-300 hover:bg-stone-50 transition">- Minus Stock</button>
+          </div>
+        </div>
+        <div>
+          <label for="amendStockAmountInput" class="block font-bold text-stone-700 mb-1">Quantity</label>
+          <div class="flex items-center gap-2">
+            <input type="number" step="any" min="0.001" id="amendStockAmountInput" onkeydown="if(event.key==='Enter'){event.preventDefault();confirmAmendStockModal();}" class="flex-1 border border-stone-300 rounded-lg p-2.5 text-sm font-extrabold bg-white outline-none focus:ring-2 focus:ring-amber-500" placeholder="0">
+            <span id="amendStockUnitBadge" class="px-3 py-2.5 rounded-lg bg-stone-100 border border-stone-300 text-stone-900 font-extrabold text-xs shrink-0">g</span>
+          </div>
+          <p id="amendStockPreviewLabel" class="text-[11px] text-stone-500 mt-1">New stock after update: —</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2 border-t">
+        <button type="button" onclick="closeAmendStockModal()" class="px-3.5 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600">Cancel</button>
+        <button type="button" onclick="confirmAmendStockModal()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-xs font-bold shadow transition">Apply Stock Change</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM INGREDIENT DELETION -->
+  <div id="deleteIngredientConfirmModal" class="hidden fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl border border-rose-200">
+      <div class="border-b border-rose-100 pb-2.5">
+        <h3 class="text-base font-bold text-rose-950 font-serif-title">🗑️ Confirm Deletion</h3>
+        <p id="deleteIngConfirmText" class="text-xs text-stone-600 mt-1">Are you sure you want to delete this ingredient?</p>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeDeleteIngredientConfirmModal()" class="px-3.5 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600">Cancel</button>
+        <button type="button" onclick="confirmDeleteIngredientModal()" class="bg-rose-700 hover:bg-rose-600 text-white px-4 py-2 rounded-lg text-xs font-bold shadow transition">Yes, Delete</button>
       </div>
     </div>
   </div>
@@ -7892,6 +8004,9 @@ Cool completely before slicing.</textarea>
       switchTab('baked');
     }
 
+    let activeIngredientActionId = null;
+    let amendStockDirection = 'add';
+
     function renderInventory() {
       const tbody = document.getElementById('inventoryBody');
       tbody.innerHTML = '';
@@ -7908,45 +8023,23 @@ Cool completely before slicing.</textarea>
         const packSize = parseFloat(item.packSize) || 1;
         const unitCost = packSize > 0 ? packPrice / packSize : 0;
         const currentUnit = normalizeUnitToken(item.unit || 'g');
-        const opts = [...new Set([...STOCK_UNIT_OPTIONS, currentUnit])];
-        const unitSelectHtml = `
-          <select aria-label="Unit for ${item.name}" onchange="updateIngredientUnit('${item.id}', this.value)" class="border border-stone-300 bg-stone-50 rounded px-1.5 py-1 text-xs font-bold text-stone-800 outline-none focus:ring-2 focus:ring-amber-500">
-            ${opts.map(u => `<option value="${u}" ${u === currentUnit ? 'selected' : ''}>${u}</option>`).join('')}
-          </select>
-        `;
-        const quickStep = (currentUnit === 'kg' || currentUnit === 'L') ? 1 : (currentUnit === 'units' ? 6 : 500);
+        const stockVal = parseFloat(item.stock) || 0;
 
         const tr = document.createElement('tr');
         tr.className = "hover:bg-stone-50 transition";
         tr.innerHTML = `
           <td class="p-3 font-semibold text-stone-900">${isLow ? '⚠️ ' : ''}${item.name}</td>
-          <td class="p-3">
-            <div class="flex items-center gap-1.5">
-              <input type="number" step="any" value="${item.stock}" onchange="updateStock('${item.id}', this.value)" class="w-24 border border-stone-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-amber-500">
-              ${unitSelectHtml}
-            </div>
-          </td>
-          <td class="p-3">
-            <div class="flex items-center gap-1">
-              <span class="text-xs font-bold text-stone-500">£</span>
-              <input type="number" step="0.01" min="0" value="${packPrice}" onchange="updateIngredientPricing('${item.id}', this.value, null)" class="w-20 border border-amber-300 bg-amber-50/50 rounded px-2 py-1 text-xs font-bold outline-none focus:ring-2 focus:ring-amber-500">
-            </div>
-          </td>
-          <td class="p-3">
-            <div class="flex items-center gap-1">
-              <input type="number" step="any" min="0.001" value="${packSize}" onchange="updateIngredientPricing('${item.id}', null, this.value)" class="w-20 border border-stone-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-amber-500">
-              <span class="text-xs text-stone-600 font-bold">${currentUnit}</span>
-            </div>
-          </td>
-          <td class="p-3 text-xs font-bold text-stone-700">${formatGBP(unitCost)} / ${currentUnit}</td>
-          <td class="p-3 text-xs">
+          <td class="p-3 text-xs font-extrabold text-stone-800 whitespace-nowrap">${stockVal} ${currentUnit}</td>
+          <td class="p-3 text-xs font-bold text-stone-800 whitespace-nowrap">${formatGBP(packPrice)}</td>
+          <td class="p-3 text-xs font-medium text-stone-600 whitespace-nowrap">${packSize} ${currentUnit}</td>
+          <td class="p-3 text-xs font-bold text-stone-700 whitespace-nowrap">${formatGBP(unitCost)} / ${currentUnit}</td>
+          <td class="p-3 text-xs whitespace-nowrap">
             <span class="px-2.5 py-0.5 rounded-full font-bold ${isLow ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}">
               ${isLow ? 'Reorder Needed' : 'In Stock'}
             </span>
           </td>
-          <td class="p-3 text-right">
-            <button type="button" onclick="openAddStockModal('${item.id}')" class="text-xs bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-3 py-1 rounded font-bold text-emerald-900 transition">+ Add</button>
-            <button type="button" onclick="deleteStockItem('${item.id}')" class="text-xs text-red-600 hover:text-red-800 ml-2 font-medium">Delete</button>
+          <td class="p-3 text-right whitespace-nowrap">
+            <button type="button" onclick="openIngredientActionModal('${item.id}')" class="text-xs bg-stone-800 hover:bg-stone-700 text-white px-3 py-1.5 rounded-lg font-bold shadow-xs transition">Manage ▾</button>
           </td>
         `;
         tbody.appendChild(tr);
@@ -7954,117 +8047,165 @@ Cool completely before slicing.</textarea>
       updateLowStockBadge();
     }
 
-    function updateIngredientUnit(id, nextUnit) {
+    function openIngredientActionModal(id) {
       const item = inventory.find(i => i.id === id);
       if (!item) return;
-      const oldUnit = normalizeUnitToken(item.unit || 'g');
-      const newUnit = normalizeUnitToken(nextUnit || 'g');
-      if (oldUnit === newUnit) return;
+      activeIngredientActionId = id;
+      const unitLabel = normalizeUnitToken(item.unit || 'g');
+      const titleEl = document.getElementById('ingActionItemTitle');
+      const subEl = document.getElementById('ingActionItemSubtitle');
+      const modalEl = document.getElementById('ingredientActionModal');
+      if (titleEl) titleEl.textContent = item.name;
+      if (subEl) subEl.textContent = `Stock: ${parseFloat(item.stock) || 0} ${unitLabel} • Pack: ${formatGBP(parseFloat(item.packPrice) || 0)} / ${parseFloat(item.packSize) || 1}${unitLabel}`;
+      if (modalEl) modalEl.classList.remove('hidden');
+    }
 
-      const convertedStock = convertQuantityBetweenUnits(item.stock, oldUnit, newUnit);
-      const convertedPackSize = convertQuantityBetweenUnits(item.packSize, oldUnit, newUnit);
-      const convertedThreshold = convertQuantityBetweenUnits(item.threshold, oldUnit, newUnit);
+    function closeIngredientActionModal() {
+      const modalEl = document.getElementById('ingredientActionModal');
+      if (modalEl) modalEl.classList.add('hidden');
+    }
 
-      if (convertedStock !== null) {
-        item.stock = Math.round(convertedStock * 1000) / 1000;
+    function openEditIngredientModalFromMenu() {
+      const item = inventory.find(i => i.id === activeIngredientActionId);
+      closeIngredientActionModal();
+      if (!item) return;
+      const unitLabel = normalizeUnitToken(item.unit || 'g');
+      const unitSelect = document.getElementById('editIngUnit');
+      if (unitSelect) {
+        if (![...unitSelect.options].some(o => o.value === unitLabel)) {
+          const opt = document.createElement('option');
+          opt.value = unitLabel;
+          opt.textContent = unitLabel;
+          unitSelect.appendChild(opt);
+        }
+        unitSelect.value = unitLabel;
       }
-      if (convertedPackSize !== null && convertedPackSize > 0) {
-        item.packSize = Math.round(convertedPackSize * 1000) / 1000;
-      }
-      if (convertedThreshold !== null) {
-        item.threshold = Math.round(convertedThreshold * 1000) / 1000;
-      }
-      item.unit = newUnit;
+      document.getElementById('editIngName').value = item.name || '';
+      document.getElementById('editIngStock').value = parseFloat(item.stock) || 0;
+      document.getElementById('editIngPackPrice').value = parseFloat(item.packPrice) || 0;
+      document.getElementById('editIngPackSize').value = parseFloat(item.packSize) || 1;
+      document.getElementById('editIngThreshold').value = parseFloat(item.threshold) || 0;
+      document.getElementById('editIngredientModal').classList.remove('hidden');
+    }
 
+    function closeEditIngredientModal() {
+      document.getElementById('editIngredientModal').classList.add('hidden');
+    }
+
+    function saveEditIngredientModal() {
+      const item = inventory.find(i => i.id === activeIngredientActionId);
+      if (!item) return;
+      const nextName = document.getElementById('editIngName').value.trim();
+      if (!nextName) return alert('Please enter an ingredient name.');
+      item.name = nextName;
+      item.unit = normalizeUnitToken(document.getElementById('editIngUnit').value || item.unit || 'g');
+      item.stock = Math.max(0, parseFloat(document.getElementById('editIngStock').value) || 0);
+      item.packPrice = Math.max(0, parseFloat(document.getElementById('editIngPackPrice').value) || 0);
+      item.packSize = Math.max(0.001, parseFloat(document.getElementById('editIngPackSize').value) || 1);
+      item.threshold = Math.max(0, parseFloat(document.getElementById('editIngThreshold').value) || 0);
+      closeEditIngredientModal();
       syncToFirebase();
       renderInventory();
       renderLowStockOnly();
       renderActiveRecipe();
     }
 
-    function updateIngredientPricing(id, newPrice, newSize) {
-      const item = inventory.find(i => i.id === id);
+    function openAmendStockModalFromMenu() {
+      const item = inventory.find(i => i.id === activeIngredientActionId);
+      closeIngredientActionModal();
       if (!item) return;
-      if (newPrice !== null) item.packPrice = Math.max(0, parseFloat(newPrice) || 0);
-      if (newSize !== null) item.packSize = Math.max(0.001, parseFloat(newSize) || 1);
+      const unitLabel = normalizeUnitToken(item.unit || 'g');
+      document.getElementById('amendStockItemTitle').textContent = item.name;
+      document.getElementById('amendStockCurrentLabel').textContent = `Current stock: ${parseFloat(item.stock) || 0} ${unitLabel}`;
+      document.getElementById('amendStockUnitBadge').textContent = unitLabel;
+      const amtInput = document.getElementById('amendStockAmountInput');
+      amtInput.value = '';
+      amtInput.placeholder = `Amount in ${unitLabel}`;
+      amtInput.oninput = updateAmendStockPreview;
+      setAmendStockDirection('add');
+      document.getElementById('amendStockModal').classList.remove('hidden');
+      setTimeout(() => amtInput.focus(), 20);
+    }
+
+    function setAmendStockDirection(dir) {
+      amendStockDirection = dir === 'minus' ? 'minus' : 'add';
+      const addBtn = document.getElementById('amendDirAddBtn');
+      const minusBtn = document.getElementById('amendDirMinusBtn');
+      if (amendStockDirection === 'add') {
+        addBtn.className = 'py-2 px-3 rounded-lg border font-extrabold bg-emerald-700 text-white border-emerald-700 transition';
+        minusBtn.className = 'py-2 px-3 rounded-lg border font-extrabold bg-white text-stone-700 border-stone-300 hover:bg-stone-50 transition';
+      } else {
+        minusBtn.className = 'py-2 px-3 rounded-lg border font-extrabold bg-rose-700 text-white border-rose-700 transition';
+        addBtn.className = 'py-2 px-3 rounded-lg border font-extrabold bg-white text-stone-700 border-stone-300 hover:bg-stone-50 transition';
+      }
+      updateAmendStockPreview();
+    }
+
+    function updateAmendStockPreview() {
+      const item = inventory.find(i => i.id === activeIngredientActionId);
+      const previewEl = document.getElementById('amendStockPreviewLabel');
+      if (!item || !previewEl) return;
+      const unitLabel = normalizeUnitToken(item.unit || 'g');
+      const curr = parseFloat(item.stock) || 0;
+      const rawAmt = parseFloat(document.getElementById('amendStockAmountInput').value);
+      if (isNaN(rawAmt) || rawAmt <= 0) {
+        previewEl.textContent = `New stock after update: ${curr} ${unitLabel}`;
+        return;
+      }
+      const nextVal = amendStockDirection === 'minus'
+        ? Math.max(0, Math.round((curr - rawAmt) * 1000) / 1000)
+        : Math.round((curr + rawAmt) * 1000) / 1000;
+      previewEl.textContent = `New stock after update: ${nextVal} ${unitLabel}`;
+    }
+
+    function closeAmendStockModal() {
+      document.getElementById('amendStockModal').classList.add('hidden');
+    }
+
+    function confirmAmendStockModal() {
+      const item = inventory.find(i => i.id === activeIngredientActionId);
+      if (!item) return;
+      const amt = parseFloat(document.getElementById('amendStockAmountInput').value);
+      if (isNaN(amt) || amt <= 0) {
+        return alert('Please enter a quantity greater than 0.');
+      }
+      const curr = parseFloat(item.stock) || 0;
+      item.stock = amendStockDirection === 'minus'
+        ? Math.max(0, Math.round((curr - amt) * 1000) / 1000)
+        : Math.round((curr + amt) * 1000) / 1000;
+      closeAmendStockModal();
       syncToFirebase();
       renderInventory();
+      renderLowStockOnly();
       renderActiveRecipe();
     }
 
-    function updateStock(id, val) {
-      const item = inventory.find(i => i.id === id);
-      if (item) {
-        item.stock = parseFloat(val) || 0;
-        syncToFirebase();
-        renderInventory();
-        renderLowStockOnly();
-        renderActiveRecipe();
-      }
-    }
-
-    let pendingAddStockId = null;
-
-    function openAddStockModal(id) {
-      const item = inventory.find(i => i.id === id);
+    function openDeleteIngredientModalFromMenu() {
+      const item = inventory.find(i => i.id === activeIngredientActionId);
+      closeIngredientActionModal();
       if (!item) return;
-      pendingAddStockId = id;
-      const unitLabel = normalizeUnitToken(item.unit || 'g');
-      const titleEl = document.getElementById('addStockItemTitle');
-      const currEl = document.getElementById('addStockCurrentLabel');
-      const unitEl = document.getElementById('addStockDesignatedUnit');
-      const amtEl = document.getElementById('addStockAmountInput');
-      const modalEl = document.getElementById('addStockModal');
-
-      if (titleEl) titleEl.textContent = item.name;
-      if (currEl) currEl.textContent = `Current stock: ${parseFloat(item.stock) || 0} ${unitLabel}`;
-      if (unitEl) unitEl.textContent = unitLabel;
-      if (amtEl) {
-        amtEl.value = '';
-        amtEl.placeholder = `Amount in ${unitLabel}`;
-      }
-      if (modalEl) {
-        modalEl.classList.remove('hidden');
-        setTimeout(() => { if (amtEl) amtEl.focus(); }, 20);
-      }
+      document.getElementById('deleteIngConfirmText').textContent = `Are you sure you want to delete "${item.name}" from your raw stock?`;
+      document.getElementById('deleteIngredientConfirmModal').classList.remove('hidden');
     }
 
-    function closeAddStockModal() {
-      pendingAddStockId = null;
-      const modalEl = document.getElementById('addStockModal');
-      if (modalEl) modalEl.classList.add('hidden');
+    function closeDeleteIngredientConfirmModal() {
+      document.getElementById('deleteIngredientConfirmModal').classList.add('hidden');
     }
 
-    function confirmAddStockModal() {
-      if (!pendingAddStockId) return;
-      const amtEl = document.getElementById('addStockAmountInput');
-      const addAmt = parseFloat(amtEl ? amtEl.value : '');
-      if (isNaN(addAmt) || addAmt <= 0) {
-        return alert('Please enter a valid quantity greater than 0.');
-      }
-      quickAddStock(pendingAddStockId, addAmt);
-      closeAddStockModal();
-    }
-
-    function quickAddStock(id, amt) {
-      const item = inventory.find(i => i.id === id);
-      if (item) {
-        item.stock = Math.round(((parseFloat(item.stock) || 0) + (parseFloat(amt) || 0)) * 1000) / 1000;
-        syncToFirebase();
-        renderInventory();
-        renderLowStockOnly();
-        renderActiveRecipe();
-      }
+    function confirmDeleteIngredientModal() {
+      if (!activeIngredientActionId) return;
+      inventory = inventory.filter(i => i.id !== activeIngredientActionId);
+      activeIngredientActionId = null;
+      closeDeleteIngredientConfirmModal();
+      syncToFirebase();
+      renderInventory();
+      renderLowStockOnly();
+      renderActiveRecipe();
     }
 
     function deleteStockItem(id) {
-      if (confirm('Delete this ingredient?')) {
-        inventory = inventory.filter(i => i.id !== id);
-        syncToFirebase();
-        renderInventory();
-        renderLowStockOnly();
-        renderActiveRecipe();
-      }
+      activeIngredientActionId = id;
+      openDeleteIngredientModalFromMenu();
     }
 
     function updateLowStockBadge() {
