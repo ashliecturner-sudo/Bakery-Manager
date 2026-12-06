@@ -1251,6 +1251,73 @@
     </div>
   </div>
 
+    <!-- MODAL: DUPLICATE INGREDIENT RESOLVER (SINGLE & BULK UPLOAD) -->
+  <div id="duplicateIngredientModal" class="hidden fixed inset-0 bg-stone-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl border-2 border-amber-400 my-8">
+      <div class="flex justify-between items-start border-b border-stone-200 pb-3">
+        <div>
+          <span id="dupIngProgressBadge" class="text-[10px] font-extrabold uppercase tracking-wider bg-amber-100 text-amber-950 px-2.5 py-0.5 rounded-full">Duplicate Ingredient Found</span>
+          <h3 class="text-lg font-bold text-stone-900 font-serif-title mt-1.5">⚠️ Matching Ingredient Already Exists</h3>
+          <p class="text-xs text-stone-600 mt-0.5">Choose how you want to handle this item before saving.</p>
+        </div>
+        <button type="button" onclick="cancelDuplicateIngredientFlow()" aria-label="Cancel duplicate resolution" class="text-stone-400 hover:text-stone-700 font-bold text-sm px-1.5 py-1">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div class="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-1">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-stone-500 block">Existing in Raw Stock</span>
+          <p id="dupExistingName" class="font-extrabold text-stone-900 text-sm">—</p>
+          <p id="dupExistingDetails" class="text-[11px] text-stone-600">—</p>
+        </div>
+        <div class="bg-amber-50/80 border border-amber-300 rounded-xl p-3 space-y-1">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-900 block">Incoming Item</span>
+          <p id="dupIncomingName" class="font-extrabold text-amber-950 text-sm">—</p>
+          <p id="dupIncomingDetails" class="text-[11px] text-amber-900">—</p>
+        </div>
+      </div>
+
+      <div class="space-y-2.5 text-xs">
+        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-stone-200 bg-white hover:bg-amber-50/50 cursor-pointer transition">
+          <input type="radio" name="dupIngActionRadio" value="overwrite" checked class="mt-0.5 w-4 h-4 accent-amber-700 shrink-0">
+          <div>
+            <span class="font-extrabold text-stone-900 block">Overwrite existing item</span>
+            <span class="text-[11px] text-stone-600">Replace the existing item's stock, unit, pack price, pack size, and threshold with the incoming values.</span>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-stone-200 bg-white hover:bg-amber-50/50 cursor-pointer transition">
+          <input type="radio" name="dupIngActionRadio" value="add_stock" class="mt-0.5 w-4 h-4 accent-amber-700 shrink-0">
+          <div>
+            <span class="font-extrabold text-stone-900 block">Add to existing stock &amp; update pricing</span>
+            <span class="text-[11px] text-stone-600">Add the incoming stock onto the existing item and update its pack price/size if provided.</span>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-stone-200 bg-white hover:bg-amber-50/50 cursor-pointer transition">
+          <input type="radio" name="dupIngActionRadio" value="keep_both" class="mt-0.5 w-4 h-4 accent-amber-700 shrink-0">
+          <div class="flex-1 space-y-1.5">
+            <span class="font-extrabold text-stone-900 block">Keep both as separate items</span>
+            <span class="text-[11px] text-stone-600 block">Save the incoming item separately (for example, different pack size, brand, or supplier).</span>
+            <input type="text" id="dupKeepBothNameInput" class="w-full border border-stone-300 rounded-lg px-2.5 py-1.5 bg-stone-50 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="Name for second item (e.g. Walnut (200g pack))">
+          </div>
+        </label>
+
+        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-stone-200 bg-white hover:bg-rose-50/40 cursor-pointer transition">
+          <input type="radio" name="dupIngActionRadio" value="skip" class="mt-0.5 w-4 h-4 accent-rose-700 shrink-0">
+          <div>
+            <span class="font-extrabold text-stone-900 block">Skip / do not import this item</span>
+            <span class="text-[11px] text-stone-600">Leave the existing ingredient untouched and ignore this incoming item.</span>
+          </div>
+        </label>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t border-stone-200">
+        <button type="button" onclick="cancelDuplicateIngredientFlow()" class="px-4 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600 bg-white">Cancel</button>
+        <button type="button" onclick="confirmDuplicateIngredientChoice()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-5 py-2 rounded-lg text-xs font-extrabold shadow transition">Apply &amp; Continue</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: ADD NEW INGREDIENT -->
   <div id="newIngModal" class="hidden fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl border border-stone-200">
@@ -3915,10 +3982,183 @@ Cool completely before slicing.</textarea>
       processRawStockTableMatrix(matrix);
     }
 
+    let duplicateIngQueue = [];
+    let currentDuplicatePair = null;
+    let duplicateImportStats = { added: 0, updated: 0, skipped: 0, source: 'bulk' };
+
+    function findMatchingInventoryItem(itemName) {
+      const target = String(itemName || '').trim().toLowerCase();
+      if (!target) return null;
+      return inventory.find(i => String(i.name || '').trim().toLowerCase() === target) || null;
+    }
+
+    function applySingleIncomingIngredient(incoming, existing, choice, customName) {
+      const unitVal = incoming.unit || 'g';
+      const packPrice = Number(incoming.packPrice) || 0;
+      const packSize = Math.max(0.001, Number(incoming.packSize) || 100);
+      const stockVal = Number(incoming.stock) || 0;
+      const thresholdVal = Number(incoming.threshold) || 0;
+
+      if (!existing) {
+        inventory.push({
+          id: incoming.id || ('ing_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4)),
+          name: incoming.name,
+          stock: stockVal,
+          threshold: thresholdVal,
+          unit: unitVal,
+          packPrice: packPrice,
+          packSize: packSize
+        });
+        duplicateImportStats.added++;
+        return;
+      }
+
+      if (choice === 'overwrite') {
+        existing.name = incoming.name;
+        existing.unit = unitVal;
+        existing.packPrice = packPrice;
+        existing.packSize = packSize;
+        existing.stock = stockVal;
+        existing.threshold = thresholdVal;
+        duplicateImportStats.updated++;
+      } else if (choice === 'add_stock') {
+        const prevStock = Number(existing.stock) || 0;
+        existing.stock = Math.round((prevStock + stockVal) * 1000) / 1000;
+        if (packPrice > 0) existing.packPrice = packPrice;
+        if (packSize > 0) existing.packSize = packSize;
+        if (unitVal) existing.unit = unitVal;
+        if (incoming.hasExplicitThreshold) existing.threshold = thresholdVal;
+        duplicateImportStats.updated++;
+      } else if (choice === 'keep_both') {
+        const finalName = (customName || '').trim() || `${incoming.name} (Copy)`;
+        inventory.push({
+          id: 'ing_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+          name: finalName,
+          stock: stockVal,
+          threshold: thresholdVal,
+          unit: unitVal,
+          packPrice: packPrice,
+          packSize: packSize
+        });
+        duplicateImportStats.added++;
+      } else if (choice === 'skip') {
+        duplicateImportStats.skipped++;
+      }
+    }
+
+    function enqueueIngredientsWithDuplicateCheck(candidates, opts = {}) {
+      duplicateIngQueue = Array.isArray(candidates) ? candidates.slice() : [];
+      duplicateImportStats = {
+        added: 0,
+        updated: 0,
+        skipped: 0,
+        source: opts.source || 'bulk'
+      };
+      processNextQueuedIngredient();
+    }
+
+    function processNextQueuedIngredient() {
+      while (duplicateIngQueue.length > 0) {
+        const nextItem = duplicateIngQueue.shift();
+        const match = findMatchingInventoryItem(nextItem.name);
+        if (!match) {
+          applySingleIncomingIngredient(nextItem, null, 'overwrite');
+          continue;
+        }
+        currentDuplicatePair = {
+          incoming: nextItem,
+          existing: match,
+          remainingCount: duplicateIngQueue.length
+        };
+        openDuplicateIngredientModal(nextItem, match, duplicateIngQueue.length);
+        return;
+      }
+
+      finishIngredientImportBatch();
+    }
+
+    function openDuplicateIngredientModal(incoming, existing, remainingCount) {
+      const modal = document.getElementById('duplicateIngredientModal');
+      if (!modal) return;
+
+      const badge = document.getElementById('dupIngProgressBadge');
+      if (badge) {
+        badge.textContent = remainingCount > 0
+          ? `Duplicate Found • ${remainingCount} more item(s) in queue`
+          : 'Duplicate Ingredient Found';
+      }
+
+      const exName = document.getElementById('dupExistingName');
+      const exDet = document.getElementById('dupExistingDetails');
+      if (exName) exName.textContent = existing.name;
+      if (exDet) {
+        exDet.textContent = `Stock: ${existing.stock} ${existing.unit} • Pack: £${Number(existing.packPrice || 0).toFixed(2)} for ${existing.packSize} ${existing.unit}`;
+      }
+
+      const inName = document.getElementById('dupIncomingName');
+      const inDet = document.getElementById('dupIncomingDetails');
+      if (inName) inName.textContent = incoming.name;
+      if (inDet) {
+        inDet.textContent = `Stock: ${incoming.stock} ${incoming.unit} • Pack: £${Number(incoming.packPrice || 0).toFixed(2)} for ${incoming.packSize} ${incoming.unit}`;
+      }
+
+      const keepInput = document.getElementById('dupKeepBothNameInput');
+      if (keepInput) {
+        keepInput.value = `${incoming.name} (${incoming.packSize}${incoming.unit})`;
+      }
+
+      const radios = document.querySelectorAll('input[name="dupIngActionRadio"]');
+      radios.forEach(r => { r.checked = (r.value === 'overwrite'); });
+
+      modal.classList.remove('hidden');
+    }
+
+    function cancelDuplicateIngredientFlow() {
+      duplicateIngQueue = [];
+      currentDuplicatePair = null;
+      const modal = document.getElementById('duplicateIngredientModal');
+      if (modal) modal.classList.add('hidden');
+      renderInventory();
+      renderLowStockOnly();
+      renderActiveRecipe();
+    }
+
+    function confirmDuplicateIngredientChoice() {
+      if (!currentDuplicatePair) return;
+      const selectedRadio = document.querySelector('input[name="dupIngActionRadio"]:checked');
+      const choice = selectedRadio ? selectedRadio.value : 'overwrite';
+      const keepInput = document.getElementById('dupKeepBothNameInput');
+      const customName = keepInput ? keepInput.value.trim() : '';
+
+      const { incoming, existing } = currentDuplicatePair;
+      currentDuplicatePair = null;
+
+      const modal = document.getElementById('duplicateIngredientModal');
+      if (modal) modal.classList.add('hidden');
+
+      applySingleIncomingIngredient(incoming, existing, choice, customName);
+      processNextQueuedIngredient();
+    }
+
+    function finishIngredientImportBatch() {
+      const totalProcessed = duplicateImportStats.added + duplicateImportStats.updated + duplicateImportStats.skipped;
+      if (totalProcessed > 0) {
+        syncToFirebase();
+        renderInventory();
+        renderLowStockOnly();
+        renderActiveRecipe();
+        closeBulkCostingModal();
+        if (duplicateImportStats.source === 'bulk') {
+          alert(`Bulk Costing Import Complete!\n• ${duplicateImportStats.added} added\n• ${duplicateImportStats.updated} updated\n• ${duplicateImportStats.skipped} skipped\nSynced across all devices.`);
+        }
+      } else if (duplicateImportStats.source === 'bulk') {
+        alert('No valid ingredients could be extracted from the provided data. Please check that rows have at least a Name and a Price or Pack Size.');
+      }
+    }
+
     function processRawStockTableMatrix(rows) {
       if (!rows || rows.length === 0) return alert('No data rows found.');
 
-      // Check if row 0 looks like a header
       let startIdx = 0;
       let colName = -1, colPrice = -1, colSize = -1, colUnit = -1, colStock = -1, colThreshold = -1;
 
@@ -3940,9 +4180,8 @@ Cool completely before slicing.</textarea>
       });
 
       if (colName !== -1 && (colPrice !== -1 || colSize !== -1)) {
-        startIdx = 1; // Skip header
+        startIdx = 1;
       } else {
-        // Fallback column positions: 0: Name, 1: Pack Price, 2: Pack Size, 3: Unit, 4: Stock, 5: Threshold
         colName = 0;
         colPrice = 1;
         colSize = 2;
@@ -3952,8 +4191,7 @@ Cool completely before slicing.</textarea>
         startIdx = 0;
       }
 
-      let addedCount = 0;
-      let updatedCount = 0;
+      const candidates = [];
 
       for (let r = startIdx; r < rows.length; r++) {
         const row = rows[r];
@@ -3975,7 +4213,6 @@ Cool completely before slicing.</textarea>
         if (packSize <= 0) packSize = 100;
 
         let unitVal = colUnit !== -1 && row[colUnit] ? String(row[colUnit]).toLowerCase().trim() : '';
-        // Normalize unit
         if (unitVal.includes('kg') || unitVal === 'kilo') {
           unitVal = 'g';
           packSize = packSize * 1000;
@@ -3993,46 +4230,30 @@ Cool completely before slicing.</textarea>
           unitVal = 'g';
         }
 
-        const stockVal = colStock !== -1 && row[colStock] !== undefined && row[colStock] !== '' ? parseNum(row[colStock], 0) : 1000;
-        const thresholdVal = colThreshold !== -1 && row[colThreshold] !== undefined && row[colThreshold] !== '' ? parseNum(row[colThreshold], 500) : 500;
+        const hasExplicitStock = colStock !== -1 && row[colStock] !== undefined && row[colStock] !== '';
+        const hasExplicitThreshold = colThreshold !== -1 && row[colThreshold] !== undefined && row[colThreshold] !== '';
+        const stockVal = hasExplicitStock ? parseNum(row[colStock], 0) : 1000;
+        const thresholdVal = hasExplicitThreshold ? parseNum(row[colThreshold], 500) : 500;
 
-        // Check if ingredient exists in inventory (case-insensitive)
-        const existing = inventory.find(i => i.name.toLowerCase() === nameVal.toLowerCase());
-        if (existing) {
-          if (packPrice > 0) existing.packPrice = packPrice;
-          if (packSize > 0) existing.packSize = packSize;
-          if (unitVal) existing.unit = unitVal;
-          if (colStock !== -1 && row[colStock] !== undefined && row[colStock] !== '') {
-            existing.stock = stockVal;
-          }
-          if (colThreshold !== -1 && row[colThreshold] !== undefined && row[colThreshold] !== '') {
-            existing.threshold = thresholdVal;
-          }
-          updatedCount++;
-        } else {
-          inventory.push({
-            id: 'ing_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
-            name: nameVal,
-            stock: stockVal,
-            threshold: thresholdVal,
-            unit: unitVal,
-            packPrice: packPrice,
-            packSize: packSize
-          });
-          addedCount++;
-        }
+        candidates.push({
+          id: 'ing_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+          name: nameVal,
+          stock: stockVal,
+          threshold: thresholdVal,
+          unit: unitVal,
+          packPrice: packPrice,
+          packSize: packSize,
+          hasExplicitStock,
+          hasExplicitThreshold
+        });
       }
 
-      if (addedCount > 0 || updatedCount > 0) {
-        syncToFirebase();
-        renderInventory();
-        renderLowStockOnly();
-        renderActiveRecipe();
-        closeBulkCostingModal();
-        alert(`Bulk Costing Import Successful!\n• ${addedCount} new ingredients added\n• ${updatedCount} existing ingredients updated\nSynced across all devices.`);
-      } else {
+      if (candidates.length === 0) {
         alert('No valid ingredients could be extracted from the provided data. Please check that rows have at least a Name and a Price or Pack Size.');
+        return;
       }
+
+      enqueueIngredientsWithDuplicateCheck(candidates, { source: 'bulk' });
     }
 
     function duplicateCurrentRecipe() {
@@ -9477,20 +9698,19 @@ Cool completely before slicing.</textarea>
     function submitNewIngredient() {
       const name = document.getElementById('newIngName').value.trim();
       if (!name) return alert('Name required');
-      inventory.push({
-        id: 'ing_' + Date.now(),
+      const incomingItem = {
+        id: 'ing_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
         name: name,
         stock: parseFloat(document.getElementById('newIngStock').value) || 0,
         unit: document.getElementById('newIngUnit').value.trim() || 'g',
         packPrice: parseFloat(document.getElementById('newIngPackPrice').value) || 0,
         packSize: Math.max(0.01, parseFloat(document.getElementById('newIngPackSize').value) || 100),
-        threshold: parseFloat(document.getElementById('newIngThreshold').value) || 500
-      });
-      syncToFirebase();
+        threshold: parseFloat(document.getElementById('newIngThreshold').value) || 500,
+        hasExplicitStock: true,
+        hasExplicitThreshold: true
+      };
       closeNewItemModal();
-      renderInventory();
-      renderLowStockOnly();
-      renderActiveRecipe();
+      enqueueIngredientsWithDuplicateCheck([incomingItem], { source: 'single' });
     }
 
     window.addEventListener('DOMContentLoaded', () => {
