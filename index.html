@@ -2618,30 +2618,107 @@ Cool completely before slicing.</textarea>
       const m = document.getElementById('newRecipeModal');
       if (m) m.classList.add('hidden');
     }
+    function getAvailableTinSizeOptions() {
+      const defaults = ['9-inch Square Tray Bake', '9x14 Tray Bake', '2lb loaf tin', '24x36 cm Tray Bake', '8-inch Round Tin', '9-inch Round Tin'];
+      const seen = new Set();
+      const out = [];
+      (Array.isArray(recipes) ? recipes : []).forEach(r => {
+        (Array.isArray(r.tinSizes) ? r.tinSizes : []).forEach(t => {
+          const nm = (t && t.name ? String(t.name).trim() : '');
+          if (nm && !seen.has(nm.toLowerCase())) {
+            seen.add(nm.toLowerCase());
+            out.push(nm);
+          }
+        });
+      });
+      defaults.forEach(nm => {
+        if (!seen.has(nm.toLowerCase())) {
+          seen.add(nm.toLowerCase());
+          out.push(nm);
+        }
+      });
+      return out;
+    }
+
+    function handleNewRecTinDropdownChange(sel) {
+      const card = sel.closest('.new-rec-tin-block');
+      if (!card) return;
+      const customInp = card.querySelector('.new-rec-tin-custom-name');
+      const nameInp = card.querySelector('.new-rec-tin-name');
+      if (sel.value === '__custom__') {
+        if (customInp) {
+          customInp.classList.remove('hidden');
+          customInp.focus();
+          nameInp.value = customInp.value.trim();
+        }
+      } else {
+        if (customInp) customInp.classList.add('hidden');
+        if (nameInp) nameInp.value = sel.value;
+      }
+    }
+
+    function syncNewRecCustomTinName(inp) {
+      const card = inp.closest('.new-rec-tin-block');
+      if (!card) return;
+      const nameInp = card.querySelector('.new-rec-tin-name');
+      if (nameInp) nameInp.value = inp.value.trim();
+    }
+
     function addNewRecipeTinBlock() {
       const c = document.getElementById('newRecTinsContainer');
       if (!c) return;
+      const tinOptions = getAvailableTinSizeOptions();
+      const initialTin = tinOptions[0] || '2lb loaf tin';
+      const optionsHtml = tinOptions.map(nm => `<option value="${nm.replace(/"/g, '&quot;')}" ${nm === initialTin ? 'selected' : ''}>${nm}</option>`).join('');
+
       const div = document.createElement('div');
       div.className = 'new-rec-tin-block p-3 bg-white border border-stone-200 rounded-lg space-y-2';
       div.innerHTML = `
-        <div class="grid grid-cols-2 gap-2">
-          <input type="text" class="new-rec-tin-name border border-stone-300 rounded p-1.5 font-bold" placeholder="Tin name (e.g. 2lb loaf tin)">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+          <select onchange="handleNewRecTinDropdownChange(this)" class="new-rec-tin-select sm:col-span-2 border border-stone-300 bg-amber-50/40 rounded p-1.5 font-bold text-stone-900">
+            ${optionsHtml}
+            <option value="__custom__">+ Add New Tin Size...</option>
+          </select>
           <input type="number" class="new-rec-tin-items border border-stone-300 rounded p-1.5 font-bold" value="1" min="1" placeholder="Slices">
         </div>
+        <input type="text" oninput="syncNewRecCustomTinName(this)" class="new-rec-tin-custom-name hidden w-full border border-amber-400 bg-white rounded p-1.5 font-bold text-xs" placeholder="Enter new tin size name (e.g. 1lb loaf tin)">
+        <input type="hidden" class="new-rec-tin-name" value="${initialTin.replace(/"/g, '&quot;')}">
         <textarea rows="3" class="new-rec-tin-ings w-full border border-stone-300 rounded p-1.5 font-mono text-[11px]" placeholder="456g butter&#10;546ml double cream"></textarea>
       `;
       c.appendChild(div);
     }
+
+    function addInclusionToFlavourCard(btn) {
+      const card = btn.closest('.new-rec-flav-card');
+      if (!card) return;
+      const list = card.querySelector('.flav-inc-list');
+      if (!list) return;
+      const row = document.createElement('div');
+      row.className = 'flav-inc-row flex gap-2 items-center';
+      row.innerHTML = `
+        <input type="text" class="flav-inc-name flex-1 border border-stone-300 rounded p-1.5 bg-white" placeholder="Inclusion ingredient">
+        <input type="number" step="any" min="0" class="flav-inc-qty w-24 border border-stone-300 rounded p-1.5 bg-white font-bold" placeholder="Qty (g)">
+        <button type="button" onclick="this.closest('.flav-inc-row').remove()" title="Remove inclusion" class="px-2 py-1 text-rose-700 hover:bg-rose-50 rounded font-bold">✕</button>
+      `;
+      list.appendChild(row);
+    }
+
     function addNewRecipeFlavourRow() {
       const c = document.getElementById('newRecFlavoursContainer');
       if (!c) return;
       const div = document.createElement('div');
-      div.className = 'new-rec-flav-card flex gap-2';
+      div.className = 'new-rec-flav-card p-3 bg-white border border-stone-200 rounded-lg space-y-2';
       div.innerHTML = `
-        <input type="text" class="new-rec-flav-name flex-1 border border-stone-300 rounded p-1.5 font-bold" placeholder="Flavour name">
-        <div class="flav-inc-row flex gap-2 flex-1">
-          <input type="text" class="flav-inc-name flex-1 border border-stone-300 rounded p-1.5" placeholder="Inclusion ingredient">
-          <input type="number" class="flav-inc-qty w-24 border border-stone-300 rounded p-1.5 font-bold" placeholder="Qty (g)">
+        <div class="flex gap-2 items-center">
+          <input type="text" class="new-rec-flav-name flex-1 border border-stone-300 rounded p-1.5 font-bold" placeholder="Flavour name">
+          <button type="button" onclick="addInclusionToFlavourCard(this)" class="bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 px-2.5 py-1.5 rounded-lg font-bold text-[11px] shrink-0">+ Add Inclusion</button>
+        </div>
+        <div class="flav-inc-list space-y-1.5">
+          <div class="flav-inc-row flex gap-2 items-center">
+            <input type="text" class="flav-inc-name flex-1 border border-stone-300 rounded p-1.5 bg-white" placeholder="Inclusion ingredient">
+            <input type="number" step="any" min="0" class="flav-inc-qty w-24 border border-stone-300 rounded p-1.5 bg-white font-bold" placeholder="Qty (g)">
+            <button type="button" onclick="this.closest('.flav-inc-row').remove()" title="Remove inclusion" class="px-2 py-1 text-rose-700 hover:bg-rose-50 rounded font-bold">✕</button>
+          </div>
         </div>
       `;
       c.appendChild(div);
@@ -2811,56 +2888,78 @@ Cool completely before slicing.</textarea>
         notesTa.value = rec.bakingNotes || '';
       }
 
-      // Formula Ingredients Table & Costing
+      // Formula Ingredients Table & Yellow Inclusions Section at Bottom
       const tbody = document.getElementById('recipeIngredientsBody');
       let totalIngCost = 0;
       const baseIngs = Array.isArray(activeTin.ingredients) ? activeTin.ingredients.slice() : [];
-      if (activeFlav.incName && Number(activeFlav.incQty) > 0) {
-        baseIngs.push({
-          name: activeFlav.incName,
-          qty: Number(activeFlav.incQty),
-          unit: 'g'
-        });
+      const flavIncs = (typeof getFlavourInclusions === 'function')
+        ? getFlavourInclusions(activeFlav, rec, activeTin)
+        : (Array.isArray(activeFlav.inclusions) ? activeFlav.inclusions : []);
+
+      function calcSingleRowCost(ingObj) {
+        const invItem = inventory.find(i => i.name.toLowerCase() === String(ingObj.name || '').toLowerCase());
+        const reqQty = Number(ingObj.qty) || 0;
+        const reqUnit = ingObj.unit || (invItem ? invItem.unit : 'g');
+        let cost = 0;
+        if (invItem && Number(invItem.packSize) > 0) {
+          const packPrice = Number(invItem.packPrice) || 0;
+          const packSize = Number(invItem.packSize) || 1;
+          const invUnit = (invItem.unit || 'g').toLowerCase();
+          const rUnit = reqUnit.toLowerCase();
+          let normReq = reqQty;
+          if (invUnit === 'kg' && rUnit === 'g') normReq = reqQty / 1000;
+          else if (invUnit === 'g' && rUnit === 'kg') normReq = reqQty * 1000;
+          else if (invUnit === 'l' && rUnit === 'ml') normReq = reqQty / 1000;
+          else if (invUnit === 'ml' && rUnit === 'l') normReq = reqQty * 1000;
+          cost = (normReq / packSize) * packPrice;
+        }
+        const stockStr = invItem
+          ? `${invItem.stock} ${invItem.unit}`
+          : '<span class="text-amber-700 font-semibold">Not in stock</span>';
+        return { cost, stockStr, reqQty, reqUnit };
       }
 
       if (tbody) {
         tbody.innerHTML = '';
         baseIngs.forEach(ing => {
-          const invItem = inventory.find(i => i.name.toLowerCase() === String(ing.name || '').toLowerCase());
-          const reqQty = Number(ing.qty) || 0;
-          const reqUnit = ing.unit || (invItem ? invItem.unit : 'g');
-
-          let costForRecipe = 0;
-          if (invItem && Number(invItem.packSize) > 0) {
-            const packPrice = Number(invItem.packPrice) || 0;
-            const packSize = Number(invItem.packSize) || 1;
-            const invUnit = (invItem.unit || 'g').toLowerCase();
-            const rUnit = reqUnit.toLowerCase();
-
-            let normReq = reqQty;
-            if (invUnit === 'kg' && rUnit === 'g') normReq = reqQty / 1000;
-            else if (invUnit === 'g' && rUnit === 'kg') normReq = reqQty * 1000;
-            else if (invUnit === 'l' && rUnit === 'ml') normReq = reqQty / 1000;
-            else if (invUnit === 'ml' && rUnit === 'l') normReq = reqQty * 1000;
-
-            costForRecipe = (normReq / packSize) * packPrice;
-          }
-          totalIngCost += costForRecipe;
-
-          const stockStr = invItem
-            ? `${invItem.stock} ${invItem.unit}`
-            : '<span class="text-amber-700 font-semibold">Not in stock</span>';
-
+          const { cost, stockStr, reqQty, reqUnit } = calcSingleRowCost(ing);
+          totalIngCost += cost;
           const tr = document.createElement('tr');
           tr.innerHTML = `
             <td class="p-3 font-bold text-stone-900">${ing.name}</td>
             <td class="p-3 font-semibold">${reqQty} ${reqUnit}</td>
             <td class="p-3">${stockStr}</td>
-            <td class="p-3 font-bold text-stone-800">£${costForRecipe.toFixed(2)}</td>
+            <td class="p-3 font-bold text-stone-800">£${cost.toFixed(2)}</td>
             <td class="p-3 text-right text-xs text-stone-400">—</td>
           `;
           tbody.appendChild(tr);
         });
+
+        if (flavIncs.length > 0) {
+          const hdrTr = document.createElement('tr');
+          hdrTr.className = 'bg-yellow-200/90 border-t-2 border-yellow-400';
+          hdrTr.innerHTML = `
+            <td colspan="5" class="px-3 py-2 text-xs font-extrabold uppercase tracking-wider text-yellow-950">
+              ✨ Flavour Inclusions (${activeFlav.name})
+            </td>
+          `;
+          tbody.appendChild(hdrTr);
+
+          flavIncs.forEach(inc => {
+            const { cost, stockStr, reqQty, reqUnit } = calcSingleRowCost(inc);
+            totalIngCost += cost;
+            const incTr = document.createElement('tr');
+            incTr.className = 'bg-yellow-100/90 hover:bg-yellow-200/70 transition';
+            incTr.innerHTML = `
+              <td class="p-3 font-extrabold text-yellow-950">${inc.name} <span class="ml-1.5 text-[10px] uppercase bg-yellow-300 text-yellow-950 px-2 py-0.5 rounded-full font-extrabold">Inclusion</span></td>
+              <td class="p-3 font-bold text-yellow-950">${reqQty} ${reqUnit}</td>
+              <td class="p-3 text-yellow-950">${stockStr}</td>
+              <td class="p-3 font-extrabold text-yellow-950">£${cost.toFixed(2)}</td>
+              <td class="p-3 text-right text-xs font-bold text-yellow-900">Inclusion</td>
+            `;
+            tbody.appendChild(incTr);
+          });
+        }
       }
 
       // Costing Calculator inputs & outputs
@@ -3350,7 +3449,12 @@ function submitNewRecipe() {
       let updatedStockList = false;
 
       tinBlocks.forEach((blk, i) => {
-        const tName = blk.querySelector('.new-rec-tin-name').value.trim() || `Tin Size ${i + 1}`;
+        const selEl = blk.querySelector('.new-rec-tin-select');
+        const customEl = blk.querySelector('.new-rec-tin-custom-name');
+        const rawTinVal = (selEl && selEl.value === '__custom__')
+          ? (customEl ? customEl.value.trim() : '')
+          : (blk.querySelector('.new-rec-tin-name').value.trim() || (selEl ? selEl.value.trim() : ''));
+        const tName = rawTinVal || `Tin Size ${i + 1}`;
         const tItems = Math.max(1, parseInt(blk.querySelector('.new-rec-tin-items').value) || defaultBakeItems);
         const tIngs = parseTinIngredientsText(blk.querySelector('.new-rec-tin-ings').value);
 
