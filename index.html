@@ -9180,9 +9180,11 @@ Cool completely before slicing.</textarea>
       const low = inventory.filter(i => i.stock <= i.threshold);
       const badge = document.getElementById('lowStockBadge');
       const subBadge = document.getElementById('rawStockLowBadge');
+      const invLowCountEl = document.getElementById('invLowCountText');
       const showingCountEl = document.getElementById('rawStockShowingCount');
 
       if (subBadge) subBadge.textContent = String(low.length);
+      if (invLowCountEl) invLowCountEl.textContent = String(low.length);
       if (showingCountEl) {
         const qEl = document.getElementById('rawStockSearchInput');
         const query = qEl ? qEl.value.trim() : '';
