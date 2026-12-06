@@ -1653,6 +1653,16 @@ Cool completely before slicing.</textarea>
             </div>
             <button type="button" onclick="addFlavourBaseIngredientRow()" class="bg-stone-800 hover:bg-stone-700 text-white px-2.5 py-1 rounded-lg font-bold text-[11px]">+ Base Ingredient</button>
           </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white border border-amber-200 rounded-xl p-2.5">
+            <div>
+              <label for="addFlavTinNameInput" class="block font-bold text-stone-700 mb-1">Selected Tin Name</label>
+              <input type="text" id="addFlavTinNameInput" class="w-full border border-stone-300 rounded-lg p-1.5 bg-stone-50 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 9-inch Square Tray Bake">
+            </div>
+            <div>
+              <label for="addFlavSlicesInput" class="block font-bold text-stone-700 mb-1">Yield Slices for Selected Tin</label>
+              <input type="number" step="1" min="1" id="addFlavSlicesInput" oninput="snapshotCurrentFlavourTinRows(); renderFlavourModalTinTabs();" class="w-full border border-stone-300 rounded-lg p-1.5 bg-stone-50 font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="16">
+            </div>
+          </div>
           <div id="addFlavTinTabsRow" class="flex flex-wrap gap-1.5"></div>
           <div id="addFlavBaseIngredientsList" class="space-y-1.5 max-h-52 overflow-y-auto pr-1"></div>
         </div>
@@ -1846,6 +1856,36 @@ Cool completely before slicing.</textarea>
       'April', 'May', 'June', 'July', 'August', 'September',
       'October', 'November', 'December', 'January', 'February', 'March'
     ];
+    const UK_ALLERGENS = [
+      'Celery', 'Cereals containing gluten', 'Crustaceans', 'Eggs',
+      'Fish', 'Lupin', 'Milk', 'Molluscs', 'Mustard', 'Peanuts',
+      'Sesame', 'Soybeans', 'Sulphur dioxide', 'Tree nuts'
+    ];
+    function formatDateUK(dateStr) {
+      if (!dateStr) return '';
+      const s = String(dateStr).trim();
+      if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) return s;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+        const [y, m, d] = s.split('-');
+        return `${d}/${m}/${y}`;
+      }
+      if (/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(s)) {
+        const parts = s.split('/');
+        const d = parts[0].padStart(2, '0');
+        const m = parts[1].padStart(2, '0');
+        let y = parts[2];
+        if (y.length === 2) y = '20' + y;
+        return `${d}/${m}/${y}`;
+      }
+      const parsed = new Date(s);
+      if (!isNaN(parsed.getTime())) {
+        const d = String(parsed.getDate()).padStart(2, '0');
+        const m = String(parsed.getMonth() + 1).padStart(2, '0');
+        const y = parsed.getFullYear();
+        return `${d}/${m}/${y}`;
+      }
+      return s;
+    }
 
     try {
       firebase.initializeApp(firebaseConfig);
@@ -5342,9 +5382,25 @@ Cool completely before slicing.</textarea>
 
     let flavourModalDraftTins = [];
     let flavourModalActiveTinIdx = 0;
+    let editingFlavourOriginalName = null;
 
     function snapshotCurrentFlavourTinRows() {
-      if (!flavourModalDraftTins[flavourModalActiveTinIdx]) return;
+      if (!Array.isArray(flavourModalDraftTins) || !flavourModalDraftTins[flavourModalActiveTinIdx]) return;
+      const draftTin = flavourModalDraftTins[flavourModalActiveTinIdx];
+
+      const tinNameInp = document.getElementById('addFlavTinNameInput');
+      if (tinNameInp && tinNameInp.value.trim()) {
+        draftTin.name = tinNameInp.value.trim();
+      }
+
+      const slicesInp = document.getElementById('addFlavSlicesInput');
+      if (slicesInp) {
+        const parsedSlices = parseInt(slicesInp.value, 10);
+        if (!isNaN(parsedSlices) && parsedSlices >= 1) {
+          draftTin.slicesPerBake = parsedSlices;
+        }
+      }
+
       const rows = Array.from(document.querySelectorAll('#addFlavBaseIngredientsList .flav-base-ing-row'));
       const updated = [];
       rows.forEach(r => {
@@ -5353,7 +5409,7 @@ Cool completely before slicing.</textarea>
         const unit = (r.querySelector('.flav-base-ing-unit')?.value || 'g').trim() || 'g';
         if (name) updated.push({ name, qty, unit });
       });
-      flavourModalDraftTins[flavourModalActiveTinIdx].ingredients = updated;
+      draftTin.ingredients = updated;
 
       const incRows = Array.from(document.querySelectorAll('#addFlavInclusionsList .flav-builder-inc-row'));
       const updatedIncs = [];
@@ -5361,9 +5417,20 @@ Cool completely before slicing.</textarea>
         const name = (r.querySelector('.flav-builder-inc-name')?.value || '').trim();
         const qty = Math.max(0, parseFloat(r.querySelector('.flav-builder-inc-qty')?.value) || 0);
         const unit = (r.querySelector('.flav-builder-inc-unit')?.value || 'g').trim() || 'g';
-        if (name) updatedIncs.push({ name, qty, unit });
+        if (name && qty > 0) updatedIncs.push({ name, qty, unit });
       });
-      flavourModalDraftTins[flavourModalActiveTinIdx].inclusions = updatedIncs;
+      draftTin.inclusions = updatedIncs;
+    }
+
+    function syncFlavourModalActiveTinFields() {
+      if (!Array.isArray(flavourModalDraftTins) || !flavourModalDraftTins[flavourModalActiveTinIdx]) return;
+      const draftTin = flavourModalDraftTins[flavourModalActiveTinIdx];
+
+      const tinNameInp = document.getElementById('addFlavTinNameInput');
+      if (tinNameInp) tinNameInp.value = draftTin.name || 'Base Tin';
+
+      const slicesInp = document.getElementById('addFlavSlicesInput');
+      if (slicesInp) slicesInp.value = draftTin.slicesPerBake || 16;
     }
 
     function renderFlavourModalInclusionsForActiveTab() {
@@ -5410,11 +5477,13 @@ Cool completely before slicing.</textarea>
             : 'bg-white text-stone-700 border-amber-200 hover:bg-amber-100/70'
         }`;
         const incCount = (t.inclusions || []).filter(i => i.name && (parseFloat(i.qty) || 0) > 0).length;
-        btn.textContent = `${t.name} (${(t.ingredients || []).length} base${incCount > 0 ? ` • ${incCount} inc` : ''})`;
+        const slcCount = t.slicesPerBake || 16;
+        btn.textContent = `${t.name} (${slcCount} slices • ${incCount} inc)`;
         btn.onclick = () => {
           snapshotCurrentFlavourTinRows();
           flavourModalActiveTinIdx = idx;
           renderFlavourModalTinTabs();
+          syncFlavourModalActiveTinFields();
           renderFlavourModalBaseIngredientsForActiveTab();
           renderFlavourModalInclusionsForActiveTab();
         };
@@ -5429,7 +5498,7 @@ Cool completely before slicing.</textarea>
       const activeDraftTin = flavourModalDraftTins[flavourModalActiveTinIdx];
       const tinLabel = document.getElementById('addFlavTinLabel');
       if (tinLabel && activeDraftTin) {
-        tinLabel.textContent = `${activeDraftTin.name} • All ${flavourModalDraftTins.length} Tins Ready`;
+        tinLabel.textContent = `${activeDraftTin.name} • ${activeDraftTin.slicesPerBake || 16} slices`;
       }
       const ings = (activeDraftTin && Array.isArray(activeDraftTin.ingredients)) ? activeDraftTin.ingredients : [];
       ings.forEach(ing => {
@@ -5470,43 +5539,77 @@ Cool completely before slicing.</textarea>
     }
 
     function closeAddFlavourModal() {
+      editingFlavourOriginalName = null;
       const modal = document.getElementById('addFlavourModal');
       if (modal) modal.classList.add('hidden');
     }
 
-    function addNewFlavourPrompt() {
+    function openFlavourEditorModal(editExisting = false) {
       const ctx = getActiveFlavourBuilderTarget();
       if (!ctx) return alert('Please select a recipe first.');
-      const { rec, tin } = ctx;
+      const { rec, tin, flav } = ctx;
+
+      const targetFlav = editExisting ? flav : null;
+      editingFlavourOriginalName = targetFlav ? targetFlav.name : null;
 
       const titleEl = document.getElementById('addFlavourModalTitle');
-      if (titleEl) titleEl.textContent = `+ Add Flavour to "${rec.name}"`;
+      if (titleEl) {
+        titleEl.textContent = editExisting
+          ? `✏️ Edit Recipe & Flavour: "${rec.name}"`
+          : `+ Add Flavour to "${rec.name}"`;
+      }
 
       const nameInput = document.getElementById('newFlavNameInput');
-      if (nameInput) nameInput.value = '';
+      if (nameInput) nameInput.value = targetFlav ? (targetFlav.name || '') : '';
 
       const allTins = Array.isArray(rec.tinSizes) && rec.tinSizes.length > 0 ? rec.tinSizes : [tin];
-      flavourModalDraftTins = allTins.map(t => ({
-        name: t.name || 'Base Tin',
-        ingredients: Array.isArray(t.ingredients)
+      flavourModalDraftTins = allTins.map(t => {
+        const tName = (t && t.name) || 'Base Tin';
+        let baseIngs = Array.isArray(t && t.ingredients)
           ? t.ingredients.map(ing => ({ name: ing.name, qty: ing.qty, unit: ing.unit || 'g' }))
-          : [],
-        inclusions: [{ name: '', qty: '', unit: 'g' }]
-      }));
+          : [];
+        if (targetFlav && targetFlav.tinBaseIngredients && typeof targetFlav.tinBaseIngredients === 'object') {
+          const matchedBaseKey = Object.keys(targetFlav.tinBaseIngredients).find(k => k.toLowerCase() === tName.toLowerCase());
+          if (matchedBaseKey && Array.isArray(targetFlav.tinBaseIngredients[matchedBaseKey]) && targetFlav.tinBaseIngredients[matchedBaseKey].length > 0) {
+            baseIngs = targetFlav.tinBaseIngredients[matchedBaseKey].map(ing => ({ name: ing.name, qty: ing.qty, unit: ing.unit || 'g' }));
+          }
+        }
+
+        let tinIncs = [];
+        if (targetFlav) {
+          if (targetFlav.tinInclusions && typeof targetFlav.tinInclusions === 'object') {
+            const matchedIncKey = Object.keys(targetFlav.tinInclusions).find(k => k.toLowerCase() === tName.toLowerCase());
+            if (matchedIncKey && Array.isArray(targetFlav.tinInclusions[matchedIncKey])) {
+              tinIncs = targetFlav.tinInclusions[matchedIncKey].map(inc => ({ name: inc.name, qty: inc.qty, unit: inc.unit || 'g' }));
+            }
+          }
+          if (tinIncs.length === 0 && Array.isArray(targetFlav.inclusions) && targetFlav.inclusions.length > 0) {
+            tinIncs = targetFlav.inclusions.map(inc => ({ name: inc.name, qty: inc.qty, unit: inc.unit || 'g' }));
+          } else if (tinIncs.length === 0 && targetFlav.incName && (parseFloat(targetFlav.incQty) || 0) > 0) {
+            tinIncs = [{ name: targetFlav.incName, qty: targetFlav.incQty, unit: targetFlav.incUnit || 'g' }];
+          }
+        }
+
+        return {
+          name: tName,
+          slicesPerBake: getTinBakeItemsCount(rec, t),
+          ingredients: baseIngs,
+          inclusions: tinIncs.length > 0 ? tinIncs : [{ name: '', qty: '', unit: 'g' }]
+        };
+      });
 
       const currentIdx = allTins.findIndex(t => t === tin);
       flavourModalActiveTinIdx = currentIdx >= 0 ? currentIdx : 0;
 
       renderFlavourModalTinTabs();
+      syncFlavourModalActiveTinFields();
       renderFlavourModalBaseIngredientsForActiveTab();
       renderFlavourModalInclusionsForActiveTab();
 
-      const slicesEl = document.getElementById('addFlavSlicesInput');
       const rateEl = document.getElementById('addFlavRateInput');
       const hoursEl = document.getElementById('addFlavHoursInput');
       const overheadsEl = document.getElementById('addFlavOverheadsInput');
       const profitEl = document.getElementById('addFlavProfitInput');
-      if (slicesEl) slicesEl.value = (tin && tin.slicesPerBake) || rec.slicesPerBake || 16;
       if (rateEl) rateEl.value = rec.ratePerHour ?? 12;
       if (hoursEl) hoursEl.value = rec.hours ?? 1.5;
       if (overheadsEl) overheadsEl.value = rec.overheads ?? 2.5;
@@ -5516,25 +5619,33 @@ Cool completely before slicing.</textarea>
       const timeEl = document.getElementById('addFlavBakeTimeInput');
       const stepsEl = document.getElementById('addFlavStepsInput');
       const notesEl = document.getElementById('addFlavNotesInput');
-      if (ovenEl) ovenEl.value = (tin && tin.ovenTemp) || rec.ovenTemp || '';
-      if (timeEl) timeEl.value = (tin && tin.bakeTime) || rec.bakeTime || '';
-      if (stepsEl) {
-        const currentSteps = (tin && Array.isArray(tin.steps) && tin.steps.length > 0)
-          ? tin.steps
-          : (Array.isArray(rec.steps) ? rec.steps : []);
-        stepsEl.value = currentSteps.join('\n');
-      }
-      if (notesEl) {
-        notesEl.value = (tin && typeof tin.bakingNotes === 'string' && tin.bakingNotes)
-          ? tin.bakingNotes
-          : (rec.bakingNotes || '');
-      }
+
+      const scopedOven = (ctx.overrides && ctx.overrides.ovenTemp) || (targetFlav && targetFlav.ovenTemp) || rec.ovenTemp || '';
+      const scopedTime = (ctx.overrides && ctx.overrides.bakeTime) || (targetFlav && targetFlav.bakeTime) || rec.bakeTime || '';
+      const scopedSteps = (ctx.overrides && Array.isArray(ctx.overrides.steps) && ctx.overrides.steps.length > 0)
+        ? ctx.overrides.steps
+        : ((targetFlav && targetFlav.customMethod && Array.isArray(targetFlav.steps) && targetFlav.steps.length > 0)
+            ? targetFlav.steps
+            : (Array.isArray(rec.steps) ? rec.steps : []));
+      const scopedNotes = (ctx.overrides && typeof ctx.overrides.bakingNotes === 'string' && ctx.overrides.bakingNotes.trim())
+        ? ctx.overrides.bakingNotes
+        : ((targetFlav && targetFlav.bakingNotes) || rec.bakingNotes || '');
+
+      if (ovenEl) ovenEl.value = scopedOven;
+      if (timeEl) timeEl.value = scopedTime;
+      if (stepsEl) stepsEl.value = scopedSteps.join('\n');
+      if (notesEl) notesEl.value = scopedNotes;
 
       const modal = document.getElementById('addFlavourModal');
-      if (modal) {
-        modal.classList.remove('hidden');
-        if (nameInput) setTimeout(() => nameInput.focus(), 30);
-      }
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function addNewFlavourPrompt() {
+      openFlavourEditorModal(false);
+    }
+
+    function openEditActiveRecipeModal() {
+      openFlavourEditorModal(true);
     }
 
     function submitNewFlavourModal() {
@@ -5547,15 +5658,37 @@ Cool completely before slicing.</textarea>
       if (!cleanName) return alert('Please enter a flavour / style name.');
 
       if (!Array.isArray(rec.flavours)) rec.flavours = [];
-      if (rec.flavours.some(f => f.name.toLowerCase() === cleanName.toLowerCase())) {
-        return alert('This flavour already exists on this recipe.');
+
+      const existingByNameIdx = rec.flavours.findIndex(f => f.name.toLowerCase() === cleanName.toLowerCase());
+      const editingIdx = editingFlavourOriginalName
+        ? rec.flavours.findIndex(f => f.name.toLowerCase() === editingFlavourOriginalName.toLowerCase())
+        : -1;
+
+      if (existingByNameIdx !== -1 && existingByNameIdx !== editingIdx) {
+        return alert('Another flavour with this name already exists on this recipe.');
       }
 
       snapshotCurrentFlavourTinRows();
 
       let updatedStockList = false;
 
-      // Store flavour-specific base tin ingredient overrides per tin so the base recipe stays untouched
+      // Save each tin's slicesPerBake and base ingredients
+      if (Array.isArray(rec.tinSizes)) {
+        rec.tinSizes.forEach((actualTin, tIdx) => {
+          const draftTin = flavourModalDraftTins[tIdx];
+          if (!draftTin) return;
+          const tinSlices = Math.max(1, parseInt(draftTin.slicesPerBake, 10) || getTinBakeItemsCount(rec, actualTin) || 16);
+          actualTin.slicesPerBake = tinSlices;
+          if (draftTin.name && draftTin.name.trim()) {
+            actualTin.name = draftTin.name.trim();
+          }
+          if (Array.isArray(draftTin.ingredients) && draftTin.ingredients.length > 0 && editingIdx === -1) {
+            // Only overwrite base tin ingredients if no flavour override is used or if creating base
+          }
+        });
+      }
+
+      // Store flavour-specific base tin ingredient overrides per tin
       const tinBaseIngredients = {};
       if (Array.isArray(rec.tinSizes)) {
         rec.tinSizes.forEach((actualTin, tIdx) => {
@@ -5581,7 +5714,8 @@ Cool completely before slicing.</textarea>
       // Build per-tin inclusions map AND merged inclusions list
       const tinInclusions = {};
       const inclusions = [];
-      flavourModalDraftTins.forEach(draftTin => {
+      flavourModalDraftTins.forEach((draftTin, tIdx) => {
+        const tinKey = (rec.tinSizes && rec.tinSizes[tIdx] && rec.tinSizes[tIdx].name) || draftTin.name || 'Base Tin';
         const perTinList = [];
         (draftTin.inclusions || []).forEach(r => {
           const rawIncName = String(r.name || '').trim();
@@ -5598,7 +5732,7 @@ Cool completely before slicing.</textarea>
             }
           }
         });
-        tinInclusions[draftTin.name || 'Base Tin'] = perTinList;
+        tinInclusions[tinKey] = perTinList;
       });
 
       if (updatedStockList && typeof updateRawStockDatalist === 'function') {
@@ -5622,10 +5756,11 @@ Cool completely before slicing.</textarea>
         : (Array.isArray(rec.steps) ? [...rec.steps] : []);
       const finalNotes = rawNotes || rec.bakingNotes || '';
 
-      const activeTinName = (tin && tin.name) || 'Base Tin';
+      const activeTinObj = (rec.tinSizes && rec.tinSizes[flavourModalActiveTinIdx]) || tin;
+      const activeTinName = (activeTinObj && activeTinObj.name) || 'Base Tin';
       const activeTinIncs = tinInclusions[activeTinName] || inclusions;
 
-      const newFlav = {
+      const flavPayload = {
         name: cleanName,
         sourceTinName: activeTinName,
         tinBaseIngredients,
@@ -5641,11 +5776,19 @@ Cool completely before slicing.</textarea>
         bakeTime: finalTime
       };
 
-      // Also sync method/timings/notes to scopeOverrides for all tins under this new flavour
+      if (editingIdx !== -1) {
+        rec.flavours[editingIdx] = {
+          ...rec.flavours[editingIdx],
+          ...flavPayload
+        };
+      } else {
+        rec.flavours.push(flavPayload);
+      }
+
       if (!rec.scopeOverrides || typeof rec.scopeOverrides !== 'object') {
         rec.scopeOverrides = {};
       }
-      const allTinsForScope = Array.isArray(rec.tinSizes) && rec.tinSizes.length > 0 ? rec.tinSizes : [tin];
+      const allTinsForScope = Array.isArray(rec.tinSizes) && rec.tinSizes.length > 0 ? rec.tinSizes : [activeTinObj];
       allTinsForScope.forEach(tObj => {
         const cleanTinKey = typeof sanitizeFirebaseScopeKey === 'function'
           ? sanitizeFirebaseScopeKey(tObj ? tObj.name : 'base')
@@ -5663,24 +5806,22 @@ Cool completely before slicing.</textarea>
         };
       });
 
-      rec.flavours.push(newFlav);
-
-      const fSel = document.getElementById('flavourSelect');
-      if (fSel) {
-        const opt = document.createElement('option');
-        opt.value = cleanName;
-        opt.textContent = cleanName;
-        fSel.appendChild(opt);
-        fSel.value = cleanName;
-      }
-
-      const newSlicesVal = Math.max(1, parseInt(document.getElementById('addFlavSlicesInput')?.value) || 1);
-      if (tin) tin.slicesPerBake = newSlicesVal;
-      rec.slicesPerBake = newSlicesVal;
       rec.ratePerHour = Math.max(0, parseFloat(document.getElementById('addFlavRateInput')?.value) || 0);
       rec.hours = Math.max(0, parseFloat(document.getElementById('addFlavHoursInput')?.value) || 0);
       rec.overheads = Math.max(0, parseFloat(document.getElementById('addFlavOverheadsInput')?.value) || 0);
       rec.profitPercent = Math.max(0, parseFloat(document.getElementById('addFlavProfitInput')?.value) || 0);
+
+      const fSel = document.getElementById('flavourSelect');
+      if (fSel) {
+        fSel.innerHTML = '';
+        rec.flavours.forEach(f => {
+          const opt = document.createElement('option');
+          opt.value = f.name;
+          opt.textContent = f.name;
+          fSel.appendChild(opt);
+        });
+        fSel.value = cleanName;
+      }
 
       closeAddFlavourModal();
       renderActiveRecipe();
@@ -5817,7 +5958,10 @@ Cool completely before slicing.</textarea>
     // ----------------------------------------------------
     // ACCOUNTS, UK TAX YEARS & RUNNING TOTALS ENGINE
     // ----------------------------------------------------
-    
+    const UK_MONTH_NAMES = [
+      'April', 'May', 'June', 'July', 'August', 'September',
+      'October', 'November', 'December', 'January', 'February', 'March'
+    ];
 
     let accountsData = {
       taxYears: ['2026/27', '2025/26'],
