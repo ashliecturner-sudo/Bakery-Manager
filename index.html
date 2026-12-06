@@ -4430,7 +4430,7 @@ Cool completely before slicing.</textarea>
     async function scanExistingUploadedLabelIfNeeded(rec) {
       const lbl = getActiveNatashaLabelObj(rec, false);
       if (!rec || !lbl || !lbl.uploadedDataUrl) return;
-      const sig = `${lbl.uploadedFileName || ''}::${lbl.uploadedDataUrl.length}`;
+      const sig = `${lbl.uploadedFileName || ''}::${lbl.uploadedDataUrl.length}::v3`;
       if (lbl.scannedAllergenSignature === sig) return;
       const mutableLbl = getActiveNatashaLabelObj(rec, true);
       mutableLbl.scannedAllergenSignature = sig;
@@ -4579,29 +4579,35 @@ Cool completely before slicing.</textarea>
     }
 
     function detectAllergensFromLabelText(rawText) {
-      const clean = String(rawText || '').toLowerCase();
-      if (!clean.trim()) return [];
+      const raw = String(rawText || '').toLowerCase();
+      if (!raw.trim()) return [];
+
+      // Strip explicit "gluten free" / "gf" phrases before scanning for gluten/cereals so GF labels/oats aren't falsely flagged
+      const withoutGfPhrases = raw
+        .replace(/\bgluten[\s\-]*free\b/g, ' ')
+        .replace(/\bgf\s+(?=oats?|flour|plain|self[\s\-]*raising|brownie|flapjack|cake|cookie|slice)/g, ' ');
+
       const found = new Set();
 
       const rules = [
-        { allergen: 'Celery', patterns: [/\bcelery\b/, /\bceleriac\b/] },
-        { allergen: 'Cereals containing gluten', patterns: [/\bgluten\b/, /\bwheat\b/, /\bbarley\b/, /\brye\b/, /\bof\s+oats\b/, /\boaten\b/, /\bspelt\b/, /\bkamut\b/] },
-        { allergen: 'Crustaceans', patterns: [/\bcrustaceans?\b/, /\bprawns?\b/, /\bshrimp\b/, /\bcrab\b/, /\blobster\b/, /\bcrayfish\b/] },
-        { allergen: 'Eggs', patterns: [/\beggs?\b/, /\balbumen\b/, /\begg\s+white\b/, /\begg\s+yolk\b/] },
-        { allergen: 'Fish', patterns: [/\bfish\b/, /\bsalmon\b/, /\bcod\b/, /\btuna\b/, /\bhaddock\b/, /\bmackerel\b/, /\banchov(?:y|ies)\b/] },
-        { allergen: 'Lupin', patterns: [/\blupin\b/, /\blupine\b/] },
-        { allergen: 'Milk', patterns: [/\bmilk\b/, /\bbutter\b/, /\bcream\b/, /\bwhey\b/, /\blactose\b/, /\bcheese\b/, /\bbuttermilk\b/, /\bcasein\b/, /\bghee\b/] },
-        { allergen: 'Molluscs', patterns: [/\bmolluscs?\b/, /\bmussels?\b/, /\boysters?\b/, /\bsquid\b/, /\bscallops?\b/, /\bclams?\b/, /\bsnails?\b/] },
-        { allergen: 'Mustard', patterns: [/\bmustard\b/] },
-        { allergen: 'Peanuts', patterns: [/\bpeanuts?\b/, /\bgroundnuts?\b/, /\bpeanut\s+butter\b/] },
-        { allergen: 'Sesame', patterns: [/\bsesame\b/, /\btahini\b/] },
-        { allergen: 'Soya', patterns: [/\bsoybeans?\b/, /\bsoya\b/, /\bsoy\b/, /\blecithin\b/, /\btofu\b/] },
-        { allergen: 'Sulphur dioxide / sulphites', patterns: [/\bsulphur\s+dioxide\b/, /\bsulfur\s+dioxide\b/, /\bsulphites?\b/, /\bsulfites?\b/] },
-        { allergen: 'Tree nuts', patterns: [/\btree\s+nuts?\b/, /\balmonds?\b/, /\bhazelnuts?\b/, /\bwalnuts?\b/, /\bcashews?\b/, /\bpecans?\b/, /\bbrasil\s+nuts?\b/, /\bbrazil\s+nuts?\b/, /\bpistachios?\b/, /\bmacadamias?\b/] }
+        { allergen: 'Celery', text: raw, patterns: [/\bcelery\b/, /\bceleriac\b/] },
+        { allergen: 'Cereals containing gluten', text: withoutGfPhrases, patterns: [/\bgluten\b/, /\bwheat\b/, /\bbarley\b/, /\brye\b/, /\bof\s+oats\b/, /\boaten\b/, /\bspelt\b/, /\bkamut\b/] },
+        { allergen: 'Crustaceans', text: raw, patterns: [/\bcrustaceans?\b/, /\bprawns?\b/, /\bshrimp\b/, /\bcrab\b/, /\blobster\b/, /\bcrayfish\b/] },
+        { allergen: 'Eggs', text: raw, patterns: [/\beggs?\b/, /\balbumen\b/, /\begg\s+white\b/, /\begg\s+yolk\b/] },
+        { allergen: 'Fish', text: raw, patterns: [/\bfish\b/, /\bsalmon\b/, /\bcod\b/, /\btuna\b/, /\bhaddock\b/, /\bmackerel\b/, /\banchov(?:y|ies)\b/] },
+        { allergen: 'Lupin', text: raw, patterns: [/\blupin\b/, /\blupine\b/] },
+        { allergen: 'Milk', text: raw, patterns: [/\bmilk\b/, /\bbutter\b/, /\bcream\b/, /\bwhey\b/, /\blactose\b/, /\bcheese\b/, /\bbuttermilk\b/, /\bcasein\b/, /\bghee\b/] },
+        { allergen: 'Molluscs', text: raw, patterns: [/\bmolluscs?\b/, /\bmussels?\b/, /\boysters?\b/, /\bsquid\b/, /\bscallops?\b/, /\bclams?\b/, /\bsnails?\b/] },
+        { allergen: 'Mustard', text: raw, patterns: [/\bmustard\b/] },
+        { allergen: 'Peanuts', text: raw, patterns: [/\bpeanuts?\b/, /\bgroundnuts?\b/, /\bpeanut\s+butter\b/] },
+        { allergen: 'Sesame', text: raw, patterns: [/\bsesame\b/, /\btahini\b/] },
+        { allergen: 'Soya', text: raw, patterns: [/\bsoybeans?\b/, /\bsoya\b/, /\bsoy\b/, /\blecithin\b/, /\btofu\b/] },
+        { allergen: 'Sulphur dioxide / sulphites', text: raw, patterns: [/\bsulphur\s+dioxide\b/, /\bsulfur\s+dioxide\b/, /\bsulphites?\b/, /\bsulfites?\b/] },
+        { allergen: 'Tree nuts', text: raw, patterns: [/\btree\s+nuts?\b/, /\balmonds?\b/, /\bhazelnuts?\b/, /\bwalnuts?\b/, /\bcashews?\b/, /\bpecans?\b/, /\bbrasil\s+nuts?\b/, /\bbrazil\s+nuts?\b/, /\bpistachios?\b/, /\bmacadamias?\b/] }
       ];
 
       rules.forEach(rule => {
-        if (rule.patterns.some(re => re.test(clean))) {
+        if (rule.patterns.some(re => re.test(rule.text))) {
           found.add(rule.allergen);
         }
       });
@@ -4628,6 +4634,60 @@ Cool completely before slicing.</textarea>
       });
     }
 
+    
+    function extractIngredientsAndAllergenParagraph(rawText) {
+      const text = String(rawText || '');
+      if (!text.trim()) return '';
+
+      // Locate where the ingredients paragraph begins (e.g. "Ingredients:" or "Ingredients -")
+      const ingStartMatch = text.match(/ingredients?\s*[:\-]/i);
+      if (!ingStartMatch || typeof ingStartMatch.index !== 'number') {
+        return '';
+      }
+
+      let slice = text.slice(ingStartMatch.index);
+
+      // Stop after the allergen advice paragraph if present, or before unrelated footer/title blocks
+      const stopPatterns = [
+        /\bbest\s+before\b/i,
+        /\bstore\s+in\b/i,
+        /\bkeep\s+in\b/i,
+        /\bbaked\s+by\b/i,
+        /\bmanufactured\s+by\b/i,
+        /\bnet\s+wt\b/i,
+        /\bweight\s*:/i
+      ];
+
+      // Look for an allergen line first so we include that paragraph, then cut at following non-ingredient blocks
+      const allergenIdx = slice.search(/allergen\s*(advice|info|information)?\s*[:\-]/i);
+      const searchFrom = allergenIdx >= 0 ? allergenIdx + 16 : 0;
+      const tail = slice.slice(searchFrom);
+
+      for (const pat of stopPatterns) {
+        const m = tail.match(pat);
+        if (m && typeof m.index === 'number') {
+          slice = slice.slice(0, searchFrom + m.index);
+          break;
+        }
+      }
+
+      // Also stop if there's a blank line followed by a short title/heading line after the paragraph
+      const blocks = slice.split(/\n\s*\n/);
+      const keptBlocks = [];
+      for (const blk of blocks) {
+        const cleanBlk = blk.trim();
+        if (!cleanBlk) continue;
+        // Keep the ingredients block and any allergen block, skip standalone short headings
+        const wordCount = cleanBlk.split(/\s+/).length;
+        if (keptBlocks.length > 0 && wordCount <= 4 && !/allergen|ingredient|milk|egg|wheat|nut|soya|soy|sesame|mustard|celery|fish|crustacean|mollusc|lupin|peanut|sulphite|sulfite/i.test(cleanBlk)) {
+          break;
+        }
+        keptBlocks.push(cleanBlk);
+      }
+
+      return keptBlocks.join('\n');
+    }
+
     async function extractTextFromUploadedLabelFile(file, dataUrl) {
       try {
         if (file && file.type === 'application/pdf') {
@@ -4640,14 +4700,15 @@ Cool completely before slicing.</textarea>
               const content = await page.getTextContent();
               textOut += ' ' + content.items.map(it => it.str).join(' ');
             }
-            if (textOut.trim()) return textOut;
+            if (textOut.trim()) return extractIngredientsAndAllergenParagraph(textOut);
           }
           return '';
         }
 
         if (window.Tesseract && dataUrl) {
           const ocrRes = await window.Tesseract.recognize(dataUrl, 'eng');
-          return (ocrRes && ocrRes.data && ocrRes.data.text) ? ocrRes.data.text : '';
+          const fullText = (ocrRes && ocrRes.data && ocrRes.data.text) ? ocrRes.data.text : '';
+          return extractIngredientsAndAllergenParagraph(fullText);
         }
       } catch (err) {
         console.warn('Label allergen scan skipped:', err);
