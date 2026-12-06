@@ -2348,6 +2348,30 @@ Cool completely before slicing.</textarea>
             });
           }
 
+    function sortAlphabetical(arr, keyFn = (x => x)) {
+      if (!Array.isArray(arr)) return [];
+      return arr.sort((a, b) => {
+        const strA = String(keyFn(a) || '').trim();
+        const strB = String(keyFn(b) || '').trim();
+        return strA.localeCompare(strB, undefined, { sensitivity: 'base', numeric: true });
+      });
+    }
+
+    function initSelectors() {
+      sortAlphabetical(recipes, r => r.name);
+      const rSel = document.getElementById('recipeSelect');
+      if (!rSel) return;
+      const prev = rSel.value;
+      rSel.innerHTML = '';
+      recipes.forEach(rec => {
+        const opt = document.createElement('option');
+        opt.value = rec.id;
+        opt.textContent = rec.name;
+        rSel.appendChild(opt);
+      });
+      if (prev && recipes.some(r => r.id === prev)) rSel.value = prev;
+    }
+
           initSelectors();
           renderInventory();
           renderLowStockOnly();
