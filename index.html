@@ -1393,6 +1393,50 @@
     </div>
   </div>
 
+  <!-- MODAL: INGREDIENT RENAMED — UPDATE RECIPE CARDS, ALLERGEN MATRIX & NATASHA'S LAW LABEL -->
+  <div id="ingredientRenameFollowUpModal" class="hidden fixed inset-0 bg-stone-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-2xl border-2 border-amber-300">
+      <div class="border-b border-stone-200 pb-3">
+        <span class="text-[10px] font-extrabold uppercase tracking-wider bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full">Ingredient Renamed</span>
+        <h3 class="text-lg font-bold text-stone-900 font-serif-title mt-1.5">Update Linked Recipe &amp; Compliance Items?</h3>
+        <p id="renameFollowUpSummaryText" class="text-xs text-stone-600 mt-1">
+          Renamed ingredient and updated raw stock. Choose what you would like to update next:
+        </p>
+      </div>
+
+      <div class="space-y-2.5 text-xs">
+        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-stone-200 bg-stone-50 cursor-pointer hover:bg-amber-50/50 transition">
+          <input type="checkbox" id="renameOptRecipeCards" checked class="mt-0.5 w-4 h-4 accent-amber-700 rounded shrink-0">
+          <div>
+            <span class="font-extrabold text-stone-900 block">Update all matching stock on recipe cards</span>
+            <span id="renameOptRecipeCardsHint" class="text-[11px] text-stone-600">Updates ingredient names across recipe tins, base ingredients, and inclusions.</span>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-stone-200 bg-stone-50 cursor-pointer hover:bg-amber-50/50 transition">
+          <input type="checkbox" id="renameOptAllergenMatrix" checked class="mt-0.5 w-4 h-4 accent-amber-700 rounded shrink-0">
+          <div>
+            <span class="font-extrabold text-stone-900 block">Update / review the Allergen Matrix</span>
+            <span class="text-[11px] text-stone-600">Refreshes and opens the Allergen Matrix so you can check or update allergens for affected recipes.</span>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-stone-200 bg-stone-50 cursor-pointer hover:bg-amber-50/50 transition">
+          <input type="checkbox" id="renameOptNatashaLabel" checked class="mt-0.5 w-4 h-4 accent-amber-700 rounded shrink-0">
+          <div>
+            <span class="font-extrabold text-stone-900 block">Update / review Natasha's Law labels</span>
+            <span id="renameOptNatashaLabelHint" class="text-[11px] text-stone-600">Flags affected recipes for label update and opens the Natasha's Law label section.</span>
+          </div>
+        </label>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-stone-200">
+        <button type="button" onclick="skipIngredientRenameFollowUp()" class="px-3.5 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600 bg-white">Just Keep Raw Stock</button>
+        <button type="button" onclick="applyIngredientRenameFollowUp()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-xs font-bold shadow transition">Apply Selected</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: AMEND STOCK (ADD OR MINUS) -->
   <div id="amendStockModal" class="hidden fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl border border-stone-200">
@@ -8092,11 +8136,185 @@ Cool completely before slicing.</textarea>
       document.getElementById('editIngredientModal').classList.add('hidden');
     }
 
+    let pendingRenameContext = null;
+
+    function renameIngredientAcrossRecipeList(arr, oldLower, nextName) {
+      if (!Array.isArray(arr)) return false;
+      let changed = false;
+      arr.forEach(entry => {
+        if (entry && typeof entry.name === 'string' && entry.name.trim().toLowerCase() === oldLower) {
+          entry.name = nextName;
+          changed = true;
+        }
+      });
+      return changed;
+    }
+
+    function findRecipesUsingIngredient(oldName) {
+      const oldLower = String(oldName || '').trim().toLowerCase();
+      if (!oldLower || !Array.isArray(recipes)) return [];
+      return recipes.filter(rec => {
+        if (!rec) return false;
+        const inTins = Array.isArray(rec.tinSizes) && rec.tinSizes.some(t =>
+          Array.isArray(t.ingredients) && t.ingredients.some(ing => String(ing.name || '').trim().toLowerCase() === oldLower)
+        );
+        if (inTins) return true;
+        const inFlavours = Array.isArray(rec.flavours) && rec.flavours.some(fl => {
+          if (!fl) return false;
+          if (String(fl.incName || '').trim().toLowerCase() === oldLower) return true;
+          if (Array.isArray(fl.inclusions) && fl.inclusions.some(inc => String(inc.name || '').trim().toLowerCase() === oldLower)) return true;
+          if (Array.isArray(fl.baseIngredients) && fl.baseIngredients.some(ing => String(ing.name || '').trim().toLowerCase() === oldLower)) return true;
+          if (fl.tinBaseIngredients && typeof fl.tinBaseIngredients === 'object') {
+            if (Object.values(fl.tinBaseIngredients).some(list => Array.isArray(list) && list.some(ing => String(ing.name || '').trim().toLowerCase() === oldLower))) return true;
+          }
+          if (fl.tinInclusions && typeof fl.tinInclusions === 'object') {
+            if (Object.values(fl.tinInclusions).some(list => Array.isArray(list) && list.some(inc => String(inc.name || '').trim().toLowerCase() === oldLower))) return true;
+          }
+          return false;
+        });
+        return inFlavours;
+      });
+    }
+
+    function applyIngredientNameToRecipeCards(oldName, nextName) {
+      const oldLower = String(oldName || '').trim().toLowerCase();
+      const matchedRecipes = findRecipesUsingIngredient(oldName);
+      if (!oldLower || matchedRecipes.length === 0) return matchedRecipes;
+
+      matchedRecipes.forEach(rec => {
+        if (Array.isArray(rec.tinSizes)) {
+          rec.tinSizes.forEach(t => {
+            renameIngredientAcrossRecipeList(t.ingredients, oldLower, nextName);
+          });
+        }
+        if (Array.isArray(rec.flavours)) {
+          rec.flavours.forEach(fl => {
+            if (!fl) return;
+            if (typeof fl.incName === 'string' && fl.incName.trim().toLowerCase() === oldLower) {
+              fl.incName = nextName;
+            }
+            renameIngredientAcrossRecipeList(fl.inclusions, oldLower, nextName);
+            renameIngredientAcrossRecipeList(fl.baseIngredients, oldLower, nextName);
+            if (fl.tinBaseIngredients && typeof fl.tinBaseIngredients === 'object') {
+              Object.values(fl.tinBaseIngredients).forEach(list => renameIngredientAcrossRecipeList(list, oldLower, nextName));
+            }
+            if (fl.tinInclusions && typeof fl.tinInclusions === 'object') {
+              Object.values(fl.tinInclusions).forEach(list => renameIngredientAcrossRecipeList(list, oldLower, nextName));
+            }
+          });
+        }
+      });
+
+      return matchedRecipes;
+    }
+
+    function openIngredientRenameFollowUpModal(oldName, nextName) {
+      const affectedRecipes = findRecipesUsingIngredient(oldName);
+      pendingRenameContext = {
+        oldName,
+        nextName,
+        affectedRecipeIds: affectedRecipes.map(r => r.id)
+      };
+
+      const summaryEl = document.getElementById('renameFollowUpSummaryText');
+      const cardHintEl = document.getElementById('renameOptRecipeCardsHint');
+      const labelHintEl = document.getElementById('renameOptNatashaLabelHint');
+
+      if (summaryEl) {
+        summaryEl.textContent = `"${oldName}" was renamed to "${nextName}" in raw stock. Choose which updates to apply:`;
+      }
+      if (cardHintEl) {
+        cardHintEl.textContent = affectedRecipes.length > 0
+          ? `Found in ${affectedRecipes.length} recipe card(s): ${affectedRecipes.map(r => r.name).join(', ')}.`
+          : 'No existing recipe cards currently list this ingredient name.';
+      }
+      if (labelHintEl) {
+        labelHintEl.textContent = affectedRecipes.length > 0
+          ? `Flags label review on ${affectedRecipes.length} affected recipe(s) and opens Natasha's Law label controls.`
+          : "Opens Natasha's Law label controls so you can review or update your label.";
+      }
+
+      document.getElementById('renameOptRecipeCards').checked = true;
+      document.getElementById('renameOptAllergenMatrix').checked = true;
+      document.getElementById('renameOptNatashaLabel').checked = true;
+      document.getElementById('ingredientRenameFollowUpModal').classList.remove('hidden');
+    }
+
+    function closeIngredientRenameFollowUpModal() {
+      const modalEl = document.getElementById('ingredientRenameFollowUpModal');
+      if (modalEl) modalEl.classList.add('hidden');
+    }
+
+    function skipIngredientRenameFollowUp() {
+      pendingRenameContext = null;
+      closeIngredientRenameFollowUpModal();
+    }
+
+    function applyIngredientRenameFollowUp() {
+      const ctx = pendingRenameContext;
+      pendingRenameContext = null;
+      closeIngredientRenameFollowUpModal();
+      if (!ctx) return;
+
+      const updateCards = Boolean(document.getElementById('renameOptRecipeCards') && document.getElementById('renameOptRecipeCards').checked);
+      const updateAllergens = Boolean(document.getElementById('renameOptAllergenMatrix') && document.getElementById('renameOptAllergenMatrix').checked);
+      const updateNatasha = Boolean(document.getElementById('renameOptNatashaLabel') && document.getElementById('renameOptNatashaLabel').checked);
+
+      let affected = [];
+      if (updateCards) {
+        affected = applyIngredientNameToRecipeCards(ctx.oldName, ctx.nextName);
+      } else {
+        affected = recipes.filter(r => ctx.affectedRecipeIds.includes(r.id));
+      }
+
+      if (updateNatasha && affected.length > 0) {
+        affected.forEach(rec => {
+          if (!rec.natashaLabel || typeof rec.natashaLabel !== 'object') rec.natashaLabel = {};
+          const noteTag = `Review label: "${ctx.oldName}" → "${ctx.nextName}"`;
+          if (!rec.natashaLabel.bestBefore) {
+            rec.natashaLabel.bestBefore = noteTag;
+          } else if (!rec.natashaLabel.bestBefore.includes(noteTag)) {
+            rec.natashaLabel.bestBefore = `${rec.natashaLabel.bestBefore} • ${noteTag}`;
+          }
+        });
+      }
+
+      syncToFirebase();
+      renderInventory();
+      renderLowStockOnly();
+      renderActiveRecipe();
+
+      if (updateAllergens) {
+        if (typeof switchTab === 'function') switchTab('eho');
+        if (typeof setEhoSubtab === 'function') setEhoSubtab('matrix');
+        if (typeof renderEhoAllergenMatrix === 'function') renderEhoAllergenMatrix();
+        return;
+      }
+
+      if (updateNatasha) {
+        if (affected.length > 0) {
+          const recSel = document.getElementById('recipeSelect');
+          if (recSel) recSel.value = affected[0].id;
+        }
+        if (typeof switchTab === 'function') switchTab('recipes');
+        if (typeof switchRecipeSubtab === 'function') switchRecipeSubtab('method');
+        renderActiveRecipe();
+        const labelSection = document.getElementById('natashaBatchBestBeforeInput');
+        if (labelSection) {
+          labelSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          labelSection.focus();
+        }
+      }
+    }
+
     function saveEditIngredientModal() {
       const item = inventory.find(i => i.id === activeIngredientActionId);
       if (!item) return;
       const nextName = document.getElementById('editIngName').value.trim();
       if (!nextName) return alert('Please enter an ingredient name.');
+      const previousName = String(item.name || '').trim();
+      const nameChanged = previousName.toLowerCase() !== nextName.toLowerCase();
+
       item.name = nextName;
       item.unit = normalizeUnitToken(document.getElementById('editIngUnit').value || item.unit || 'g');
       item.stock = Math.max(0, parseFloat(document.getElementById('editIngStock').value) || 0);
@@ -8108,6 +8326,10 @@ Cool completely before slicing.</textarea>
       renderInventory();
       renderLowStockOnly();
       renderActiveRecipe();
+
+      if (nameChanged) {
+        openIngredientRenameFollowUpModal(previousName, nextName);
+      }
     }
 
     function openAmendStockModalFromMenu() {
