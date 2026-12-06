@@ -5869,4 +5869,1251 @@ try {
     <option value="2lb Loaf Tin">
   </datalist>
 </body>
-</html>
+</html>function confirmBake() {
+      const rec = recipes.find(r => r.id === document.getElementById('bakeRecipeSelect').value) || recipes[0];
+      const tin = rec.tinSizes[parseInt(document.getElementById('bakeTinSelect').value) || 0] || rec.tinSizes[0];
+      const flav = rec.flavours.find(f => f.name === document.getElementById('bakeFlavourSelect').value) || rec.flavours[0];
+      const storageType = document.getElementById('bakeStorageSelect').value === 'frozen' ? 'frozen' : 'fresh';
+      const multInput = document.getElementById('bakeTinMultiplierInput');
+      const tinCount = Math.max(1, parseInt(multInput ? multInput.value : '1') || 1);
+      const qtyAdded = getTinBakeItemsCount(rec, tin) * tinCount;
+
+      const list = [...getEffectiveTinIngredients(flav, tin)];
+      const inclusions = getFlavourInclusions(flav, rec, tin);
+      inclusions.forEach(inc => list.push({ name: inc.name, qty: inc.qty, unit: inc.unit || 'g' }));
+
+      list.forEach(item => {
+        const invItem = inventory.find(i => i.name.toLowerCase() === item.name.toLowerCase());
+        if (invItem) invItem.stock = Math.max(0, invItem.stock - ((parseFloat(item.qty) || 0) * tinCount));
+      });
+
+      const bakedName = `${flav.name} ${rec.name} Slices`;
+      const bItem = bakedStock.find(s => s.name === bakedName);
+      if (bItem) {
+        bItem[storageType] = (bItem[storageType] || 0) + qtyAdded;
+      } else {
+        bakedStock.push({
+          id: 'b_' + Date.now(),
+          name: bakedName,
+          fresh: storageType === 'fresh' ? qtyAdded : 0,
+          frozen: storageType === 'frozen' ? qtyAdded : 0
+        });
+      }
+
+      syncToFirebase();
+      alert(`Bake logged! Deducted ingredients and added ${qtyAdded} ${storageType.toUpperCase()} to ${bakedName}.`);
+      switchTab('baked');
+    }
+
+    function renderInventory() {
+      const tbody = document.getElementById('inventoryBody');
+      tbody.innerHTML = '';
+      const qEl = document.getElementById('rawStockSearchInput');
+      const query = qEl ? qEl.value.trim().toLowerCase() : '';
+      const filteredInv = inventory.filter(item => {
+        if (rawStockLowOnlyActive && item.stock > item.threshold) return false;
+        if (query && !item.name.toLowerCase().includes(query)) return false;
+        return true;
+      });
+      filteredInv.forEach(item => {
+        const isLow = item.stock <= item.threshold;
+        const packPrice = parseFloat(item.packPrice) || 0;
+        const packSize = parseFloat(item.packSize) || 100;
+        const unitCost = packSize > 0 ? packPrice / packSize : 0;
+
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-stone-50 transition";
+        tr.innerHTML = `
+          <td class="p-3 font-semibold text-stone-900">${isLow ? '⚠️ ' : ''}${item.name}</td>
+          <td class="p-3">
+            <div class="flex items-center gap-1.5">
+              <input type="number" step="any" value="${item.stock}" onchange="updateStock('${item.id}', this.value)" class="w-24 border border-stone-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-amber-500">
+              <span class="text-xs text-stone-500 font-medium">${item.unit}</span>
+            </div>
+          </td>
+          <td class="p-3">
+            <div class="flex items-center gap-1">
+              <span class="text-xs font-bold text-stone-500">£</span>
+              <input type="number" step="0.01" min="0" value="${packPrice}" onchange="updateIngredientPricing('${item.id}', this.value, null)" class="w-20 border border-amber-300 bg-amber-50/50 rounded px-2 py-1 text-xs font-bold outline-none focus:ring-2 focus:ring-amber-500">
+            </div>
+          </td>
+          <td class="p-3">
+            <div class="flex items-center gap-1">
+              <input type="number" step="any" min="0.01" value="${packSize}" onchange="updateIngredientPricing('${item.id}', null, this.value)" class="w-20 border border-stone-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-amber-500">
+              <span class="text-xs text-stone-500 font-medium">${item.unit}</span>
+            </div>
+          </td>
+          <td class="p-3 text-xs font-bold text-stone-700">${formatGBP(unitCost)} / ${item.unit}</td>
+          <td class="p-3 text-xs">
+            <span class="px-2.5 py-0.5 rounded-full font-bold ${isLow ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}">
+              ${isLow ? 'Reorder Needed' : 'In Stock'}
+            </span>
+          </td>
+          <td class="p-3 text-right">
+            <button type="button" onclick="quickAddStock('${item.id}', 500)" class="text-xs bg-stone-100 hover:bg-stone-200 border border-stone-300 px-2.5 py-1 rounded font-bold text-stone-700 transition">+500</button>
+            <button type="button" onclick="deleteStockItem('${item.id}')" class="text-xs text-red-600 hover:text-red-800 ml-2 font-medium">Delete</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+      updateLowStockBadge();
+    }
+
+    function updateIngredientPricing(id, newPrice, newSize) {
+      const item = inventory.find(i => i.id === id);
+      if (!item) return;
+      if (newPrice !== null) item.packPrice = Math.max(0, parseFloat(newPrice) || 0);
+      if (newSize !== null) item.packSize = Math.max(0.01, parseFloat(newSize) || 100);
+      syncToFirebase();
+      renderInventory();
+      renderActiveRecipe();
+    }
+
+    function updateStock(id, val) {
+      const item = inventory.find(i => i.id === id);
+      if (item) {
+        item.stock = parseFloat(val) || 0;
+        syncToFirebase();
+        renderInventory();
+        renderLowStockOnly();
+        renderActiveRecipe();
+      }
+    }
+
+    function quickAddStock(id, amt) {
+      const item = inventory.find(i => i.id === id);
+      if (item) {
+        item.stock += amt;
+        syncToFirebase();
+        renderInventory();
+        renderLowStockOnly();
+        renderActiveRecipe();
+      }
+    }
+
+    function deleteStockItem(id) {
+      if (confirm('Delete this ingredient?')) {
+        inventory = inventory.filter(i => i.id !== id);
+        syncToFirebase();
+        renderInventory();
+        renderLowStockOnly();
+        renderActiveRecipe();
+      }
+    }
+
+    function updateLowStockBadge() {
+      const low = inventory.filter(i => i.stock <= i.threshold);
+      const badge = document.getElementById('lowStockBadge');
+      const subBadge = document.getElementById('rawStockLowBadge');
+      const showingCountEl = document.getElementById('rawStockShowingCount');
+
+      if (subBadge) subBadge.textContent = String(low.length);
+      if (showingCountEl) {
+        const qEl = document.getElementById('rawStockSearchInput');
+        const query = qEl ? qEl.value.trim() : '';
+        showingCountEl.textContent = query ? `(Filtered)` : `(${inventory.length} total)`;
+      }
+
+      if (low.length > 0) {
+        if (badge) {
+          badge.classList.remove('hidden');
+          document.getElementById('lowStockCount').textContent = `${low.length} low`;
+        }
+      } else {
+        if (badge) badge.classList.add('hidden');
+      }
+    }
+
+    function setBakedFilter(filter) {
+      bakedFilter = filter;
+      ['all', 'fresh', 'frozen'].forEach(key => {
+        const el = document.getElementById('bakedFilter-' + key);
+        if (el) {
+          if (key === filter) {
+            el.classList.add('active');
+            el.classList.remove('text-stone-700', 'hover:bg-white');
+          } else {
+            el.classList.remove('active');
+            el.classList.add('text-stone-700', 'hover:bg-white');
+          }
+        }
+      });
+      renderBakedStock();
+    }
+
+    function renderBakedStock() {
+      const tbody = document.getElementById('bakedStockBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      let sumFresh = 0;
+      let sumFrozen = 0;
+      bakedStock.forEach(s => {
+        sumFresh += parseInt(s.fresh) || 0;
+        sumFrozen += parseInt(s.frozen) || 0;
+      });
+
+      document.getElementById('totalFreshCount').textContent = String(sumFresh);
+      document.getElementById('totalFrozenCount').textContent = String(sumFrozen);
+      document.getElementById('totalCombinedBakedCount').textContent = String(sumFresh + sumFrozen);
+
+      bakedStock.forEach(s => {
+        const freshVal = parseInt(s.fresh) || 0;
+        const frozenVal = parseInt(s.frozen) || 0;
+
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-stone-50 transition";
+        tr.innerHTML = `
+          <td class="p-3 font-semibold text-stone-900">${s.name}</td>
+          <td class="p-3">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">☀️ Fresh</span>
+              <input type="number" min="0" value="${freshVal}" onchange="setBakedCategoryCount('${s.id}', 'fresh', this.value)" class="w-20 border border-emerald-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-emerald-500">
+            </div>
+          </td>
+          <td class="p-3">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold text-sky-800 bg-sky-100 px-2 py-0.5 rounded-full">❄️ Frozen</span>
+              <input type="number" min="0" value="${frozenVal}" onchange="setBakedCategoryCount('${s.id}', 'frozen', this.value)" class="w-20 border border-sky-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-sky-500">
+            </div>
+          </td>
+          <td class="p-3 text-right space-x-1">
+            ${bakedFilter !== 'frozen' ? `
+              <button type="button" onclick="changeBaked('${s.id}', 'fresh', -1)" class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded font-bold text-xs text-emerald-900 transition">-1 Fresh</button>
+              <button type="button" onclick="changeBaked('${s.id}', 'fresh', 1)" class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded font-bold text-xs text-emerald-900 transition">+1 Fresh</button>
+            ` : ''}
+            ${bakedFilter !== 'fresh' ? `
+              <button type="button" onclick="changeBaked('${s.id}', 'frozen', -1)" class="bg-sky-50 hover:bg-sky-100 border border-sky-300 px-2.5 py-1 rounded font-bold text-xs text-sky-900 transition">-1 Frozen</button>
+              <button type="button" onclick="changeBaked('${s.id}', 'frozen', 1)" class="bg-sky-50 hover:bg-sky-100 border border-sky-300 px-2.5 py-1 rounded font-bold text-xs text-sky-900 transition">+1 Frozen</button>
+            ` : ''}
+            <button type="button" onclick="moveBakedStock('${s.id}', 'freshToFrozen')" title="Move 1 Fresh to Frozen" class="bg-stone-100 hover:bg-stone-200 border border-stone-300 px-2.5 py-1 rounded font-bold text-xs text-stone-800 transition">Fresh → ❄️ Freeze</button>
+            <button type="button" onclick="moveBakedStock('${s.id}', 'frozenToFresh')" title="Move 1 Frozen to Fresh" class="bg-stone-100 hover:bg-stone-200 border border-stone-300 px-2.5 py-1 rounded font-bold text-xs text-stone-800 transition">Frozen → ☀️ Thaw</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function setBakedCategoryCount(id, category, val) {
+      const s = bakedStock.find(x => x.id === id);
+      if (!s) return;
+      s[category] = Math.max(0, parseInt(val) || 0);
+      syncToFirebase();
+      renderBakedStock();
+    }
+
+    function changeBaked(id, category, delta) {
+      const s = bakedStock.find(x => x.id === id);
+      if (!s) return;
+      s[category] = Math.max(0, (parseInt(s[category]) || 0) + delta);
+      syncToFirebase();
+      renderBakedStock();
+    }
+
+    function moveBakedStock(id, direction) {
+      const s = bakedStock.find(x => x.id === id);
+      if (!s) return;
+      if (direction === 'freshToFrozen' && (parseInt(s.fresh) || 0) > 0) {
+        s.fresh = (parseInt(s.fresh) || 0) - 1;
+        s.frozen = (parseInt(s.frozen) || 0) + 1;
+      } else if (direction === 'frozenToFresh' && (parseInt(s.frozen) || 0) > 0) {
+        s.frozen = (parseInt(s.frozen) || 0) - 1;
+        s.fresh = (parseInt(s.fresh) || 0) + 1;
+      }
+      syncToFirebase();
+      renderBakedStock();
+    }
+
+    function openNewBakedModal() {
+      document.getElementById('newBakedName').value = '';
+      document.getElementById('newBakedFresh').value = '0';
+      document.getElementById('newBakedFrozen').value = '0';
+      document.getElementById('newBakedModal').classList.remove('hidden');
+    }
+
+    function closeNewBakedModal() {
+      document.getElementById('newBakedModal').classList.add('hidden');
+    }
+
+    function submitNewBakedItem() {
+      const name = document.getElementById('newBakedName').value.trim();
+      if (!name) return alert('Product name required');
+      bakedStock.push({
+        id: 'b_' + Date.now(),
+        name: name,
+        fresh: Math.max(0, parseInt(document.getElementById('newBakedFresh').value) || 0),
+        frozen: Math.max(0, parseInt(document.getElementById('newBakedFrozen').value) || 0)
+      });
+      syncToFirebase();
+      closeNewBakedModal();
+      renderBakedStock();
+    }
+
+    function openNewItemModal() {
+      document.getElementById('newIngName').value = '';
+      document.getElementById('newIngModal').classList.remove('hidden');
+    }
+    function closeNewItemModal() {
+      document.getElementById('newIngModal').classList.add('hidden');
+    }
+    function submitNewIngredient() {
+      const name = document.getElementById('newIngName').value.trim();
+      if (!name) return alert('Name required');
+      inventory.push({
+        id: 'ing_' + Date.now(),
+        name: name,
+        stock: parseFloat(document.getElementById('newIngStock').value) || 0,
+        unit: document.getElementById('newIngUnit').value.trim() || 'g',
+        packPrice: parseFloat(document.getElementById('newIngPackPrice').value) || 0,
+        packSize: Math.max(0.01, parseFloat(document.getElementById('newIngPackSize').value) || 100),
+        threshold: parseFloat(document.getElementById('newIngThreshold').value) || 500
+      });
+      syncToFirebase();
+      closeNewItemModal();
+      renderInventory();
+      renderLowStockOnly();
+      renderActiveRecipe();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initSelectors();
+      renderActiveRecipe();
+      renderInventory();
+      renderLowStockOnly();
+      renderBakedStock();
+      renderAccounts();
+      checkDailyTempLogGate();
+    });
+  
+    // --- SINGLE & BULK PDF RECIPE IMPORTER (MULTI-BATCH / MULTI-TIN TABLE PARSER + EDITABLE REVIEW MODAL) ---
+        function escapeHtmlAttr(val) {
+      return String(val === undefined || val === null ? '' : val)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function parseLinesToIngredients(rawText) {
+      const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+      for (const line of lines) {
+        const clean = line.replace(/^[-*•\d.)\s]+/, '').trim();
+        if (!clean) continue;
+        // Match patterns like "Dark Chocolate: 295 g" or "Dark Chocolate - 295g" or "Eggs: 5 units" or "295g Dark Chocolate"
+        let m = clean.match(/^(.+?):\s*(\d+(?:\.\d+)?)\s*([a-zA-Z]+)?$/);
+        if (!m) m = clean.match(/^(.+?)\s*[-–—]\s*(\d+(?:\.\d+)?)\s*([a-zA-Z]+)?$/);
+        if (!m) m = clean.match(/^(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|units?)\s+(.+)$/i);
+        if (m) {
+          if (/^\d/.test(m[1])) {
+            parsed.push({ name: m[3].trim(), qty: parseFloat(m[1]) || 0, unit: (m[2] || 'g').toLowerCase() });
+          } else {
+            parsed.push({ name: m[1].trim(), qty: parseFloat(m[2]) || 0, unit: (m[3] || 'g').toLowerCase() });
+          }
+        } else {
+          parsed.push({ name: clean, qty: 100, unit: 'g' });
+        }
+      }
+      return parsed.length ? parsed : [{ name: 'Main Ingredient', qty: 100, unit: 'g' }];
+    }
+
+    async function extractTextFromSinglePdf(file) {
+      if (!window.pdfjsLib || typeof window.pdfjsLib.getDocument !== 'function') {
+        throw new Error('PDF reader library (PDF.js) is not loaded.');
+      }
+      if (window.pdfjsLib.GlobalWorkerOptions && !window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+      const arrayBuffer = await file.arrayBuffer();
+      const pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      let fullText = '';
+      for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+        const page = await pdfDoc.getPage(pageNum);
+        const textContent = await page.getTextContent();
+        const pageLines = textContent.items.map(item => item.str).join(' ');
+        fullText += pageLines + '\n';
+      }
+      return fullText;
+    }
+
+    function parseRecipeTextIntoRecipes(rawText, sourceFileName) {
+      const text = String(rawText || '').trim();
+      if (!text) return [];
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+      // Derive recipe title from first meaningful line or file name
+      const cleanFileBase = String(sourceFileName || 'Imported Recipe')
+        .replace(/\.(pdf|docx|txt|gdoc)$/i, '')
+        .replace(/[_-]+/g, ' ')
+        .replace(/\bRecipe Sheet\b/i, '')
+        .trim();
+
+      let recipeName = cleanFileBase || 'Imported Recipe';
+      for (let i = 0; i < Math.min(lines.length, 5); i++) {
+        const candidate = lines[i].trim();
+        if (candidate.length >= 4 && candidate.length <= 110 && !/^(ingredients?|method|instructions?|oven|bake time|batch)/i.test(candidate)) {
+          recipeName = candidate;
+          break;
+        }
+      }
+
+      // Extract oven temp & bake time if present
+      let ovenTemp = '160°C Fan';
+      const ovenMatch = text.match(/(\d{2,3}\s*°?\s*C(?:\s*(?:Fan|Conventional|Gas))?)/i);
+      if (ovenMatch) ovenTemp = ovenMatch[1].replace(/\s+/g, ' ').trim();
+
+      let bakeTime = '20-30 mins';
+      const timeMatch = text.match(/(\d+\s*(?:-|–|to)?\s*\d*\s*(?:mins?|minutes?|hrs?|hours?))/i);
+      if (timeMatch) bakeTime = timeMatch[1].trim();
+
+      // Detect batch / tin sections (e.g. "Batch of 15", "Batch of 30", "9-inch", etc.)
+      const batchSections = [];
+      let currentSection = null;
+      const ingredientCandidates = [];
+      const stepCandidates = [];
+
+      for (const line of lines) {
+        const batchMatch = line.match(/^(?:batch(?:\s+of)?\s*[:\-]?\s*(\d+)|(\d+)\s*(?:batch|tin|tray|cookies?|slices?|brownies?|blondies?))/i);
+        const hasQtyUnit = /\b\d+(?:\.\d+)?\s*(?:g|kg|ml|l|oz|lb|units?|eggs?|tbsp|tsp)\b/i.test(line);
+
+        if (batchMatch && !hasQtyUnit && line.length < 70) {
+          if (currentSection) batchSections.push(currentSection);
+          const countNum = parseInt(batchMatch[1] || batchMatch[2] || '15', 10) || 15;
+          currentSection = {
+            name: line.trim(),
+            slicesPerBake: countNum,
+            rawLines: []
+          };
+          continue;
+        }
+
+        if (currentSection) {
+          if (hasQtyUnit || line.includes(':')) {
+            currentSection.rawLines.push(line);
+          } else if (line.length > 15 && !/^ingredients?$/i.test(line)) {
+            stepCandidates.push(line);
+          }
+        } else {
+          if (hasQtyUnit || line.includes(':')) {
+            ingredientCandidates.push(line);
+          } else if (line.length > 15 && !/^(ingredients?|method|instructions?)$/i.test(line)) {
+            stepCandidates.push(line);
+          }
+        }
+      }
+      if (currentSection) batchSections.push(currentSection);
+
+      let tinSizes = [];
+      if (batchSections.length > 0) {
+        tinSizes = batchSections.map((sec, idx) => ({
+          name: sec.name || `Batch ${idx + 1}`,
+          slicesPerBake: sec.slicesPerBake || 15,
+          ingredients: parseLinesToIngredients(sec.rawLines.length ? sec.rawLines.join('\n') : ingredientCandidates.join('\n'))
+        }));
+      } else {
+        tinSizes = [{
+          name: 'Standard Batch',
+          slicesPerBake: 16,
+          ingredients: parseLinesToIngredients(ingredientCandidates.join('\n'))
+        }];
+      }
+
+      return [{
+        selected: true,
+        createSeparatePerTin: tinSizes.length > 1,
+        sourceFileName: sourceFileName || recipeName,
+        name: recipeName,
+        ovenTemp,
+        bakeTime,
+        ratePerHour: 12.00,
+        hours: 1.5,
+        overheads: 2.50,
+        profitPercent: 40,
+        slicesPerBake: tinSizes[0].slicesPerBake || 16,
+        tinSizes,
+        steps: stepCandidates.length ? stepCandidates : ['Prepare ingredients, bake until set, and cool before slicing.'],
+        bakingNotes: `Imported from ${sourceFileName || 'document'}.`
+      }];
+    }
+
+let pendingPdfRecipeDrafts = [];
+
+    function escapeHtmlAttr(val) {
+      return String(val === undefined || val === null ? '' : val)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function normalizeFractionNumber(str) {
+      const s = String(str || '').trim()
+        .replace(/½/g, '.5')
+        .replace(/¼/g, '.25')
+        .replace(/¾/g, '.75')
+        .replace(/,/g, '');
+      const mixedMatch = s.match(/^(\d+)\s+(\d+)\/(\d+)$/);
+      if (mixedMatch) {
+        return parseFloat(mixedMatch[1]) + (parseFloat(mixedMatch[2]) / parseFloat(mixedMatch[3]));
+      }
+      const fracMatch = s.match(/^(\d+)\/(\d+)$/);
+      if (fracMatch) {
+        return parseFloat(fracMatch[1]) / parseFloat(fracMatch[2]);
+      }
+      const val = parseFloat(s);
+      return Number.isFinite(val) ? val : 0;
+    }
+
+    function formatIngredientsToLines(ings) {
+      if (!Array.isArray(ings) || !ings.length) return '';
+      return ings.map(i => `${i.name}: ${i.qty} ${i.unit || 'g'}`).join('\n');
+    }
+
+    function parseLinesToIngredients(rawLines) {
+      const lines = String(rawLines || '')
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(Boolean);
+
+      const ingLineRegex = /^[-•*]?\s*(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?|eggs?)\s+(?:of\s+)?(.+)$/i;
+      const revIngRegex = /^[-•*]?\s*(.+?)\s*[-:]\s*(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?)?$/i;
+
+      const parsed = [];
+      lines.forEach(line => {
+        const m1 = line.match(ingLineRegex);
+        const m2 = !m1 ? line.match(revIngRegex) : null;
+        if (m1) {
+          parsed.push({
+            name: m1[3].trim(),
+            qty: parseFloat(m1[1]) || 0,
+            unit: m1[2].toLowerCase()
+          });
+        } else if (m2 && m2[1].trim().length > 0) {
+          parsed.push({
+            name: m2[1].trim(),
+            qty: parseFloat(m2[2]) || 0,
+            unit: (m2[3] || 'g').toLowerCase()
+          });
+        } else {
+          const numMatch = line.match(/(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?)?/i);
+          if (numMatch) {
+            const qty = parseFloat(numMatch[1]) || 0;
+            const unit = (numMatch[2] || 'g').toLowerCase();
+            const namePart = line.replace(numMatch[0], '').replace(/[-:•*]/g, ' ').replace(/\s+/g, ' ').trim();
+            parsed.push({
+              name: namePart || 'Ingredient',
+              qty,
+              unit
+            });
+          } else {
+            parsed.push({ name: line, qty: 100, unit: 'g' });
+          }
+        }
+      });
+
+      return parsed.length ? parsed : [{ name: 'Main Ingredient', qty: 100, unit: 'g' }];
+    }
+
+    function closePdfRecipeImportModal() {
+      pendingPdfRecipeDrafts = [];
+      const mod = document.getElementById('pdfRecipeImportModal');
+      if (mod) mod.classList.add('hidden');
+    }
+
+    async function extractTextFromSinglePdf(file) {
+      if (window.pdfjsLib && typeof window.pdfjsLib.getDocument === 'function') {
+        if (window.pdfjsLib.GlobalWorkerOptions) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+        const buf = await file.arrayBuffer();
+        const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+        let fullText = '';
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const content = await page.getTextContent();
+          const items = (content.items || []).map(it => ({
+            str: it.str || '',
+            x: it.transform ? it.transform[4] : 0,
+            y: it.transform ? Math.round(it.transform[5]) : 0
+          })).filter(it => it.str.trim());
+          items.sort((a, b) => (b.y - a.y) || (a.x - b.x));
+          let curY = null;
+          let lineParts = [];
+          const lines = [];
+          items.forEach(it => {
+            if (curY === null || Math.abs(it.y - curY) <= 5) {
+              lineParts.push(it.str.trim());
+              if (curY === null) curY = it.y;
+            } else {
+              if (lineParts.length) lines.push(lineParts.join(' '));
+              lineParts = [it.str.trim()];
+              curY = it.y;
+            }
+          });
+          if (lineParts.length) lines.push(lineParts.join(' '));
+          fullText += lines.join('\n') + '\n';
+        }
+        return fullText.trim();
+      }
+      return '';
+    }
+
+    function parseTwoColumnBatchRow(line) {
+      // Matches lines like: "Doves Gluten Free Plain Flour 550g 1,100g" or "Whole Egg 1½ 3" or "The Pantry Bicarbonate of Soda 2.5g 5g"
+      const s = String(line || '').trim();
+      if (!s) return null;
+      const twoQtyMatch = s.match(/^(.+?)\s+(\d+(?:[.,]\d+)?(?:\s*½|\s*¼|\s*¾)?|½|¼|¾)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?|%)?\s+(\d+(?:[.,]\d+)?(?:\s*½|\s*¼|\s*¾)?|½|¼|¾)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?|%)?(?:\s+of\s+dough\s+weight)?$/i);
+      if (!twoQtyMatch) return null;
+
+      const name = twoQtyMatch[1].trim();
+      if (!name || /^(ingredient|batch\s+of\s+\d+|dough\s+weight|baking\s+time)/i.test(name)) return null;
+
+      const qty1 = normalizeFractionNumber(twoQtyMatch[2]);
+      const unit1 = (twoQtyMatch[3] || (name.toLowerCase().includes('egg') ? 'units' : 'g')).toLowerCase();
+      const qty2 = normalizeFractionNumber(twoQtyMatch[4]);
+      const unit2 = (twoQtyMatch[5] || unit1).toLowerCase();
+
+      return {
+        name,
+        item1: { name, qty: qty1, unit: unit1 === '%' ? 'g' : unit1 },
+        item2: { name, qty: qty2, unit: unit2 === '%' ? 'g' : unit2 }
+      };
+    }
+
+    function parseRecipeTextToDraft(rawText, fileName) {
+      const cleanFileTitle = String(fileName || 'Imported Recipe')
+        .replace(/\.docx\.pdf$/i, '')
+        .replace(/\.pdf$/i, '')
+        .replace(/[_-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const lines = String(rawText || '')
+        .split(/\r?\n/)
+        .map(l => l.replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+
+      // Build a clean recipe name from title lines if available (e.g. "SOFT-BAKED GLUTEN-FREE LEVAIN COOKIES")
+      let recipeName = cleanFileTitle || 'Imported PDF Recipe';
+      const titleCandidates = lines.slice(0, 4).filter(l =>
+        l.length >= 3 &&
+        l.length <= 80 &&
+        !/professional\s+recipe\s+sheet/i.test(l) &&
+        !/makes\s+\d+/i.test(l) &&
+        !/^ingredients?$/i.test(l)
+      );
+      if (titleCandidates.length >= 2 && titleCandidates[0].length <= 25 && titleCandidates[1].length <= 50) {
+        const combined = `${titleCandidates[0]} ${titleCandidates[1]}`.replace(/\s+/g, ' ').trim();
+        recipeName = combined.toLowerCase().replace(/\\b\\w/g, ch => ch.toUpperCase());
+      } else if (titleCandidates.length >= 1 && titleCandidates[0].length >= 4) {
+        recipeName = titleCandidates[0].toLowerCase().replace(/\\b\\w/g, ch => ch.toUpperCase());
+      }
+
+      let ovenTemp = '160°C Fan';
+      const ovenMatch = rawText.match(/(\d{2,3}\s*°?\s*[CF](?:\s*(?:Fan|Static|Gas\s*\d+))?|Gas\s*Mark\s*\d+)/i);
+      if (ovenMatch) ovenTemp = ovenMatch[0].trim();
+
+      let bakeTime = '20-30 mins';
+      const timeMatch = rawText.match(/(\d+\s*(?:-|–|to)\s*\d+\s*(?:mins?|minutes?|hrs?|hours?)|\d+\s*(?:mins?|minutes?|hrs?|hours?))/i);
+      if (timeMatch) bakeTime = timeMatch[0].trim();
+
+      // Check for multi-batch / multi-size columns like "Makes 15 or 30 cookies" or "Batch of 15 | Batch of 30"
+      let batch1Label = 'Batch of 15';
+      let batch2Label = 'Batch of 30';
+      let slices1 = 15;
+      let slices2 = 30;
+
+      const makesOrMatch = rawText.match(/makes\s+(\d+)\s+or\s+(\d+)/i);
+      if (makesOrMatch) {
+        slices1 = parseInt(makesOrMatch[1], 10) || 15;
+        slices2 = parseInt(makesOrMatch[2], 10) || 30;
+        batch1Label = `Batch of ${slices1}`;
+        batch2Label = `Batch of ${slices2}`;
+      }
+
+      const batchHdrMatch = rawText.match(/batch\s+of\s+(\d+)[\s|]+batch\s+of\s+(\d+)/i);
+      if (batchHdrMatch) {
+        slices1 = parseInt(batchHdrMatch[1], 10) || slices1;
+        slices2 = parseInt(batchHdrMatch[2], 10) || slices2;
+        batch1Label = `Batch of ${slices1}`;
+        batch2Label = `Batch of ${slices2}`;
+      }
+
+      const batch1Ingredients = [];
+      const batch2Ingredients = [];
+      const singleIngredients = [];
+      const steps = [];
+      let mode = 'auto';
+
+      const ingLineRegex = /^[-•*]?\s*(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?|eggs?)\s+(?:of\s+)?(.+)$/i;
+      const revIngRegex = /^[-•*]?\s*(.+?)\s*[-:]\s*(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|lb|tsp|tbsp|cups?|units?)?$/i;
+
+      lines.forEach(line => {
+        if (/^ingredients?$/i.test(line)) {
+          mode = 'ingredients';
+          return;
+        }
+        if (/^(method|instructions?|directions?|preparation)$/i.test(line)) {
+          mode = 'steps';
+          return;
+        }
+        if (/^(baker'?s\s+note|baking\s+guide|notes\s*&\s*storage|dough\s+weight\s+baking\s+time|shelf\s+life|fridge|freezer|baking\s+from\s+frozen)/i.test(line)) {
+          return;
+        }
+        if (/^soft-baked\s+gluten-free\s+levain\s+cookies\s*[•·-]?\s*recipe\s+sheet/i.test(line) || /^professional\s+recipe\s+sheet/i.test(line)) {
+          return;
+        }
+
+        const twoCol = mode !== 'steps' ? parseTwoColumnBatchRow(line) : null;
+        if (twoCol) {
+          batch1Ingredients.push(twoCol.item1);
+          batch2Ingredients.push(twoCol.item2);
+          return;
+        }
+
+        const m1 = line.match(ingLineRegex);
+        const m2 = !m1 ? line.match(revIngRegex) : null;
+
+        if (mode !== 'steps' && m1) {
+          singleIngredients.push({
+            name: m1[3].trim(),
+            qty: parseFloat(m1[1]) || 0,
+            unit: m1[2].toLowerCase()
+          });
+        } else if (mode !== 'steps' && m2 && m2[1].length < 45) {
+          singleIngredients.push({
+            name: m2[1].trim(),
+            qty: parseFloat(m2[2]) || 0,
+            unit: (m2[3] || 'g').toLowerCase()
+          });
+        } else if (/^\d+\.\s+/.test(line) || mode === 'steps') {
+          const cleanedStep = line.replace(/^(\d+[.)]|step\s+\d+[:.)]?)\s*/i, '').trim();
+          if (cleanedStep.length > 3) steps.push(cleanedStep);
+        }
+      });
+
+      let tinSizes = [];
+      if (batch1Ingredients.length > 0 && batch2Ingredients.length > 0) {
+        tinSizes = [
+          {
+            name: batch1Label,
+            slicesPerBake: slices1,
+            ingredients: batch1Ingredients
+          },
+          {
+            name: batch2Label,
+            slicesPerBake: slices2,
+            ingredients: batch2Ingredients
+          }
+        ];
+      } else if (singleIngredients.length > 0) {
+        tinSizes = [
+          {
+            name: '9-inch Square Tray Bake',
+            slicesPerBake: 16,
+            ingredients: singleIngredients
+          },
+          {
+            name: '9x14 Tray Bake',
+            slicesPerBake: 24,
+            ingredients: singleIngredients.map(i => ({
+              name: i.name,
+              qty: i.unit === 'units' ? Math.max(1, Math.round(i.qty * 1.6)) : Math.round(i.qty * 1.65),
+              unit: i.unit
+            }))
+          }
+        ];
+      } else {
+        tinSizes = [
+          {
+            name: batch1Label,
+            slicesPerBake: slices1,
+            ingredients: [{ name: 'Main Ingredient (Edit after import)', qty: 100, unit: 'g' }]
+          },
+          {
+            name: batch2Label,
+            slicesPerBake: slices2,
+            ingredients: [{ name: 'Main Ingredient (Edit after import)', qty: 200, unit: 'g' }]
+          }
+        ];
+      }
+
+      if (steps.length === 0) {
+        steps.push(rawText.trim() ? rawText.trim().slice(0, 600) : `Imported from ${fileName} — add method steps here.`);
+      }
+
+      return {
+        id: 'rec_pdf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        name: recipeName,
+        ovenTemp,
+        bakeTime,
+        ratePerHour: 12.00,
+        hours: 1.5,
+        overheads: 2.50,
+        profitPercent: 40,
+        slicesPerBake: tinSizes[0]?.slicesPerBake || 15,
+        bakingNotes: `Imported from PDF: ${fileName}`,
+        tinSizes,
+        flavours: [
+          { name: 'Plain / Base', incName: '', incQty: 0 }
+        ],
+        steps,
+        sourceFileName: fileName,
+        rawText: rawText || '',
+        selected: true,
+        createSeparatePerTin: true
+      };
+    }
+
+    function addDraftTin(draftIdx) {
+      const d = pendingPdfRecipeDrafts[draftIdx];
+      if (!d) return;
+      if (!Array.isArray(d.tinSizes)) d.tinSizes = [];
+      const baseIngs = (d.tinSizes[0] && Array.isArray(d.tinSizes[0].ingredients) && d.tinSizes[0].ingredients.length)
+        ? d.tinSizes[0].ingredients.map(i => ({ ...i }))
+        : [{ name: 'Main Ingredient', qty: 100, unit: 'g' }];
+      d.tinSizes.push({
+        name: `Batch / Tin Size ${d.tinSizes.length + 1}`,
+        slicesPerBake: 16,
+        ingredients: baseIngs
+      });
+      renderPdfRecipeImportModal();
+    }
+
+    function removeDraftTin(draftIdx, tinIdx) {
+      const d = pendingPdfRecipeDrafts[draftIdx];
+      if (!d || !Array.isArray(d.tinSizes) || d.tinSizes.length <= 1) return;
+      d.tinSizes.splice(tinIdx, 1);
+      renderPdfRecipeImportModal();
+    }
+
+    async function handleRecipePdfUpload(e) {
+      const files = Array.from((e.target && e.target.files) || []);
+      if (!files.length) return;
+
+      const drafts = [];
+      for (const file of files) {
+        let text = '';
+        try {
+          text = await extractTextFromSinglePdf(file);
+        } catch (err) {
+          console.warn('PDF text extraction issue for', file.name, err);
+        }
+        drafts.push(parseRecipeTextToDraft(text, file.name));
+      }
+
+      e.target.value = '';
+      pendingPdfRecipeDrafts = drafts;
+      renderPdfRecipeImportModal();
+    }
+
+    function renderPdfRecipeImportModal() {
+      const mod = document.getElementById('pdfRecipeImportModal');
+      const listEl = document.getElementById('pdfRecipePreviewList');
+      if (!mod || !listEl) return;
+
+      listEl.innerHTML = '';
+      pendingPdfRecipeDrafts.forEach((d, idx) => {
+        const card = document.createElement('div');
+        card.className = 'border border-stone-300 rounded-2xl p-4 bg-stone-50 space-y-4';
+
+        const tinsHtml = (d.tinSizes || []).map((t, tIdx) => {
+          const ingTextLines = formatIngredientsToLines(t.ingredients);
+          return `
+            <div class="bg-white border border-stone-200 rounded-xl p-3 space-y-2">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <div class="flex-1 min-w-[180px]">
+                  <label class="block font-bold text-stone-700 text-[11px] mb-0.5">Tin / Bake Size Name</label>
+                  <input type="text" value="${escapeHtmlAttr(t.name)}" oninput="pendingPdfRecipeDrafts[${idx}].tinSizes[${tIdx}].name = this.value" class="w-full border border-stone-300 rounded-lg px-2.5 py-1.5 bg-stone-50 font-bold text-xs">
+                </div>
+                <div class="w-28">
+                  <label class="block font-bold text-stone-700 text-[11px] mb-0.5">Slices / Bake</label>
+                  <input type="number" min="1" step="1" value="${t.slicesPerBake || d.slicesPerBake || 15}" oninput="pendingPdfRecipeDrafts[${idx}].tinSizes[${tIdx}].slicesPerBake = Math.max(1, parseInt(this.value, 10) || 15)" class="w-full border border-stone-300 rounded-lg px-2.5 py-1.5 bg-stone-50 font-bold text-xs">
+                </div>
+                ${(d.tinSizes.length > 1) ? `<button type="button" onclick="removeDraftTin(${idx}, ${tIdx})" class="mt-4 bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-800 px-2.5 py-1.5 rounded-lg font-bold text-[11px]">✕ Tin</button>` : ''}
+              </div>
+              <div>
+                <label class="block font-bold text-stone-700 text-[11px] mb-0.5">Ingredients for This Size (One Per Line: Name: Qty unit)</label>
+                <textarea rows="5" oninput="pendingPdfRecipeDrafts[${idx}].tinSizes[${tIdx}].ingredients = parseLinesToIngredients(this.value)" class="w-full border border-stone-300 rounded-lg p-2 bg-stone-50 font-mono text-[11px] outline-none focus:ring-2 focus:ring-amber-500">${escapeHtmlAttr(ingTextLines)}</textarea>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const stepsText = Array.isArray(d.steps) ? d.steps.join('\n') : String(d.steps || '');
+
+        card.innerHTML = `
+          <div class="flex flex-wrap justify-between items-center gap-2 border-b border-stone-200 pb-2.5">
+            <label class="flex items-center gap-2 font-extrabold text-stone-900 text-xs">
+              <input type="checkbox" ${d.selected ? 'checked' : ''} onchange="pendingPdfRecipeDrafts[${idx}].selected = this.checked; updatePdfImportCount();" class="w-4 h-4 accent-emerald-700">
+              <span>${escapeHtmlAttr(d.sourceFileName)}</span>
+            </label>
+            <label class="flex items-center gap-1.5 text-[11px] font-bold text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-lg cursor-pointer">
+              <input type="checkbox" ${d.createSeparatePerTin !== false ? 'checked' : ''} onchange="pendingPdfRecipeDrafts[${idx}].createSeparatePerTin = this.checked" class="w-3.5 h-3.5 accent-amber-700">
+              <span>Create separate recipe per tin / batch size</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="sm:col-span-2">
+              <label class="block font-bold text-stone-700 mb-1">Base Recipe Title</label>
+              <input type="text" value="${escapeHtmlAttr(d.name)}" oninput="pendingPdfRecipeDrafts[${idx}].name = this.value" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+            </div>
+            <div>
+              <label class="block font-bold text-stone-700 mb-1">Oven Temp</label>
+              <input type="text" value="${escapeHtmlAttr(d.ovenTemp)}" oninput="pendingPdfRecipeDrafts[${idx}].ovenTemp = this.value" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+            </div>
+            <div>
+              <label class="block font-bold text-stone-700 mb-1">Bake Time</label>
+              <input type="text" value="${escapeHtmlAttr(d.bakeTime)}" oninput="pendingPdfRecipeDrafts[${idx}].bakeTime = this.value" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+            </div>
+            <div>
+              <label class="block font-bold text-stone-700 mb-1">Profit (%)</label>
+              <input type="number" step="0.1" min="0" value="${d.profitPercent ?? 40}" oninput="pendingPdfRecipeDrafts[${idx}].profitPercent = parseFloat(this.value) || 0" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+            </div>
+            <div>
+              <label class="block font-bold text-stone-700 mb-1">Overheads (£)</label>
+              <input type="number" step="0.01" min="0" value="${d.overheads ?? 2.5}" oninput="pendingPdfRecipeDrafts[${idx}].overheads = parseFloat(this.value) || 0" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-stone-800">Tin / Batch Sizes &amp; Ingredients (${(d.tinSizes || []).length})</span>
+              <button type="button" onclick="addDraftTin(${idx})" class="bg-stone-800 hover:bg-stone-700 text-white px-2.5 py-1 rounded-lg font-bold text-[11px]">+ Add Size</button>
+            </div>
+            <div class="space-y-2.5">${tinsHtml}</div>
+          </div>
+
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">Method Steps (One Per Line)</label>
+            <textarea rows="4" oninput="pendingPdfRecipeDrafts[${idx}].steps = this.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)" class="w-full border border-stone-300 rounded-lg p-2 bg-white text-xs">${escapeHtmlAttr(stepsText)}</textarea>
+          </div>
+
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">Baking Notes</label>
+            <input type="text" value="${escapeHtmlAttr(d.bakingNotes)}" oninput="pendingPdfRecipeDrafts[${idx}].bakingNotes = this.value" class="w-full border border-stone-300 rounded-lg p-2 bg-white text-xs">
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+
+      updatePdfImportCount();
+      mod.classList.remove('hidden');
+    }
+
+    function updatePdfImportCount() {
+      const countEl = document.getElementById('pdfRecipeImportCountLabel');
+      if (!countEl) return;
+      const selCount = pendingPdfRecipeDrafts.filter(d => d.selected).length;
+      countEl.textContent = `${selCount} of ${pendingPdfRecipeDrafts.length} PDF recipe(s) selected`;
+    }
+
+        function renderPdfRecipeImportReview() {
+      const panelEl = document.getElementById('recipeImportReviewPanel');
+      if (panelEl) panelEl.classList.remove('hidden');
+      const listEl = document.getElementById('pdfRecipePreviewList');
+      const countEl = document.getElementById('pdfRecipeImportCountLabel');
+      if (!listEl) return;
+
+      listEl.innerHTML = '';
+      pendingPdfRecipeDrafts.forEach((d, idx) => {
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-xl p-4 border border-stone-200 space-y-3 shadow-xs';
+        const tinsHtml = (d.tinSizes || []).map((t, tIdx) => {
+          const ingLines = (t.ingredients || []).map(i => `${i.name}: ${i.qty} ${i.unit || 'g'}`).join('\n');
+          return `
+            <div class="bg-stone-50 border border-stone-200 rounded-lg p-3 space-y-2">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <input type="text" value="${escapeHtmlAttr(t.name)}" oninput="pendingPdfRecipeDrafts[${idx}].tinSizes[${tIdx}].name = this.value" class="border border-stone-300 rounded px-2.5 py-1 bg-white font-bold text-xs flex-1 min-w-[160px]" placeholder="Batch / Tin Name">
+                <label class="flex items-center gap-1.5 text-[11px] font-bold text-stone-700">
+                  <span>Slices / Bake:</span>
+                  <input type="number" min="1" value="${t.slicesPerBake || d.slicesPerBake || 15}" oninput="pendingPdfRecipeDrafts[${idx}].tinSizes[${tIdx}].slicesPerBake = Math.max(1, parseInt(this.value, 10) || 15)" class="w-16 border border-stone-300 rounded px-2 py-1 bg-white font-bold text-center">
+                </label>
+              </div>
+              <textarea rows="4" oninput="pendingPdfRecipeDrafts[${idx}].tinSizes[${tIdx}].ingredients = parseLinesToIngredients(this.value)" class="w-full border border-stone-300 rounded-lg p-2 font-mono text-[11px] bg-white">${ingLines}</textarea>
+            </div>
+          `;
+        }).join('');
+
+        card.innerHTML = `
+          <div class="flex flex-wrap justify-between items-center gap-2 border-b border-stone-100 pb-2">
+            <label class="flex items-center gap-2 font-extrabold text-stone-900">
+              <input type="checkbox" ${d.selected !== false ? 'checked' : ''} onchange="pendingPdfRecipeDrafts[${idx}].selected = this.checked; updatePdfImportCount();" class="w-4 h-4 accent-emerald-700">
+              <span>${escapeHtmlAttr(d.sourceFileName || 'Recipe')}</span>
+            </label>
+            <label class="flex items-center gap-1.5 text-[11px] font-bold text-amber-900">
+              <input type="checkbox" ${d.createSeparatePerTin !== false ? 'checked' : ''} onchange="pendingPdfRecipeDrafts[${idx}].createSeparatePerTin = this.checked" class="w-3.5 h-3.5 accent-amber-700">
+              <span>Create separate recipe per batch/tin size</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="sm:col-span-3">
+              <label class="block font-bold text-stone-700 mb-1">Recipe Name</label>
+              <input type="text" value="${escapeHtmlAttr(d.name)}" oninput="pendingPdfRecipeDrafts[${idx}].name = this.value" class="w-full border border-stone-300 rounded-lg p-2 font-bold">
+            </div>
+            <div>
+              <label class="block font-bold text-stone-700 mb-1">Oven Temp</label>
+              <input type="text" value="${escapeHtmlAttr(d.ovenTemp)}" oninput="pendingPdfRecipeDrafts[${idx}].ovenTemp = this.value" class="w-full border border-stone-300 rounded-lg p-2 font-bold">
+            </div>
+            <div>
+              <label class="block font-bold text-stone-700 mb-1">Bake Time</label>
+              <input type="text" value="${escapeHtmlAttr(d.bakeTime)}" oninput="pendingPdfRecipeDrafts[${idx}].bakeTime = this.value" class="w-full border border-stone-300 rounded-lg p-2 font-bold">
+            </div>
+            <div>
+              <label class="block font-bold text-stone-700 mb-1">Profit (%)</label>
+              <input type="number" step="0.1" min="0" value="${d.profitPercent ?? 40}" oninput="pendingPdfRecipeDrafts[${idx}].profitPercent = parseFloat(this.value) || 0" class="w-full border border-stone-300 rounded-lg p-2 font-bold">
+            </div>
+          </div>
+          <div class="space-y-2">${tinsHtml}</div>
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">Method Steps (One Per Line)</label>
+            <textarea rows="3" oninput="pendingPdfRecipeDrafts[${idx}].steps = this.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)" class="w-full border border-stone-300 rounded-lg p-2 text-xs bg-stone-50">${escapeHtmlAttr((d.steps || []).join('\n'))}</textarea>
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+
+      if (countEl) {
+        const selCount = pendingPdfRecipeDrafts.filter(d => d.selected !== false).length;
+        countEl.textContent = `${selCount} of ${pendingPdfRecipeDrafts.length} recipe(s) ready`;
+      }
+    }
+
+function confirmImportedPdfRecipes() {
+      const chosen = pendingPdfRecipeDrafts.filter(d => d.selected);
+      if (!chosen.length) return alert('Please keep at least one recipe ticked to import.');
+
+      let createdCount = 0;
+
+      chosen.forEach((d, dIdx) => {
+        const baseName = (d.name || d.sourceFileName || 'Imported Recipe').trim();
+        const ovenTemp = (d.ovenTemp || '160°C Fan').trim();
+        const bakeTime = (d.bakeTime || '20-30 mins').trim();
+        const steps = Array.isArray(d.steps) && d.steps.length
+          ? d.steps
+          : ['Prepare ingredients, bake until set, and cool before slicing.'];
+        const tins = Array.isArray(d.tinSizes) && d.tinSizes.length
+          ? d.tinSizes.map((t, tIdx) => ({
+              name: (t.name || `Batch / Tin Size ${tIdx + 1}`).trim(),
+              slicesPerBake: Math.max(1, parseInt(t.slicesPerBake, 10) || d.slicesPerBake || 15),
+              ingredients: Array.isArray(t.ingredients) && t.ingredients.length
+                ? t.ingredients
+                : [{ name: 'Main Ingredient', qty: 100, unit: 'g' }]
+            }))
+          : [{ name: 'Batch of 15', slicesPerBake: 15, ingredients: [{ name: 'Main Ingredient', qty: 100, unit: 'g' }] }];
+
+        if (d.createSeparatePerTin !== false && tins.length > 1) {
+          tins.forEach((tinObj, tIdx) => {
+            recipes.push({
+              id: `rec_pdf_${Date.now()}_${dIdx}_${tIdx}_${Math.random().toString(36).slice(2, 6)}`,
+              name: `${baseName} (${tinObj.name})`,
+              ovenTemp,
+              bakeTime,
+              ratePerHour: typeof d.ratePerHour === 'number' ? d.ratePerHour : 12.00,
+              hours: typeof d.hours === 'number' ? d.hours : 1.5,
+              overheads: typeof d.overheads === 'number' ? d.overheads : 2.50,
+              profitPercent: typeof d.profitPercent === 'number' ? d.profitPercent : 40,
+              slicesPerBake: tinObj.slicesPerBake,
+              bakingNotes: d.bakingNotes || `Imported from PDF: ${d.sourceFileName || baseName}`,
+              tinSizes: [
+                {
+                  name: tinObj.name,
+                  ingredients: tinObj.ingredients
+                }
+              ],
+              flavours: Array.isArray(d.flavours) && d.flavours.length
+                ? d.flavours
+                : [{ name: 'Plain / Base', incName: '', incQty: 0 }],
+              steps
+            });
+            createdCount++;
+          });
+        } else {
+          recipes.push({
+            id: `rec_pdf_${Date.now()}_${dIdx}_${Math.random().toString(36).slice(2, 6)}`,
+            name: baseName,
+            ovenTemp,
+            bakeTime,
+            ratePerHour: typeof d.ratePerHour === 'number' ? d.ratePerHour : 12.00,
+            hours: typeof d.hours === 'number' ? d.hours : 1.5,
+            overheads: typeof d.overheads === 'number' ? d.overheads : 2.50,
+            profitPercent: typeof d.profitPercent === 'number' ? d.profitPercent : 40,
+            slicesPerBake: tins[0].slicesPerBake,
+            bakingNotes: d.bakingNotes || `Imported from PDF: ${d.sourceFileName || baseName}`,
+            tinSizes: tins.map(t => ({ name: t.name, ingredients: t.ingredients })),
+            flavours: Array.isArray(d.flavours) && d.flavours.length
+              ? d.flavours
+              : [{ name: 'Plain / Base', incName: '', incQty: 0 }],
+            steps
+          });
+          createdCount++;
+        }
+      });
+
+      const lastImported = recipes[recipes.length - 1];
+      activeTinIdx = 0;
+      clearStagedImportedRecipes();
+      switchRecipeSubtab('formula');
+      populateRecipeSelect();
+      const firstNew = recipes[recipes.length - 1];
+      if (firstNew) {
+        const sel = document.getElementById('recipeSelect');
+        if (sel) sel.value = firstNew.id;
+      }
+      renderActiveRecipe();
+      populateBakeOptions();
+      if (typeof renderEhoAllergenMatrix === 'function') renderEhoAllergenMatrix();
+      if (typeof syncToFirebase === 'function') syncToFirebase();
+      alert(`Saved ${createdCount} recipe(s) successfully.`);
+    }
+
+    
+    // --- MANAGE RECIPES HUB, SEARCHABLE DUPLICATE, UNIFIED DELETE & EDIT RECIPE ---
+    function openManageRecipesModal() {
+      const modal = document.getElementById('manageRecipesModal');
+      if (!modal) return;
+      const searchInput = document.getElementById('duplicateSearchInput');
+      if (searchInput) searchInput.value = '';
+      populateDuplicateDropdown('');
+      modal.classList.remove('hidden');
+    }
+
+    function closeManageRecipesModal() {
+      const modal = document.getElementById('manageRecipesModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function populateDuplicateDropdown(filterText = '') {
+      const dd = document.getElementById('duplicateRecipeDropdown');
+      if (!dd) return;
+      dd.innerHTML = '';
+      const q = String(filterText || '').trim().toLowerCase();
+      const list = recipes.filter(r => !q || String(r.name || '').toLowerCase().includes(q));
+      if (list.length === 0) {
+        const opt = document.createElement('option');
+        opt.disabled = true;
+        opt.textContent = 'No matching recipes';
+        dd.appendChild(opt);
+        return;
+      }
+      list.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        opt.textContent = r.name;
+        dd.appendChild(opt);
+      });
+    }
+
+    function filterDuplicateDropdown() {
+      const val = document.getElementById('duplicateSearchInput')?.value || '';
+      populateDuplicateDropdown(val);
+    }
+
+    function executeDuplicateFromDropdown() {
+      const dd = document.getElementById('duplicateRecipeDropdown');
+      const recId = dd ? dd.value : '';
+      const rec = recipes.find(r => r.id === recId);
+      if (!rec) return alert('Please select a recipe from the list to duplicate.');
+      const cloned = JSON.parse(JSON.stringify(rec));
+      cloned.id = 'rec_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+      cloned.name = `${rec.name} (Copy)`;
+      recipes.push(cloned);
+      activeTinIdx = 0;
+      initSelectors();
+      document.getElementById('recipeSelect').value = cloned.id;
+      renderActiveRecipe();
+      populateBakeOptions();
+      syncToFirebase();
+      closeManageRecipesModal();
+    }
+
+    function openUnifiedDeleteModal() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec) return;
+      const modal = document.getElementById('unifiedDeleteModal');
+      const panel = document.getElementById('deleteFlavoursDropdownPanel');
+      if (!modal || !panel) return;
+      panel.classList.remove('hidden');
+      panel.innerHTML = '';
+
+      const flavours = Array.isArray(rec.flavours) ? rec.flavours : [];
+      if (flavours.length <= 1) {
+        panel.innerHTML = '<p class="text-stone-400 italic py-1">Only one flavour exists on this recipe.</p>';
+      } else {
+        flavours.forEach((f, idx) => {
+          const lbl = document.createElement('label');
+          lbl.className = 'flex items-center gap-2 cursor-pointer text-xs font-semibold hover:bg-stone-50 p-1 rounded';
+          lbl.innerHTML = `<input type="checkbox" name="deleteFlavourCheckbox" value="${idx}" class="w-4 h-4 accent-rose-700 rounded"> <span>${f.name}</span>`;
+          panel.appendChild(lbl);
+        });
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function toggleDeleteFlavoursDropdown() {
+      const panel = document.getElementById('deleteFlavoursDropdownPanel');
+      if (panel) panel.classList.toggle('hidden');
+    }
+
+    function closeUnifiedDeleteModal() {
+      const modal = document.getElementById('unifiedDeleteModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function confirmDeleteFullRecipe() {
+      closeUnifiedDeleteModal();
+      deleteCurrentRecipe();
+    }
+
+    function confirmDeleteSelectedFlavours() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec || !Array.isArray(rec.flavours)) return;
+      const boxes = Array.from(document.querySelectorAll('input[name="deleteFlavourCheckbox"]:checked'));
+      if (boxes.length === 0) return alert('Please tick at least one flavour to delete.');
+      const idxs = boxes.map(b => parseInt(b.value, 10)).sort((a, b) => b - a);
+      if (rec.flavours.length - idxs.length < 1) {
+        return alert('A recipe must keep at least one flavour.');
+      }
+      if (!confirm(`Delete ${idxs.length} selected flavour(s)?`)) return;
+      idxs.forEach(i => rec.flavours.splice(i, 1));
+      closeUnifiedDeleteModal();
+      renderActiveRecipe();
+      populateBakeOptions();
+      syncToFirebase();
+    }
+
+    function deleteInclusionFromActiveFlavour(incIdx) {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      const fSel = document.getElementById('flavourSelect');
+      const chosenFlav = rec && rec.flavours && rec.flavours.find(f => f.name === (fSel ? fSel.value : ''));
+      const tin = rec && rec.tinSizes && (rec.tinSizes[activeTinIdx] || rec.tinSizes[0]);
+      if (!chosenFlav) return;
+      if (tin && chosenFlav.tinInclusions && Array.isArray(chosenFlav.tinInclusions[tin.name])) {
+        chosenFlav.tinInclusions[tin.name].splice(incIdx, 1);
+      } else if (Array.isArray(chosenFlav.inclusions)) {
+        chosenFlav.inclusions.splice(incIdx, 1);
+      } else if (incIdx === 0 && chosenFlav.incName) {
+        chosenFlav.incName = '';
+        chosenFlav.incQty = 0;
+      }
+      renderActiveRecipe();
+      syncToFirebase();
+    }
+
+    function openEditActiveRecipeModal() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      const fSel = document.getElementById('flavourSelect');
+      const chosenFlav = rec && rec.flavours && rec.flavours.find(f => f.name === (fSel ? fSel.value : ''));
+      addNewFlavourPrompt();
+      const titleEl = document.getElementById('addFlavourModalTitle');
+      if (titleEl && rec) titleEl.textContent = `✏️ Edit Recipe & Flavour: "${rec.name
+    }
+
+
+  
