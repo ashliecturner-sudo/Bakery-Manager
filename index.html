@@ -1846,36 +1846,6 @@ Cool completely before slicing.</textarea>
       'April', 'May', 'June', 'July', 'August', 'September',
       'October', 'November', 'December', 'January', 'February', 'March'
     ];
-    const UK_ALLERGENS = [
-      'Celery', 'Cereals containing gluten', 'Crustaceans', 'Eggs',
-      'Fish', 'Lupin', 'Milk', 'Molluscs', 'Mustard', 'Peanuts',
-      'Sesame', 'Soybeans', 'Sulphur dioxide', 'Tree nuts'
-    ];
-    function formatDateUK(dateStr) {
-      if (!dateStr) return '';
-      const s = String(dateStr).trim();
-      if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) return s;
-      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
-        const [y, m, d] = s.split('-');
-        return `${d}/${m}/${y}`;
-      }
-      if (/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(s)) {
-        const parts = s.split('/');
-        const d = parts[0].padStart(2, '0');
-        const m = parts[1].padStart(2, '0');
-        let y = parts[2];
-        if (y.length === 2) y = '20' + y;
-        return `${d}/${m}/${y}`;
-      }
-      const parsed = new Date(s);
-      if (!isNaN(parsed.getTime())) {
-        const d = String(parsed.getDate()).padStart(2, '0');
-        const m = String(parsed.getMonth() + 1).padStart(2, '0');
-        const y = parsed.getFullYear();
-        return `${d}/${m}/${y}`;
-      }
-      return s;
-    }
 
     try {
       firebase.initializeApp(firebaseConfig);
@@ -5847,10 +5817,7 @@ Cool completely before slicing.</textarea>
     // ----------------------------------------------------
     // ACCOUNTS, UK TAX YEARS & RUNNING TOTALS ENGINE
     // ----------------------------------------------------
-    const UK_MONTH_NAMES = [
-      'April', 'May', 'June', 'July', 'August', 'September',
-      'October', 'November', 'December', 'January', 'February', 'March'
-    ];
+    
 
     let accountsData = {
       taxYears: ['2026/27', '2025/26'],
