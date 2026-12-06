@@ -88,16 +88,16 @@
             <label for="flavourSelect" class="font-bold text-stone-700 text-xs uppercase">Flavour:</label>
             <select id="flavourSelect" onchange="renderActiveRecipe()" class="border border-amber-300 bg-amber-50 rounded-lg px-3 py-2 text-xs font-bold text-amber-950"></select>
             <button type="button" onclick="addNewFlavourPrompt()" title="Add a new flavour to this recipe" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs px-2.5 py-2 rounded-lg font-bold shadow transition">+ Flavour</button>
-            <button type="button" onclick="deleteCurrentFlavour()" title="Delete selected flavour" class="bg-amber-50 hover:bg-rose-100 border border-amber-300 hover:border-rose-300 text-stone-700 hover:text-rose-800 text-xs px-2.5 py-2 rounded-lg font-bold transition">✕ Flavour</button>
+
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <button type="button" onclick="openRecipeUploadTab()" class="bg-sky-700 hover:bg-sky-600 text-white text-xs px-3.5 py-2 rounded-lg font-bold shadow transition flex items-center gap-1.5" title="Open the Upload & Import tab for drag-and-drop PDF, Word/Google Docs, or pasted text">
-            <span>📥</span> Upload File
+          <button type="button" onclick="openManageRecipesModal()" class="bg-stone-800 hover:bg-stone-700 text-white text-xs px-3.5 py-2 rounded-lg font-bold shadow transition flex items-center gap-1.5" title="Upload PDF/Docs, create a new recipe, or duplicate an existing recipe">
+            <span>⚡</span> Manage Recipes
           </button>
-          <button type="button" onclick="openNewRecipeModal()" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs px-3.5 py-2 rounded-lg font-bold shadow transition">+ New Recipe</button>
-          <button type="button" onclick="duplicateCurrentRecipe()" class="bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs px-3 py-2 rounded-lg font-bold transition">📋 Duplicate</button>
-          <button type="button" onclick="deleteCurrentRecipe()" class="bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-800 text-xs px-3 py-2 rounded-lg font-bold transition">🗑️ Delete Recipe</button>
+          <button type="button" onclick="openUnifiedDeleteModal()" class="bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-800 text-xs px-3 py-2 rounded-lg font-bold transition flex items-center gap-1.5" title="Delete whole recipe or select flavours to delete">
+            <span>🗑️</span> Delete...
+          </button>
           <button type="button" onclick="switchTab('baking')" class="bg-amber-700 hover:bg-amber-600 text-white text-xs px-4 py-2 rounded-lg font-bold shadow">Bake This Now →</button>
         </div>
       </div>
@@ -111,7 +111,6 @@
               <div class="flex flex-wrap items-center gap-1.5 mt-3">
                 <div id="tinButtonsRow" class="flex flex-wrap gap-1.5"></div>
                 <button type="button" onclick="addInlineTinPrompt()" class="px-2.5 py-1 rounded text-xs bg-amber-800/70 hover:bg-amber-700 text-amber-100 border border-amber-600 font-bold transition">+ Tin</button>
-                <button type="button" onclick="openEditActiveTinModal()" class="px-2.5 py-1 rounded text-xs bg-amber-600 hover:bg-amber-500 text-stone-900 border border-amber-400 font-extrabold transition">✏️ Edit Tin</button>
                 <button type="button" onclick="deleteActiveTin()" title="Delete active tin size" class="px-2 py-1 rounded text-xs bg-stone-800 hover:bg-rose-800 text-stone-300 hover:text-white border border-stone-600 font-bold transition">✕ Tin</button>
               </div>
             </div>
@@ -156,16 +155,11 @@
                 <tbody id="recipeIngredientsBody" class="divide-y divide-stone-100"></tbody>
               </table>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200">
-              <span class="text-[11px] text-stone-500 font-medium">Add ingredients to this tin size or inclusions for this specific flavour:</span>
-              <div class="flex flex-wrap gap-2 text-xs">
-                <button type="button" onclick="addIngredientToActiveTin()" class="bg-stone-800 hover:bg-stone-700 text-white px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1">
-                  <span>+</span> Add Base Ingredient
-                </button>
-                <button type="button" onclick="addInclusionToActiveFlavour()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg font-bold shadow transition flex items-center gap-1">
-                  <span>✨</span> Add Flavour Inclusion
-                </button>
-              </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-stone-200">
+              <span class="text-xs text-stone-500 font-medium">Ingredients are locked on this view — click Edit Recipe to modify tins, base ingredients, or inclusions:</span>
+              <button type="button" onclick="openEditActiveRecipeModal()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-extrabold text-xs shadow transition flex items-center gap-2">
+                <span>✏️</span> Edit Recipe
+              </button>
             </div>
           </div>
 
@@ -1132,6 +1126,95 @@
       <div class="flex justify-end gap-2 pt-3 border-t border-stone-200">
         <button type="button" onclick="closeEditActiveTinModal()" class="px-4 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600 bg-white">Cancel</button>
         <button type="button" onclick="saveActiveTinEdits()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-5 py-2 rounded-lg text-xs font-bold shadow transition">Save Tin Changes</button>
+      </div>
+    </div>
+  </div>
+
+  
+  <!-- MODAL: MANAGE RECIPES HUB (UPLOAD PDF/DOCS, CREATE, DUPLICATE WITH SEARCH & DROPDOWN) -->
+  <div id="manageRecipesModal" class="hidden fixed inset-0 bg-stone-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl border border-stone-200">
+      <div class="flex justify-between items-center border-b border-stone-200 pb-3">
+        <div>
+          <h3 class="text-lg font-bold text-stone-900 font-serif-title">⚡ Manage Recipes</h3>
+          <p class="text-xs text-stone-500">Upload a PDF/Doc, create a new recipe, or duplicate an existing recipe.</p>
+        </div>
+        <button type="button" onclick="closeManageRecipesModal()" class="text-stone-400 hover:text-stone-600 font-bold text-sm">✕</button>
+      </div>
+
+      <div class="space-y-4 text-xs">
+        <div class="p-4 rounded-xl border border-sky-200 bg-sky-50/50 flex items-center justify-between gap-3">
+          <div>
+            <span class="font-extrabold text-sky-950 block">📥 Upload Recipe File (PDF, Word/Google Docs, TXT)</span>
+            <p class="text-[11px] text-sky-800">Import recipes directly from PDF files (.pdf), downloaded Google Docs (.docx), or text (.txt).</p>
+          </div>
+          <button type="button" onclick="closeManageRecipesModal(); openRecipeUploadTab();" class="bg-sky-700 hover:bg-sky-600 text-white px-3.5 py-2 rounded-lg font-bold shadow transition shrink-0">
+            Upload PDF / File
+          </button>
+        </div>
+
+        <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 flex items-center justify-between gap-3">
+          <div>
+            <span class="font-extrabold text-emerald-950 block">✨ Create New Recipe</span>
+            <p class="text-[11px] text-emerald-800">Start a brand-new recipe with custom tin sizes, yields, pricing, and method.</p>
+          </div>
+          <button type="button" onclick="closeManageRecipesModal(); openNewRecipeModal();" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-lg font-bold shadow transition shrink-0">
+            + New Recipe
+          </button>
+        </div>
+
+        <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/50 space-y-2.5">
+          <span class="font-extrabold text-amber-950 block">📋 Duplicate an Existing Recipe</span>
+          <div class="space-y-2">
+            <input type="search" id="duplicateSearchInput" oninput="filterDuplicateDropdown()" placeholder="Type to search recipes..." class="w-full border border-stone-300 rounded-lg p-2 font-semibold bg-white outline-none focus:ring-2 focus:ring-amber-500">
+            <select id="duplicateRecipeDropdown" class="w-full border border-stone-300 rounded-lg p-2 font-bold bg-white outline-none focus:ring-2 focus:ring-amber-500"></select>
+          </div>
+          <div class="flex justify-end pt-1">
+            <button type="button" onclick="executeDuplicateFromDropdown()" class="bg-amber-700 hover:bg-amber-600 text-white px-4 py-1.5 rounded-lg font-bold shadow transition">
+              Duplicate Recipe
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: UNIFIED DELETE (WHOLE RECIPE OR DROPDOWN FLAVOUR CHECKLIST) -->
+  <div id="unifiedDeleteModal" class="hidden fixed inset-0 bg-stone-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl border border-rose-200">
+      <div class="flex justify-between items-center border-b border-stone-200 pb-3">
+        <div>
+          <h3 class="text-lg font-bold text-stone-900 font-serif-title">🗑️ Delete Recipe or Flavour(s)</h3>
+          <p class="text-xs text-stone-500">Delete the entire recipe or pick specific flavours to remove.</p>
+        </div>
+        <button type="button" onclick="closeUnifiedDeleteModal()" class="text-stone-400 hover:text-stone-600 font-bold text-sm">✕</button>
+      </div>
+
+      <div class="space-y-4 text-xs">
+        <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-extrabold text-stone-900 block">Delete Specific Flavour(s)</span>
+            <button type="button" onclick="toggleDeleteFlavoursDropdown()" class="bg-white hover:bg-stone-100 border border-stone-300 text-stone-800 px-2.5 py-1 rounded-lg font-bold text-[11px]">
+              ▾ Flavours List
+            </button>
+          </div>
+          <div id="deleteFlavoursDropdownPanel" class="max-h-40 overflow-y-auto space-y-1.5 border border-stone-300 rounded-lg p-2.5 bg-white"></div>
+          <div class="flex justify-end pt-1">
+            <button type="button" onclick="confirmDeleteSelectedFlavours()" class="bg-rose-700 hover:bg-rose-600 text-white px-3.5 py-1.5 rounded-lg font-bold shadow transition">
+              Delete Selected Flavours
+            </button>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl border border-rose-200 bg-rose-50/60 flex items-center justify-between gap-3">
+          <div>
+            <span class="font-extrabold text-rose-950 block">Delete Whole Recipe</span>
+            <p class="text-[11px] text-rose-800">Deletes this entire recipe and all of its flavours/tins.</p>
+          </div>
+          <button type="button" onclick="confirmDeleteFullRecipe()" class="bg-rose-800 hover:bg-rose-700 text-white px-3.5 py-2 rounded-lg font-extrabold shadow transition shrink-0">
+            Delete Whole Recipe
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -2335,14 +2418,7 @@ Cool completely before slicing.</textarea>
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td class="p-3 font-semibold">${ing.name}</td>
-          <td class="p-3">
-            <div class="flex items-center gap-1.5">
-              <input type="number" step="0.1" min="0" value="${ing.qty}" 
-                     onchange="updateInlineIngredientQty(${ingIdx}, this.value)" 
-                     class="w-20 border border-stone-300 rounded px-2 py-1 font-bold text-stone-900 bg-stone-50 focus:bg-white focus:ring-2 focus:ring-amber-500 outline-none text-right">
-              <span class="text-xs text-stone-500 font-semibold">${ing.unit}</span>
-            </div>
-          </td>
+          <td class="p-3 font-extrabold text-stone-900">${ing.qty} <span class="text-xs text-stone-500 font-semibold">${ing.unit}</span></td>
           <td class="p-3 text-xs">${stockObj ? `${stockObj.stock} ${stockObj.unit}` : '—'}</td>
           <td class="p-3 font-bold text-stone-800">${formatGBP(lineCost)}</td>
           <td class="p-3 text-right">
@@ -2353,7 +2429,7 @@ Cool completely before slicing.</textarea>
       });
 
       const inclusions = getFlavourInclusions(chosenFlav, rec, tin);
-      inclusions.forEach(inc => {
+      inclusions.forEach((inc, incIdx) => {
         const incCost = (parseFloat(inc.qty) || 0) * getIngredientUnitCost(inc.name);
         ingredientsTotalCost += incCost;
         const stockObj = inventory.find(i => i.name.toLowerCase() === inc.name.toLowerCase());
@@ -2361,9 +2437,12 @@ Cool completely before slicing.</textarea>
         trF.className = 'bg-amber-50 font-bold';
         trF.innerHTML = `
           <td class="p-3 text-amber-950">✨ ${inc.name}</td>
-          <td class="p-3 text-amber-950">${inc.qty} ${inc.unit}</td>
+          <td class="p-3 text-amber-950 font-extrabold">${inc.qty} ${inc.unit}</td>
           <td class="p-3 text-xs text-amber-800">${stockObj ? `${stockObj.stock} ${stockObj.unit}` : 'Flavour Inclusion'}</td>
           <td class="p-3 text-amber-950">${formatGBP(incCost)}</td>
+          <td class="p-3 text-right">
+            <button type="button" onclick="deleteInclusionFromActiveFlavour(${incIdx})" class="text-rose-600 hover:text-rose-800 text-xs font-bold px-1.5 py-0.5" title="Remove flavour inclusion">✕</button>
+          </td>
         `;
         tbody.appendChild(trF);
       });
@@ -8491,7 +8570,155 @@ function confirmImportedPdfRecipes() {
       alert(`Saved ${createdCount} recipe(s) successfully.`);
     }
 
-    </script>
+    
+    // --- MANAGE RECIPES HUB, SEARCHABLE DUPLICATE, UNIFIED DELETE & EDIT RECIPE ---
+    function openManageRecipesModal() {
+      const modal = document.getElementById('manageRecipesModal');
+      if (!modal) return;
+      const searchInput = document.getElementById('duplicateSearchInput');
+      if (searchInput) searchInput.value = '';
+      populateDuplicateDropdown('');
+      modal.classList.remove('hidden');
+    }
+
+    function closeManageRecipesModal() {
+      const modal = document.getElementById('manageRecipesModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function populateDuplicateDropdown(filterText = '') {
+      const dd = document.getElementById('duplicateRecipeDropdown');
+      if (!dd) return;
+      dd.innerHTML = '';
+      const q = String(filterText || '').trim().toLowerCase();
+      const list = recipes.filter(r => !q || String(r.name || '').toLowerCase().includes(q));
+      if (list.length === 0) {
+        const opt = document.createElement('option');
+        opt.disabled = true;
+        opt.textContent = 'No matching recipes';
+        dd.appendChild(opt);
+        return;
+      }
+      list.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        opt.textContent = r.name;
+        dd.appendChild(opt);
+      });
+    }
+
+    function filterDuplicateDropdown() {
+      const val = document.getElementById('duplicateSearchInput')?.value || '';
+      populateDuplicateDropdown(val);
+    }
+
+    function executeDuplicateFromDropdown() {
+      const dd = document.getElementById('duplicateRecipeDropdown');
+      const recId = dd ? dd.value : '';
+      const rec = recipes.find(r => r.id === recId);
+      if (!rec) return alert('Please select a recipe from the list to duplicate.');
+      const cloned = JSON.parse(JSON.stringify(rec));
+      cloned.id = 'rec_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+      cloned.name = `${rec.name} (Copy)`;
+      recipes.push(cloned);
+      activeTinIdx = 0;
+      initSelectors();
+      document.getElementById('recipeSelect').value = cloned.id;
+      renderActiveRecipe();
+      populateBakeOptions();
+      syncToFirebase();
+      closeManageRecipesModal();
+    }
+
+    function openUnifiedDeleteModal() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec) return;
+      const modal = document.getElementById('unifiedDeleteModal');
+      const panel = document.getElementById('deleteFlavoursDropdownPanel');
+      if (!modal || !panel) return;
+      panel.classList.remove('hidden');
+      panel.innerHTML = '';
+
+      const flavours = Array.isArray(rec.flavours) ? rec.flavours : [];
+      if (flavours.length <= 1) {
+        panel.innerHTML = '<p class="text-stone-400 italic py-1">Only one flavour exists on this recipe.</p>';
+      } else {
+        flavours.forEach((f, idx) => {
+          const lbl = document.createElement('label');
+          lbl.className = 'flex items-center gap-2 cursor-pointer text-xs font-semibold hover:bg-stone-50 p-1 rounded';
+          lbl.innerHTML = `<input type="checkbox" name="deleteFlavourCheckbox" value="${idx}" class="w-4 h-4 accent-rose-700 rounded"> <span>${f.name}</span>`;
+          panel.appendChild(lbl);
+        });
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function toggleDeleteFlavoursDropdown() {
+      const panel = document.getElementById('deleteFlavoursDropdownPanel');
+      if (panel) panel.classList.toggle('hidden');
+    }
+
+    function closeUnifiedDeleteModal() {
+      const modal = document.getElementById('unifiedDeleteModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function confirmDeleteFullRecipe() {
+      closeUnifiedDeleteModal();
+      deleteCurrentRecipe();
+    }
+
+    function confirmDeleteSelectedFlavours() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      if (!rec || !Array.isArray(rec.flavours)) return;
+      const boxes = Array.from(document.querySelectorAll('input[name="deleteFlavourCheckbox"]:checked'));
+      if (boxes.length === 0) return alert('Please tick at least one flavour to delete.');
+      const idxs = boxes.map(b => parseInt(b.value, 10)).sort((a, b) => b - a);
+      if (rec.flavours.length - idxs.length < 1) {
+        return alert('A recipe must keep at least one flavour.');
+      }
+      if (!confirm(`Delete ${idxs.length} selected flavour(s)?`)) return;
+      idxs.forEach(i => rec.flavours.splice(i, 1));
+      closeUnifiedDeleteModal();
+      renderActiveRecipe();
+      populateBakeOptions();
+      syncToFirebase();
+    }
+
+    function deleteInclusionFromActiveFlavour(incIdx) {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      const fSel = document.getElementById('flavourSelect');
+      const chosenFlav = rec && rec.flavours && rec.flavours.find(f => f.name === (fSel ? fSel.value : ''));
+      const tin = rec && rec.tinSizes && (rec.tinSizes[activeTinIdx] || rec.tinSizes[0]);
+      if (!chosenFlav) return;
+      if (tin && chosenFlav.tinInclusions && Array.isArray(chosenFlav.tinInclusions[tin.name])) {
+        chosenFlav.tinInclusions[tin.name].splice(incIdx, 1);
+      } else if (Array.isArray(chosenFlav.inclusions)) {
+        chosenFlav.inclusions.splice(incIdx, 1);
+      } else if (incIdx === 0 && chosenFlav.incName) {
+        chosenFlav.incName = '';
+        chosenFlav.incQty = 0;
+      }
+      renderActiveRecipe();
+      syncToFirebase();
+    }
+
+    function openEditActiveRecipeModal() {
+      const sel = document.getElementById('recipeSelect');
+      const rec = recipes.find(r => r.id === (sel ? sel.value : '')) || recipes[0];
+      const fSel = document.getElementById('flavourSelect');
+      const chosenFlav = rec && rec.flavours && rec.flavours.find(f => f.name === (fSel ? fSel.value : ''));
+      addNewFlavourPrompt();
+      const titleEl = document.getElementById('addFlavourModalTitle');
+      if (titleEl && rec) titleEl.textContent = `✏️ Edit Recipe & Flavour: "${rec.name}"`;
+      const nameInput = document.getElementById('newFlavNameInput');
+      if (nameInput && chosenFlav) nameInput.value = chosenFlav.name;
+    }
+
+  </script>
   <!-- COMMON TIN SIZES DATALIST -->
   <datalist id="commonTinSizesDatalist">
     <option value="9&quot; x 9&quot; Square Tray Bake">
