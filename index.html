@@ -1845,7 +1845,16 @@ Cool completely before slicing.</textarea>
     
     // ----------------------------------------------------
     // GLOBAL UK DATE & TAX HELPERS (MUST BE BEFORE FIREBASE INIT)
-    // ----------------------------------------------------
+    const UK_MONTH_NAMES = [
+      'April', 'May', 'June', 'July', 'August', 'September',
+      'October', 'November', 'December', 'January', 'February', 'March'
+    ];
+    const UK_ALLERGENS = [
+      'Celery', 'Cereals containing gluten', 'Crustaceans', 'Eggs',
+      'Fish', 'Lupin', 'Milk', 'Molluscs', 'Mustard', 'Peanuts',
+      'Sesame', 'Soybeans', 'Sulphur dioxide', 'Tree nuts'
+    ];
+        // ----------------------------------------------------
     function formatDateUK(dateStr) {
       if (!dateStr) return '';
       const s = String(dateStr).trim();
