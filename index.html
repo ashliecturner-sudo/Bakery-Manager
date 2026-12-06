@@ -2385,6 +2385,13 @@ Cool completely before slicing.</textarea>
       });
     }
 
+    function getTinBakeItemsCount(rec, tinObj, flavObj) {
+      if (flavObj && Number(flavObj.slicesPerBake) > 0) return Number(flavObj.slicesPerBake);
+      if (tinObj && Number(tinObj.slicesPerBake) > 0) return Number(tinObj.slicesPerBake);
+      if (rec && Number(rec.slicesPerBake) > 0) return Number(rec.slicesPerBake);
+      return 16;
+    }
+
     function onRecipeChanged() {
       activeTinIdx = 0;
       renderActiveRecipe();
