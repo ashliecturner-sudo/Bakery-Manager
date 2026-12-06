@@ -2620,6 +2620,181 @@ Cool completely before slicing.</textarea>
       renderActiveRecipe();
     }
 
+    function openManageRecipesModal() {
+      const modal = document.getElementById('manageRecipesModal');
+      if (!modal) return;
+      const searchEl = document.getElementById('duplicateSearchInput');
+      if (searchEl) searchEl.value = '';
+      filterDuplicateDropdown();
+      modal.classList.remove('hidden');
+    }
+
+    function closeManageRecipesModal() {
+      const modal = document.getElementById('manageRecipesModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function filterDuplicateDropdown() {
+      const selectEl = document.getElementById('duplicateRecipeDropdown');
+      if (!selectEl) return;
+      const searchEl = document.getElementById('duplicateSearchInput');
+      const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+      const matches = (Array.isArray(recipes) ? recipes : []).filter(r =>
+        r && String(r.name || '').toLowerCase().includes(q)
+      );
+      selectEl.innerHTML = '';
+      if (matches.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'No matching recipes';
+        selectEl.appendChild(opt);
+        return;
+      }
+      matches.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        opt.textContent = r.name;
+        selectEl.appendChild(opt);
+      });
+    }
+
+    function executeDuplicateFromDropdown() {
+      const selectEl = document.getElementById('duplicateRecipeDropdown');
+      const sourceId = selectEl ? selectEl.value : '';
+      const sourceRec = (Array.isArray(recipes) ? recipes : []).find(r => r.id === sourceId);
+      if (!sourceRec) {
+        return alert('Please choose a recipe to duplicate.');
+      }
+      const cloned = JSON.parse(JSON.stringify(sourceRec));
+      const baseName = String(sourceRec.name || 'Recipe').trim();
+      let copyName = `${baseName} (Copy)`;
+      let counter = 2;
+      while (recipes.some(r => String(r.name || '').toLowerCase() === copyName.toLowerCase())) {
+        copyName = `${baseName} (Copy ${counter})`;
+        counter++;
+      }
+      cloned.id = 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      cloned.name = copyName;
+      recipes.push(cloned);
+      activeTinIdx = 0;
+      closeManageRecipesModal();
+      initSelectors();
+      const rSel = document.getElementById('recipeSelect');
+      if (rSel) rSel.value = cloned.id;
+      renderActiveRecipe();
+      if (typeof populateBakeOptions === 'function') populateBakeOptions();
+      if (typeof renderEhoAllergenMatrix === 'function') renderEhoAllergenMatrix();
+      if (typeof persistAllState === 'function') persistAllState();
+      else if (typeof syncToFirebase === 'function') syncToFirebase();
+    }
+
+    function getActiveSelectedRecipeForDelete() {
+      const rSel = document.getElementById('recipeSelect');
+      const selId = rSel ? rSel.value : '';
+      return (Array.isArray(recipes) ? recipes : []).find(r => r.id === selId) || (recipes && recipes[0]) || null;
+    }
+
+    function openUnifiedDeleteModal() {
+      const modal = document.getElementById('unifiedDeleteModal');
+      const rec = getActiveSelectedRecipeForDelete();
+      if (!modal || !rec) return;
+
+      const panel = document.getElementById('deleteFlavoursDropdownPanel');
+      if (panel) {
+        panel.classList.remove('hidden');
+        const flavours = Array.isArray(rec.flavours) ? rec.flavours : [];
+        if (flavours.length === 0) {
+          panel.innerHTML = '<p class="text-[11px] text-stone-400 italic">No flavours on this recipe.</p>';
+        } else {
+          panel.innerHTML = flavours.map((fl, idx) => {
+            const fName = fl && fl.name ? fl.name : `Flavour ${idx + 1}`;
+            const isBase = idx === 0;
+            return `
+              <label class="flex items-center justify-between gap-2 py-1 px-1.5 rounded hover:bg-stone-50 cursor-pointer">
+                <span class="flex items-center gap-2 font-semibold text-stone-800">
+                  <input type="checkbox" class="delete-flavour-checkbox w-4 h-4 accent-rose-700 rounded" data-flavour-idx="${idx}" value="${fName.replace(/"/g, '&quot;')}">
+                  <span>${fName}</span>
+                </span>
+                ${isBase ? '<span class="text-[10px] font-bold text-stone-500 bg-stone-100 px-1.5 py-0.5 rounded">Base</span>' : ''}
+              </label>
+            `;
+          }).join('');
+        }
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function closeUnifiedDeleteModal() {
+      const modal = document.getElementById('unifiedDeleteModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function toggleDeleteFlavoursDropdown() {
+      const panel = document.getElementById('deleteFlavoursDropdownPanel');
+      if (panel) panel.classList.toggle('hidden');
+    }
+
+    function confirmDeleteSelectedFlavours() {
+      const rec = getActiveSelectedRecipeForDelete();
+      if (!rec) return;
+      const checkboxes = [...document.querySelectorAll('#deleteFlavoursDropdownPanel .delete-flavour-checkbox:checked')];
+      if (checkboxes.length === 0) {
+        return alert('Please tick at least one flavour to delete.');
+      }
+
+      const indicesToRemove = checkboxes
+        .map(cb => parseInt(cb.getAttribute('data-flavour-idx'), 10))
+        .filter(idx => !isNaN(idx) && idx >= 0 && idx < rec.flavours.length);
+
+      if (indicesToRemove.length >= rec.flavours.length) {
+        return alert('You cannot delete every flavour on a recipe. Delete the whole recipe instead if you want to remove it.');
+      }
+
+      const namesToRemove = indicesToRemove.map(idx => rec.flavours[idx].name);
+      if (!confirm(`Delete selected flavour(s) from "${rec.name}": ${namesToRemove.join(', ')}?`)) {
+        return;
+      }
+
+      const removeSet = new Set(indicesToRemove);
+      rec.flavours = rec.flavours.filter((_, idx) => !removeSet.has(idx));
+      if (!Array.isArray(rec.flavours) || rec.flavours.length === 0) {
+        rec.flavours = [{ name: 'Plain / Base', incName: '', incQty: 0 }];
+      }
+
+      const fSel = document.getElementById('flavourSelect');
+      if (fSel) fSel.value = rec.flavours[0].name;
+
+      closeUnifiedDeleteModal();
+      renderActiveRecipe();
+      if (typeof populateBakeOptions === 'function') populateBakeOptions();
+      if (typeof renderEhoAllergenMatrix === 'function') renderEhoAllergenMatrix();
+      if (typeof persistAllState === 'function') persistAllState();
+      else if (typeof syncToFirebase === 'function') syncToFirebase();
+    }
+
+    function confirmDeleteFullRecipe() {
+      const rec = getActiveSelectedRecipeForDelete();
+      if (!rec) return;
+      if (!Array.isArray(recipes) || recipes.length <= 1) {
+        return alert('At least one recipe must remain in your bakery manager.');
+      }
+      if (!confirm(`Delete the entire recipe "${rec.name}" and all of its flavours and tin sizes?`)) {
+        return;
+      }
+
+      recipes = recipes.filter(r => r.id !== rec.id);
+      activeTinIdx = 0;
+      closeUnifiedDeleteModal();
+      initSelectors();
+      const rSel = document.getElementById('recipeSelect');
+      if (rSel && recipes[0]) rSel.value = recipes[0].id;
+      renderActiveRecipe();
+      if (typeof populateBakeOptions === 'function') populateBakeOptions();
+      if (typeof renderEhoAllergenMatrix === 'function') renderEhoAllergenMatrix();
+      if (typeof persistAllState === 'function') persistAllState();
+      else if (typeof syncToFirebase === 'function') syncToFirebase();
+    }
+
     function setPriceDisplayMode(mode) {
       priceDisplayMode = mode;
       const btnBake = document.getElementById('modeBtn-bake');
