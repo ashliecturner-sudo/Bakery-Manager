@@ -2556,6 +2556,58 @@ Cool completely before slicing.</textarea>
     function resetMethodToBasePrompt() {
       renderActiveRecipe();
     }
+    function parseTinIngredientsText(text) {
+      if (!text) return [];
+      return String(text)
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean)
+        .map(line => {
+          // Supports "Butter: 456g", "456g butter", "546ml double cream", "5 eggs"
+          const colonMatch = line.match(/^([^:]+):\s*([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)$/);
+          if (colonMatch) {
+            return { name: colonMatch[1].trim(), qty: parseFloat(colonMatch[2]) || 0, unit: colonMatch[3].trim() || 'g' };
+          }
+          const leadingQty = line.match(/^([0-9]+(?:\.[0-9]+)?)\s*(kg|g|ml|l|units|unit|each)?\s+(.+)$/i);
+          if (leadingQty) {
+            let u = (leadingQty[2] || 'g').toLowerCase();
+            if (u === 'l') u = 'L';
+            if (u === 'unit' || u === 'each') u = 'units';
+            return { qty: parseFloat(leadingQty[1]) || 0, unit: u, name: leadingQty[3].trim() };
+          }
+          const trailingQty = line.match(/^(.+?)\s+([0-9]+(?:\.[0-9]+)?)\s*(kg|g|ml|l|units|unit|each)?$/i);
+          if (trailingQty) {
+            let u = (trailingQty[3] || 'g').toLowerCase();
+            if (u === 'l') u = 'L';
+            if (u === 'unit' || u === 'each') u = 'units';
+            return { name: trailingQty[1].trim(), qty: parseFloat(trailingQty[2]) || 0, unit: u };
+          }
+          return { name: line, qty: 0, unit: 'g' };
+        })
+        .filter(item => item.name);
+    }
+
+    function ensureInclusionInRawStock(rawName, defaultUnit) {
+      const clean = String(rawName || '').trim();
+      if (!clean) return '';
+      const existing = inventory.find(i => i.name.toLowerCase() === clean.toLowerCase());
+      if (existing) return existing.name;
+      inventory.push({
+        id: 'ing_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        name: clean,
+        stock: 0,
+        threshold: 100,
+        unit: defaultUnit || 'g',
+        packPrice: 0,
+        packSize: 100
+      });
+      return clean;
+    }
+
+    function updateRawStockDatalist() {
+      // No-op safe hook if datalist isn't present
+    }
+
     function openNewRecipeModal() {
       const m = document.getElementById('newRecipeModal');
       if (m) m.classList.remove('hidden');
@@ -2570,13 +2622,13 @@ Cool completely before slicing.</textarea>
       const c = document.getElementById('newRecTinsContainer');
       if (!c) return;
       const div = document.createElement('div');
-      div.className = 'p-3 bg-white border border-stone-200 rounded-lg space-y-2';
+      div.className = 'new-rec-tin-block p-3 bg-white border border-stone-200 rounded-lg space-y-2';
       div.innerHTML = `
         <div class="grid grid-cols-2 gap-2">
-          <input type="text" class="new-rec-tin-name border border-stone-300 rounded p-1.5 font-bold" placeholder="Tin name (e.g. 9-inch Square)">
-          <input type="number" class="new-rec-tin-slices border border-stone-300 rounded p-1.5 font-bold" value="16" min="1" placeholder="Slices">
+          <input type="text" class="new-rec-tin-name border border-stone-300 rounded p-1.5 font-bold" placeholder="Tin name (e.g. 2lb loaf tin)">
+          <input type="number" class="new-rec-tin-items border border-stone-300 rounded p-1.5 font-bold" value="1" min="1" placeholder="Slices">
         </div>
-        <textarea rows="3" class="new-rec-tin-ings w-full border border-stone-300 rounded p-1.5 font-mono text-[11px]" placeholder="Butter: 250g&#10;Caster Sugar: 200g"></textarea>
+        <textarea rows="3" class="new-rec-tin-ings w-full border border-stone-300 rounded p-1.5 font-mono text-[11px]" placeholder="456g butter&#10;546ml double cream"></textarea>
       `;
       c.appendChild(div);
     }
@@ -2584,11 +2636,13 @@ Cool completely before slicing.</textarea>
       const c = document.getElementById('newRecFlavoursContainer');
       if (!c) return;
       const div = document.createElement('div');
-      div.className = 'flex gap-2';
+      div.className = 'new-rec-flav-card flex gap-2';
       div.innerHTML = `
-        <input type="text" class="flex-1 border border-stone-300 rounded p-1.5 font-bold" placeholder="Flavour name">
-        <input type="text" class="flex-1 border border-stone-300 rounded p-1.5" placeholder="Inclusion ingredient">
-        <input type="number" class="w-24 border border-stone-300 rounded p-1.5 font-bold" placeholder="Qty (g)">
+        <input type="text" class="new-rec-flav-name flex-1 border border-stone-300 rounded p-1.5 font-bold" placeholder="Flavour name">
+        <div class="flav-inc-row flex gap-2 flex-1">
+          <input type="text" class="flav-inc-name flex-1 border border-stone-300 rounded p-1.5" placeholder="Inclusion ingredient">
+          <input type="number" class="flav-inc-qty w-24 border border-stone-300 rounded p-1.5 font-bold" placeholder="Qty (g)">
+        </div>
       `;
       c.appendChild(div);
     }
