@@ -401,10 +401,7 @@
           </div>
         </div>
 
-        <!-- SUB-TAB B: DEDICATED PRODUCTION METHOD & BAKING NOTES -->
-        <div
-
-        </div>
+        
 
       </div>
     </div>
@@ -5856,10 +5853,10 @@ try {
       const fSel = document.getElementById('flavourSelect');
       const chosenFlav = rec && rec.flavours && rec.flavours.find(f => f.name === (fSel ? fSel.value : ''));
       addNewFlavourPrompt(chosenFlav || null);
-    }"`;
-      const nameInput = document.getElementById('newFlavNameInput');
-      if (nameInput && chosenFlav) nameInput.value = chosenFlav.name;
     }
+
+
+
 
   </script>
   <!-- COMMON TIN SIZES DATALIST -->
