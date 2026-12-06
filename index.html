@@ -4389,6 +4389,25 @@ Cool completely before slicing.</textarea>
       return rec.allergens;
     }
 
+    
+    async function scanExistingUploadedLabelIfNeeded(rec) {
+      if (!rec || !rec.natashaLabel || !rec.natashaLabel.uploadedDataUrl) return;
+      const sig = `${rec.natashaLabel.uploadedFileName || ''}::${rec.natashaLabel.uploadedDataUrl.length}`;
+      if (rec.natashaLabel.scannedAllergenSignature === sig) return;
+      rec.natashaLabel.scannedAllergenSignature = sig;
+
+      const text = await extractTextFromUploadedLabelFile(null, rec.natashaLabel.uploadedDataUrl);
+      const detected = detectAllergensFromLabelText(text);
+      if (detected.length > 0) {
+        applyDetectedAllergensToRecipeScope(rec, detected);
+        renderRecipeAllergensAndLabel(rec);
+        if (typeof renderEhoAllergenMatrix === 'function') {
+          renderEhoAllergenMatrix();
+        }
+        syncToFirebase();
+      }
+    }
+
     function renderRecipeAllergensAndLabel(rec) {
       const flav = getActiveRecipeFlavour(rec);
       const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
@@ -4401,6 +4420,9 @@ Cool completely before slicing.</textarea>
 
       if (scopeBadge) {
         scopeBadge.textContent = `Flavour: ${flav.name || 'Plain / Base'}`;
+      }
+      if (rec && rec.natashaLabel && rec.natashaLabel.uploadedDataUrl) {
+        scanExistingUploadedLabelIfNeeded(rec);
       }
       if (copyBtn) {
         copyBtn.classList.toggle('hidden', isBase);
@@ -4526,17 +4548,104 @@ Cool completely before slicing.</textarea>
       syncToFirebase();
     }
 
+    function detectAllergensFromLabelText(rawText) {
+      const clean = String(rawText || '').toLowerCase();
+      if (!clean.trim()) return [];
+      const found = new Set();
+
+      const rules = [
+        { allergen: 'Celery', patterns: [/\bcelery\b/, /\bceleriac\b/] },
+        { allergen: 'Cereals containing gluten', patterns: [/\bgluten\b/, /\bwheat\b/, /\bbarley\b/, /\brye\b/, /\bof\s+oats\b/, /\boaten\b/, /\bspelt\b/, /\bkamut\b/] },
+        { allergen: 'Crustaceans', patterns: [/\bcrustaceans?\b/, /\bprawns?\b/, /\bshrimp\b/, /\bcrab\b/, /\blobster\b/, /\bcrayfish\b/] },
+        { allergen: 'Eggs', patterns: [/\beggs?\b/, /\balbumen\b/, /\begg\s+white\b/, /\begg\s+yolk\b/] },
+        { allergen: 'Fish', patterns: [/\bfish\b/, /\bsalmon\b/, /\bcod\b/, /\btuna\b/, /\bhaddock\b/, /\bmackerel\b/, /\banchov(?:y|ies)\b/] },
+        { allergen: 'Lupin', patterns: [/\blupin\b/, /\blupine\b/] },
+        { allergen: 'Milk', patterns: [/\bmilk\b/, /\bbutter\b/, /\bcream\b/, /\bwhey\b/, /\blactose\b/, /\bcheese\b/, /\bbuttermilk\b/, /\bcasein\b/, /\bghee\b/] },
+        { allergen: 'Molluscs', patterns: [/\bmolluscs?\b/, /\bmussels?\b/, /\boysters?\b/, /\bsquid\b/, /\bscallops?\b/, /\bclams?\b/, /\bsnails?\b/] },
+        { allergen: 'Mustard', patterns: [/\bmustard\b/] },
+        { allergen: 'Peanuts', patterns: [/\bpeanuts?\b/, /\bgroundnuts?\b/, /\bpeanut\s+butter\b/] },
+        { allergen: 'Sesame', patterns: [/\bsesame\b/, /\btahini\b/] },
+        { allergen: 'Soybeans', patterns: [/\bsoybeans?\b/, /\bsoya\b/, /\bsoy\b/, /\blecithin\b/, /\btofu\b/] },
+        { allergen: 'Sulphur dioxide / sulphites', patterns: [/\bsulphur\s+dioxide\b/, /\bsulfur\s+dioxide\b/, /\bsulphites?\b/, /\bsulfites?\b/] },
+        { allergen: 'Tree nuts', patterns: [/\btree\s+nuts?\b/, /\balmonds?\b/, /\bhazelnuts?\b/, /\bwalnuts?\b/, /\bcashews?\b/, /\bpecans?\b/, /\bbrasil\s+nuts?\b/, /\bbrazil\s+nuts?\b/, /\bpistachios?\b/, /\bmacadamias?\b/] }
+      ];
+
+      rules.forEach(rule => {
+        if (rule.patterns.some(re => re.test(clean))) {
+          found.add(rule.allergen);
+        }
+      });
+
+      return Array.from(found);
+    }
+
+    function applyDetectedAllergensToRecipeScope(rec, detectedList) {
+      if (!rec || !Array.isArray(detectedList) || detectedList.length === 0) return;
+      const flav = getActiveRecipeFlavour(rec);
+      const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
+
+      if (!rec.allergens || typeof rec.allergens !== 'object') rec.allergens = {};
+      if (flav && (!flav.allergens || typeof flav.allergens !== 'object')) flav.allergens = {};
+
+      detectedList.forEach(allName => {
+        if (UK_14_ALLERGENS.includes(allName)) {
+          if (isBase) {
+            rec.allergens[allName] = 'contains';
+          } else {
+            flav.allergens[allName] = 'contains';
+          }
+        }
+      });
+    }
+
+    async function extractTextFromUploadedLabelFile(file, dataUrl) {
+      try {
+        if (file && file.type === 'application/pdf') {
+          if (window.pdfjsLib) {
+            const arrayBuf = await file.arrayBuffer();
+            const pdf = await window.pdfjsLib.getDocument({ data: arrayBuf }).promise;
+            let textOut = '';
+            for (let p = 1; p <= pdf.numPages; p++) {
+              const page = await pdf.getPage(p);
+              const content = await page.getTextContent();
+              textOut += ' ' + content.items.map(it => it.str).join(' ');
+            }
+            if (textOut.trim()) return textOut;
+          }
+          return '';
+        }
+
+        if (window.Tesseract && dataUrl) {
+          const ocrRes = await window.Tesseract.recognize(dataUrl, 'eng');
+          return (ocrRes && ocrRes.data && ocrRes.data.text) ? ocrRes.data.text : '';
+        }
+      } catch (err) {
+        console.warn('Label allergen scan skipped:', err);
+      }
+      return '';
+    }
+
     function handleNatashaLabelUpload(e) {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
       if (!rec) return;
       const reader = new FileReader();
-      reader.onload = function(evt) {
+      reader.onload = async function(evt) {
         if (!rec.natashaLabel) rec.natashaLabel = {};
         rec.natashaLabel.uploadedDataUrl = evt.target.result;
         rec.natashaLabel.uploadedFileName = file.name;
+
+        const extractedText = await extractTextFromUploadedLabelFile(file, evt.target.result);
+        const detected = detectAllergensFromLabelText(extractedText);
+        if (detected.length > 0) {
+          applyDetectedAllergensToRecipeScope(rec, detected);
+        }
+
         renderRecipeAllergensAndLabel(rec);
+        if (typeof renderEhoAllergenMatrix === 'function') {
+          renderEhoAllergenMatrix();
+        }
         syncToFirebase();
       };
       reader.readAsDataURL(file);
