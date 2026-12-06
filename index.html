@@ -4609,123 +4609,6 @@ Cool completely before slicing.</textarea>
           <script>window.onload = function(){ window.print(); };<\/script>
         
 
-  <!-- BOTTOM UTILITY & EXPORT MENU -->
-  <footer id="bottomAppMenu" class="bg-stone-900 text-stone-200 border-t-2 border-amber-600/60 mt-auto">
-    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 mr-1">Data &amp; Exports Menu</span>
-        <button type="button" id="bottomExportMenuBtn" onclick="openCustomExportMenu()" class="bg-amber-600 hover:bg-amber-500 text-stone-950 px-3.5 py-2 rounded-lg font-extrabold shadow transition flex items-center gap-1.5">
-          <span>📥</span> Export Menu
-        </button>
-        <button type="button" id="bottomBackupJsonBtn" onclick="exportFullBackupJSON()" class="bg-stone-800 hover:bg-stone-700 text-stone-100 border border-stone-600 px-3.5 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
-          <span>💾</span> Backup JSON
-        </button>
-        <label for="restoreJsonInput" id="bottomRestoreJsonBtn" class="cursor-pointer bg-stone-800 hover:bg-stone-700 text-stone-100 border border-stone-600 px-3.5 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
-          <span>📂</span> Restore JSON
-        </label>
-        <input type="file" id="restoreJsonInput" accept=".json,application/json" class="hidden" onchange="handleRestoreBackupJSON(event)">
-      </div>
-      <span class="text-[11px] text-stone-400">Ashlie Bakes Cakes • Export, Backup &amp; Restore</span>
-    </div>
-  </footer>
-
-  <!-- MODAL: CUSTOM EXPORTS (ACCOUNTS BY YEAR/MONTH/WEEK/ITEM, INGREDIENTS USAGE, BAKED ITEMS MADE) -->
-  <div id="customExportModal" class="hidden fixed inset-0 bg-stone-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl border border-stone-200 my-8">
-      <div class="flex justify-between items-start border-b border-stone-200 pb-3">
-        <div>
-          <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 block">Flexible CSV Exports</span>
-          <h3 class="text-lg font-bold text-stone-900 font-serif-title mt-0.5">📥 Export Accounts, Ingredients &amp; Bakes</h3>
-          <p class="text-xs text-stone-500 mt-0.5">Downloads spreadsheet-ready CSV files filtered by period or item.</p>
-        </div>
-        <button type="button" onclick="closeCustomExportMenu()" aria-label="Close export menu" class="text-stone-400 hover:text-stone-600 font-bold text-sm px-1">✕</button>
-      </div>
-
-      <div class="space-y-4 text-xs">
-        <!-- 1. ACCOUNTS EXPORT -->
-        <div class="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-extrabold text-stone-900 uppercase tracking-wider text-[11px]">💼 Accounts &amp; Sales / Expenses</span>
-            <span id="exportAccYearBadge" class="text-[10px] font-bold bg-amber-100 text-amber-950 px-2 py-0.5 rounded-full">2026/27</span>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div>
-              <label for="exportAccPeriodSelect" class="block font-bold text-stone-700 mb-1">Period</label>
-              <select id="exportAccPeriodSelect" onchange="syncExportPeriodControls()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
-                <option value="year">Full Tax Year</option>
-                <option value="month">Selected Month</option>
-                <option value="week">Specific Week (7 Days)</option>
-              </select>
-            </div>
-            <div id="exportAccMonthWrap" class="hidden">
-              <label for="exportAccMonthSelect" class="block font-bold text-stone-700 mb-1">Month</label>
-              <select id="exportAccMonthSelect" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold"></select>
-            </div>
-            <div id="exportAccWeekWrap" class="hidden">
-              <label for="exportAccWeekStartInput" class="block font-bold text-stone-700 mb-1">Week Starting (Mon/Date)</label>
-              <input type="date" id="exportAccWeekStartInput" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
-            </div>
-          </div>
-
-          <div>
-            <label for="exportAccItemFilterInput" class="block font-bold text-stone-700 mb-1">Item / Product Filter (Optional — e.g. Brownie, Tray)</label>
-            <input type="text" id="exportAccItemFilterInput" placeholder="Leave blank for all entries, or type e.g. Brownie" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-semibold">
-          </div>
-
-          <div class="flex justify-end pt-1">
-            <button type="button" onclick="runAccountsCustomExport()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg font-bold shadow transition">Export Accounts CSV</button>
-          </div>
-        </div>
-
-        <!-- 2. INGREDIENTS USAGE EXPORT -->
-        <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 space-y-2.5">
-          <span class="font-extrabold text-amber-950 uppercase tracking-wider text-[11px] block">⚖️ Ingredient Usage (From Logged Bakes)</span>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div>
-              <label for="exportIngScopeSelect" class="block font-bold text-stone-700 mb-1">Ingredients</label>
-              <select id="exportIngScopeSelect" onchange="syncExportScopeControls()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
-                <option value="all">All Ingredients (Total Usage)</option>
-                <option value="single">Single Ingredient Only</option>
-              </select>
-            </div>
-            <div id="exportSingleIngWrap" class="hidden">
-              <label for="exportSingleIngSelect" class="block font-bold text-stone-700 mb-1">Choose Ingredient</label>
-              <select id="exportSingleIngSelect" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold"></select>
-            </div>
-          </div>
-          <div class="flex justify-end pt-1">
-            <button type="button" onclick="runIngredientUsageExport()" class="bg-amber-700 hover:bg-amber-600 text-white px-4 py-2 rounded-lg font-bold shadow transition">Export Ingredient Usage CSV</button>
-          </div>
-        </div>
-
-        <!-- 3. BAKED ITEMS MADE EXPORT -->
-        <div class="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-2.5">
-          <span class="font-extrabold text-stone-900 uppercase tracking-wider text-[11px] block">🍰 Baked Items Made (Slices / Trays)</span>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div>
-              <label for="exportBakedScopeSelect" class="block font-bold text-stone-700 mb-1">Baked Items</label>
-              <select id="exportBakedScopeSelect" onchange="syncExportScopeControls()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
-                <option value="all">All Baked Items</option>
-                <option value="single">Single Baked Item (e.g. Brownies)</option>
-              </select>
-            </div>
-            <div id="exportSingleBakedWrap" class="hidden">
-              <label for="exportSingleBakedSelect" class="block font-bold text-stone-700 mb-1">Choose Baked Item</label>
-              <select id="exportSingleBakedSelect" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold"></select>
-            </div>
-          </div>
-          <div class="flex justify-end pt-1">
-            <button type="button" onclick="runBakedItemsExport()" class="bg-stone-800 hover:bg-stone-700 text-white px-4 py-2 rounded-lg font-bold shadow transition">Export Baked Items CSV</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="flex justify-end pt-2 border-t border-stone-200">
-        <button type="button" onclick="closeCustomExportMenu()" class="px-4 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600 bg-white">Close</button>
-      </div>
-    </div>
-  </div>
 
 </body></html>
       `);
@@ -9378,5 +9261,123 @@ Cool completely before slicing.</textarea>
     <option value="12-Hole Cupcake Tin">
     <option value="2lb Loaf Tin">
   </datalist>
+  <!-- BOTTOM UTILITY & EXPORT MENU -->
+  <footer id="bottomAppMenu" class="bg-stone-900 text-stone-200 border-t-2 border-amber-600/60 mt-auto">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 mr-1">Data &amp; Exports Menu</span>
+        <button type="button" id="bottomExportMenuBtn" onclick="openCustomExportMenu()" class="bg-amber-600 hover:bg-amber-500 text-stone-950 px-3.5 py-2 rounded-lg font-extrabold shadow transition flex items-center gap-1.5">
+          <span>📥</span> Export Menu
+        </button>
+        <button type="button" id="bottomBackupJsonBtn" onclick="exportFullBackupJSON()" class="bg-stone-800 hover:bg-stone-700 text-stone-100 border border-stone-600 px-3.5 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
+          <span>💾</span> Backup JSON
+        </button>
+        <label for="restoreJsonInput" id="bottomRestoreJsonBtn" class="cursor-pointer bg-stone-800 hover:bg-stone-700 text-stone-100 border border-stone-600 px-3.5 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
+          <span>📂</span> Restore JSON
+        </label>
+        <input type="file" id="restoreJsonInput" accept=".json,application/json" class="hidden" onchange="handleRestoreBackupJSON(event)">
+      </div>
+      <span class="text-[11px] text-stone-400">Ashlie Bakes Cakes • Export, Backup &amp; Restore</span>
+    </div>
+  </footer>
+
+  <!-- MODAL: CUSTOM EXPORTS (ACCOUNTS BY YEAR/MONTH/WEEK/ITEM, INGREDIENTS USAGE, BAKED ITEMS MADE) -->
+  <div id="customExportModal" class="hidden fixed inset-0 bg-stone-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl border border-stone-200 my-8">
+      <div class="flex justify-between items-start border-b border-stone-200 pb-3">
+        <div>
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 block">Flexible CSV Exports</span>
+          <h3 class="text-lg font-bold text-stone-900 font-serif-title mt-0.5">📥 Export Accounts, Ingredients &amp; Bakes</h3>
+          <p class="text-xs text-stone-500 mt-0.5">Downloads spreadsheet-ready CSV files filtered by period or item.</p>
+        </div>
+        <button type="button" onclick="closeCustomExportMenu()" aria-label="Close export menu" class="text-stone-400 hover:text-stone-600 font-bold text-sm px-1">✕</button>
+      </div>
+
+      <div class="space-y-4 text-xs">
+        <!-- 1. ACCOUNTS EXPORT -->
+        <div class="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-extrabold text-stone-900 uppercase tracking-wider text-[11px]">💼 Accounts &amp; Sales / Expenses</span>
+            <span id="exportAccYearBadge" class="text-[10px] font-bold bg-amber-100 text-amber-950 px-2 py-0.5 rounded-full">2026/27</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label for="exportAccPeriodSelect" class="block font-bold text-stone-700 mb-1">Period</label>
+              <select id="exportAccPeriodSelect" onchange="syncExportPeriodControls()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+                <option value="year">Full Tax Year</option>
+                <option value="month">Selected Month</option>
+                <option value="week">Specific Week (7 Days)</option>
+              </select>
+            </div>
+            <div id="exportAccMonthWrap" class="hidden">
+              <label for="exportAccMonthSelect" class="block font-bold text-stone-700 mb-1">Month</label>
+              <select id="exportAccMonthSelect" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold"></select>
+            </div>
+            <div id="exportAccWeekWrap" class="hidden">
+              <label for="exportAccWeekStartInput" class="block font-bold text-stone-700 mb-1">Week Starting (Mon/Date)</label>
+              <input type="date" id="exportAccWeekStartInput" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+            </div>
+          </div>
+
+          <div>
+            <label for="exportAccItemFilterInput" class="block font-bold text-stone-700 mb-1">Item / Product Filter (Optional — e.g. Brownie, Tray)</label>
+            <input type="text" id="exportAccItemFilterInput" placeholder="Leave blank for all entries, or type e.g. Brownie" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-semibold">
+          </div>
+
+          <div class="flex justify-end pt-1">
+            <button type="button" onclick="runAccountsCustomExport()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg font-bold shadow transition">Export Accounts CSV</button>
+          </div>
+        </div>
+
+        <!-- 2. INGREDIENTS USAGE EXPORT -->
+        <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 space-y-2.5">
+          <span class="font-extrabold text-amber-950 uppercase tracking-wider text-[11px] block">⚖️ Ingredient Usage (From Logged Bakes)</span>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label for="exportIngScopeSelect" class="block font-bold text-stone-700 mb-1">Ingredients</label>
+              <select id="exportIngScopeSelect" onchange="syncExportScopeControls()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+                <option value="all">All Ingredients (Total Usage)</option>
+                <option value="single">Single Ingredient Only</option>
+              </select>
+            </div>
+            <div id="exportSingleIngWrap" class="hidden">
+              <label for="exportSingleIngSelect" class="block font-bold text-stone-700 mb-1">Choose Ingredient</label>
+              <select id="exportSingleIngSelect" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold"></select>
+            </div>
+          </div>
+          <div class="flex justify-end pt-1">
+            <button type="button" onclick="runIngredientUsageExport()" class="bg-amber-700 hover:bg-amber-600 text-white px-4 py-2 rounded-lg font-bold shadow transition">Export Ingredient Usage CSV</button>
+          </div>
+        </div>
+
+        <!-- 3. BAKED ITEMS MADE EXPORT -->
+        <div class="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-2.5">
+          <span class="font-extrabold text-stone-900 uppercase tracking-wider text-[11px] block">🍰 Baked Items Made (Slices / Trays)</span>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label for="exportBakedScopeSelect" class="block font-bold text-stone-700 mb-1">Baked Items</label>
+              <select id="exportBakedScopeSelect" onchange="syncExportScopeControls()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+                <option value="all">All Baked Items</option>
+                <option value="single">Single Baked Item (e.g. Brownies)</option>
+              </select>
+            </div>
+            <div id="exportSingleBakedWrap" class="hidden">
+              <label for="exportSingleBakedSelect" class="block font-bold text-stone-700 mb-1">Choose Baked Item</label>
+              <select id="exportSingleBakedSelect" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold"></select>
+            </div>
+          </div>
+          <div class="flex justify-end pt-1">
+            <button type="button" onclick="runBakedItemsExport()" class="bg-stone-800 hover:bg-stone-700 text-white px-4 py-2 rounded-lg font-bold shadow transition">Export Baked Items CSV</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end pt-2 border-t border-stone-200">
+        <button type="button" onclick="closeCustomExportMenu()" class="px-4 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600 bg-white">Close</button>
+      </div>
+    </div>
+  </div>
+
 </body>
 </html>
