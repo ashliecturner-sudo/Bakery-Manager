@@ -2385,6 +2385,207 @@ Cool completely before slicing.</textarea>
       });
     }
 
+    function onRecipeChanged() {
+      activeTinIdx = 0;
+      renderActiveRecipe();
+    }
+
+    function renderActiveRecipe() {
+      if (!Array.isArray(recipes) || recipes.length === 0) return;
+      const rSel = document.getElementById('recipeSelect');
+      let rec = recipes.find(r => r.id === (rSel && rSel.value)) || recipes[0];
+      if (rSel && rSel.value !== rec.id) rSel.value = rec.id;
+
+      // Populate Flavour dropdown
+      const fSel = document.getElementById('flavourSelect');
+      const flavList = Array.isArray(rec.flavours) && rec.flavours.length > 0
+        ? rec.flavours
+        : [{ name: 'Plain / Base', incName: '', incQty: 0 }];
+      if (fSel) {
+        const prevFlav = fSel.value;
+        fSel.innerHTML = '';
+        flavList.forEach(fl => {
+          const opt = document.createElement('option');
+          opt.value = fl.name;
+          opt.textContent = fl.name;
+          fSel.appendChild(opt);
+        });
+        if (prevFlav && flavList.some(f => f.name === prevFlav)) {
+          fSel.value = prevFlav;
+        }
+      }
+      const activeFlavName = (fSel && fSel.value) || flavList[0].name;
+      const activeFlav = flavList.find(f => f.name === activeFlavName) || flavList[0];
+
+      // Tin buttons
+      const tins = Array.isArray(rec.tinSizes) && rec.tinSizes.length > 0
+        ? rec.tinSizes
+        : [{ name: 'Standard Batch', ingredients: [] }];
+      if (activeTinIdx >= tins.length) activeTinIdx = 0;
+      const activeTin = tins[activeTinIdx];
+
+      const tinRow = document.getElementById('tinButtonsRow');
+      if (tinRow) {
+        tinRow.innerHTML = '';
+        tins.forEach((t, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tin-btn px-3 py-1 rounded text-xs border transition ' +
+            (idx === activeTinIdx
+              ? 'active bg-amber-600 text-white border-amber-500 font-bold'
+              : 'bg-stone-800 text-stone-200 border-stone-600 hover:bg-stone-700');
+          btn.textContent = t.name;
+          btn.onclick = () => {
+            activeTinIdx = idx;
+            renderActiveRecipe();
+          };
+          tinRow.appendChild(btn);
+        });
+      }
+
+      // Header labels
+      const titleEl = document.getElementById('recipeTitleDisplay');
+      if (titleEl) titleEl.textContent = rec.name;
+
+      const pillEl = document.getElementById('activeFlavourPill');
+      if (pillEl) pillEl.textContent = activeFlav.name;
+
+      const tinLbl = document.getElementById('selectedTinLabel');
+      if (tinLbl) tinLbl.textContent = activeTin.name;
+
+      const ovenDisp = document.getElementById('ovenDisplay');
+      if (ovenDisp) ovenDisp.textContent = rec.ovenTemp || '160°C Fan';
+
+      const timeDisp = document.getElementById('timeDisplay');
+      if (timeDisp) timeDisp.textContent = rec.bakeTime || '20-30 mins';
+
+      // Method & Notes inputs
+      const targetBadge = document.getElementById('methodTargetBadge');
+      if (targetBadge) targetBadge.textContent = `${activeTin.name} • ${activeFlav.name}`;
+
+      const ovenInp = document.getElementById('recipeOvenTempInput');
+      if (ovenInp && document.activeElement !== ovenInp) ovenInp.value = rec.ovenTemp || '';
+
+      const timeInp = document.getElementById('recipeBakeTimeInput');
+      if (timeInp && document.activeElement !== timeInp) timeInp.value = rec.bakeTime || '';
+
+      const steps = Array.isArray(rec.steps) ? rec.steps : [];
+      const methodList = document.getElementById('recipeMethodList');
+      if (methodList) {
+        methodList.innerHTML = '';
+        steps.forEach((st, idx) => {
+          const li = document.createElement('li');
+          li.className = 'flex items-start gap-2 bg-stone-50 border border-stone-200 rounded-lg px-3 py-2';
+          li.innerHTML = `<span class="font-extrabold text-amber-800">${idx + 1}.</span><span>${String(st).replace(/^[•\-\*]\s*/, '')}</span>`;
+          methodList.appendChild(li);
+        });
+      }
+
+      const stepsTa = document.getElementById('recipeMethodStepsInput');
+      if (stepsTa && document.activeElement !== stepsTa) {
+        stepsTa.value = steps.map(s => `• ${String(s).replace(/^[•\-\*]\s*/, '')}`).join('\n');
+      }
+
+      const notesTa = document.getElementById('recipeBakingNotesInput');
+      if (notesTa && document.activeElement !== notesTa) {
+        notesTa.value = rec.bakingNotes || '';
+      }
+
+      // Formula Ingredients Table & Costing
+      const tbody = document.getElementById('recipeIngredientsBody');
+      let totalIngCost = 0;
+      const baseIngs = Array.isArray(activeTin.ingredients) ? activeTin.ingredients.slice() : [];
+      if (activeFlav.incName && Number(activeFlav.incQty) > 0) {
+        baseIngs.push({
+          name: activeFlav.incName,
+          qty: Number(activeFlav.incQty),
+          unit: 'g'
+        });
+      }
+
+      if (tbody) {
+        tbody.innerHTML = '';
+        baseIngs.forEach(ing => {
+          const invItem = inventory.find(i => i.name.toLowerCase() === String(ing.name || '').toLowerCase());
+          const reqQty = Number(ing.qty) || 0;
+          const reqUnit = ing.unit || (invItem ? invItem.unit : 'g');
+
+          let costForRecipe = 0;
+          if (invItem && Number(invItem.packSize) > 0) {
+            const packPrice = Number(invItem.packPrice) || 0;
+            const packSize = Number(invItem.packSize) || 1;
+            const invUnit = (invItem.unit || 'g').toLowerCase();
+            const rUnit = reqUnit.toLowerCase();
+
+            let normReq = reqQty;
+            if (invUnit === 'kg' && rUnit === 'g') normReq = reqQty / 1000;
+            else if (invUnit === 'g' && rUnit === 'kg') normReq = reqQty * 1000;
+            else if (invUnit === 'l' && rUnit === 'ml') normReq = reqQty / 1000;
+            else if (invUnit === 'ml' && rUnit === 'l') normReq = reqQty * 1000;
+
+            costForRecipe = (normReq / packSize) * packPrice;
+          }
+          totalIngCost += costForRecipe;
+
+          const stockStr = invItem
+            ? `${invItem.stock} ${invItem.unit}`
+            : '<span class="text-amber-700 font-semibold">Not in stock</span>';
+
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="p-3 font-bold text-stone-900">${ing.name}</td>
+            <td class="p-3 font-semibold">${reqQty} ${reqUnit}</td>
+            <td class="p-3">${stockStr}</td>
+            <td class="p-3 font-bold text-stone-800">£${costForRecipe.toFixed(2)}</td>
+            <td class="p-3 text-right text-xs text-stone-400">—</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      // Costing Calculator inputs & outputs
+      const rateEl = document.getElementById('costRatePerHour');
+      const hoursEl = document.getElementById('costHours');
+      const ovhEl = document.getElementById('costOverheads');
+      const profEl = document.getElementById('costProfitPercent');
+      const slicesEl = document.getElementById('costSlices');
+
+      const rate = rateEl ? (parseFloat(rateEl.value) || 0) : (rec.ratePerHour || 12);
+      const hours = hoursEl ? (parseFloat(hoursEl.value) || 0) : (rec.hours || 1.5);
+      const overheads = ovhEl ? (parseFloat(ovhEl.value) || 0) : (rec.overheads || 2.5);
+      const profitPct = profEl ? (parseFloat(profEl.value) || 0) : (rec.profitPercent || 40);
+      const slices = Math.max(1, slicesEl ? (parseInt(slicesEl.value, 10) || 1) : (rec.slicesPerBake || 16));
+
+      if (rateEl && document.activeElement !== rateEl && !rateEl.value) rateEl.value = (rec.ratePerHour || 12).toFixed(2);
+      if (hoursEl && document.activeElement !== hoursEl && !hoursEl.value) hoursEl.value = rec.hours || 1.5;
+      if (ovhEl && document.activeElement !== ovhEl && !ovhEl.value) ovhEl.value = (rec.overheads || 2.5).toFixed(2);
+      if (profEl && document.activeElement !== profEl && !profEl.value) profEl.value = rec.profitPercent || 40;
+      if (slicesEl && document.activeElement !== slicesEl && !slicesEl.value) slicesEl.value = rec.slicesPerBake || 16;
+
+      const labourOverheads = (rate * hours) + overheads;
+      const totalCost = totalIngCost + labourOverheads;
+      const profitGBP = totalCost * (profitPct / 100);
+      const sellPriceBake = totalCost + profitGBP;
+      const sellPriceSlice = sellPriceBake / slices;
+
+      const divisor = (priceDisplayMode === 'slice') ? slices : 1;
+      const outIng = document.getElementById('outIngredientsCost');
+      const outLO = document.getElementById('outLabourOverheads');
+      const outTot = document.getElementById('outTotalCost');
+      const outProfLbl = document.getElementById('outProfitLabel');
+      const outProfVal = document.getElementById('outProfitValue');
+      const outSell = document.getElementById('outSellPrice');
+      const outSellBoth = document.getElementById('outSellPriceBoth');
+
+      if (outIng) outIng.textContent = `£${(totalIngCost / divisor).toFixed(2)}`;
+      if (outLO) outLO.textContent = `£${(labourOverheads / divisor).toFixed(2)}`;
+      if (outTot) outTot.textContent = `£${(totalCost / divisor).toFixed(2)}`;
+      if (outProfLbl) outProfLbl.textContent = `${profitPct}% Profit`;
+      if (outProfVal) outProfVal.textContent = `£${(profitGBP / divisor).toFixed(2)}`;
+      if (outSell) outSell.textContent = `£${(sellPriceBake / divisor).toFixed(2)}`;
+      if (outSellBoth) outSellBoth.textContent = `Bake: £${sellPriceBake.toFixed(2)} • Slice: £${sellPriceSlice.toFixed(2)}`;
+    }
+
     function initSelectors() {
       sortAlphabetical(recipes, r => r.name);
       const rSel = document.getElementById('recipeSelect');
