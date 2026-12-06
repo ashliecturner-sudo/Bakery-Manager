@@ -2664,25 +2664,44 @@ Cool completely before slicing.</textarea>
       if (nameInp) nameInp.value = inp.value.trim();
     }
 
-    function addNewRecipeTinBlock(presetName, presetSlices, presetIngsText) {
+    function inferBakeTimeForTin(tinName, defaultBakeTime, fullText) {
+      if (fullText && tinName) {
+        // Match lines mentioning this tin size and a time range
+        const escTin = tinName.replace(/\s*\([^)]*\)/g, '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(escTin + '[^\n]*?(\d+\s*(?:to|-|–)\s*\d+\s*(?:minutes?|mins?|hours?|hrs?))', 'i');
+        const m = fullText.match(re);
+        if (m) return m[1].trim();
+      }
+      if (/4["”']/.test(tinName)) return '45-60 mins';
+      if (/6["”']/.test(tinName)) return '75-90 mins';
+      if (/8["”']/.test(tinName)) return '120-150 mins';
+      if (/10["”']/.test(tinName)) return '150-180 mins';
+      if (/9["”']\s*x\s*14["”']|tray/i.test(tinName)) return '75-90 mins';
+      if (/9["”']\s*square/i.test(tinName)) return '80-100 mins';
+      return defaultBakeTime || '20-30 mins';
+    }
+
+    function addNewRecipeTinBlock(presetName, presetSlices, presetIngsText, presetBakeTime) {
       const c = document.getElementById('newRecTinsContainer');
       if (!c) return;
       const tinOptions = getAvailableTinSizeOptions();
       const targetName = (presetName && String(presetName).trim()) || tinOptions[0] || '2lb loaf tin';
       const isKnown = tinOptions.some(opt => opt.toLowerCase() === targetName.toLowerCase());
       const selectedValue = isKnown ? (tinOptions.find(opt => opt.toLowerCase() === targetName.toLowerCase()) || targetName) : '__custom__';
+      const bakeTimeVal = presetBakeTime || document.getElementById('newRecTime')?.value || '20-30 mins';
 
       const optionsHtml = tinOptions.map(nm => `<option value="${nm.replace(/"/g, '&quot;')}" ${nm.toLowerCase() === selectedValue.toLowerCase() ? 'selected' : ''}>${nm}</option>`).join('');
 
       const div = document.createElement('div');
       div.className = 'new-rec-tin-block p-3 bg-white border border-stone-200 rounded-lg space-y-2';
       div.innerHTML = `
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
           <select onchange="handleNewRecTinDropdownChange(this)" class="new-rec-tin-select sm:col-span-2 border border-stone-300 bg-amber-50/40 rounded p-1.5 font-bold text-stone-900">
             ${optionsHtml}
             <option value="__custom__" ${selectedValue === '__custom__' ? 'selected' : ''}>+ Add New Tin Size...</option>
           </select>
           <input type="number" class="new-rec-tin-items border border-stone-300 rounded p-1.5 font-bold" value="${presetSlices || 1}" min="1" placeholder="Slices">
+          <input type="text" class="new-rec-tin-time border border-amber-300 bg-amber-50/30 rounded p-1.5 font-bold text-xs" value="${bakeTimeVal.replace(/"/g, '&quot;')}" placeholder="Bake time (e.g. 45-60 mins)">
         </div>
         <input type="text" oninput="syncNewRecCustomTinName(this)" value="${selectedValue === '__custom__' ? targetName.replace(/"/g, '&quot;') : ''}" class="new-rec-tin-custom-name ${selectedValue === '__custom__' ? '' : 'hidden'} w-full border border-amber-400 bg-white rounded p-1.5 font-bold text-xs" placeholder="Enter new tin size name (e.g. 1lb loaf tin)">
         <input type="hidden" class="new-rec-tin-name" value="${targetName.replace(/"/g, '&quot;')}">
@@ -2870,7 +2889,7 @@ Cool completely before slicing.</textarea>
       if (ovenDisp) ovenDisp.textContent = rec.ovenTemp || '160°C Fan';
 
       const timeDisp = document.getElementById('timeDisplay');
-      if (timeDisp) timeDisp.textContent = rec.bakeTime || '20-30 mins';
+      if (timeDisp) timeDisp.textContent = (activeTin && activeTin.bakeTime) || rec.bakeTime || '20-30 mins';
 
       // Method & Notes inputs
       const targetBadge = document.getElementById('methodTargetBadge');
@@ -3477,6 +3496,7 @@ Cool completely before slicing.</textarea>
         tins: tinsList.map(t => ({
           name: t.name,
           slicesPerBake: t.slicesPerBake,
+          bakeTime: inferBakeTimeForTin(t.name, bakeTime, text),
           ingredientsText: t.ingredients.map(ing => `${ing.name}: ${ing.qty} ${ing.unit}`).join('\n')
         })),
         stepsText: stepLines.join('\n'),
@@ -3500,10 +3520,10 @@ Cool completely before slicing.</textarea>
       tinsWrap.innerHTML = '';
       if (Array.isArray(data.tins) && data.tins.length > 0) {
         data.tins.forEach(t => {
-          addNewRecipeTinBlock(t.name, t.slicesPerBake || 16, t.ingredientsText || '');
+          addNewRecipeTinBlock(t.name, t.slicesPerBake || 16, t.ingredientsText || '', t.bakeTime || data.bakeTime);
         });
       } else {
-        addNewRecipeTinBlock('Standard Batch', 16, data.ingredientsText || '');
+        addNewRecipeTinBlock('Standard Batch', 16, data.ingredientsText || '', data.bakeTime);
       }
 
       const flavWrap = document.getElementById('newRecFlavoursContainer');
@@ -3549,9 +3569,11 @@ Cool completely before slicing.</textarea>
           if (!existed) updatedStockList = true;
         });
 
+        const tTime = (blk.querySelector('.new-rec-tin-time')?.value || '').trim() || bakeTime;
         tinSizes.push({
           name: tName,
           slicesPerBake: tItems,
+          bakeTime: tTime,
           ingredients: tIngs
         });
       });
