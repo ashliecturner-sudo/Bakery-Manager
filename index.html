@@ -11636,6 +11636,27 @@ Click OK to confirm.`;
       renderPreordersView();
     }
 
+        function viewOrRecreatePreorderInvoice(poId) {
+      ensureInvoicesData();
+      const po = invoicesData.preorders.find(p => p.id === poId);
+      if (!po) return;
+
+      // Check if an invoice already exists for this pre-order
+      const existing = invoicesData.invoices.find(inv =>
+        (po.invoiceId && inv.id === po.invoiceId) ||
+        (inv.customerId === po.customerId && (inv.items || []).some(it => it.desc && po.recipeLabel && it.desc.includes(po.recipeLabel.split('(')[0].trim())))
+      );
+
+      if (existing) {
+        setInvoicingSubtab(existing.status === 'paid' ? 'paid' : 'outstanding');
+        // Flash / scroll to invoice if possible
+        alert(`Found Invoice ${existing.invoiceNum} for ${existing.customerName}! Status: ${existing.status.toUpperCase()}`);
+      } else {
+        // Generate it now
+        convertPreorderToInvoice(poId);
+      }
+    }
+
     function convertPreorderToInvoice(poId) {
       ensureInvoicesData();
       const po = invoicesData.preorders.find(p => p.id === poId);
@@ -11873,9 +11894,12 @@ Click OK to confirm.`;
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              ${po.status !== 'invoiced' ? `
-                <button type="button" onclick="convertPreorderToInvoice('${escAttr(po.id)}')" class="bg-amber-700 hover:bg-amber-600 text-white px-3.5 py-1.5 rounded-lg font-bold shadow text-xs">
-                  🧾 Make Invoice
+              <button type="button" onclick="viewOrRecreatePreorderInvoice('${escAttr(po.id)}')" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3.5 py-1.5 rounded-lg font-bold shadow text-xs flex items-center gap-1.5">
+                <span>🧾</span> <span>${po.status === 'invoiced' ? 'View Invoice →' : 'Make Invoice'}</span>
+              </button>
+              ${po.status === 'invoiced' ? `
+                <button type="button" onclick="convertPreorderToInvoice('${escAttr(po.id)}', true)" class="bg-stone-100 hover:bg-amber-100 border border-stone-300 text-stone-700 px-2.5 py-1.5 rounded-lg font-bold text-xs" title="Regenerate or update invoice">
+                  🔄 Re-create
                 </button>
               ` : ''}
               <button type="button" onclick="deletePreorder('${escAttr(po.id)}')" class="text-rose-700 hover:text-rose-900 font-bold px-2 py-1 text-xs">
