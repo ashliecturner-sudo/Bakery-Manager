@@ -9963,14 +9963,6 @@ Cool completely before slicing.</textarea>
           if (!proceed) return;
         }
       }
-      const item = pendingDeleteIngredientItem;
-      if (!item) return;
-
-      const remaining = findRecipesUsingIngredientName(item.name);
-      if (remaining.length > 0) {
-        const proceed = confirm(`"${item.name}" is still referenced in ${remaining.length} recipe place(s). Delete "${item.name}" from Raw Stock anyway?`);
-        if (!proceed) return;
-      }
 
       inventory = inventory.filter(i => i.id !== item.id);
       pendingDeleteIngredientItem = null;
