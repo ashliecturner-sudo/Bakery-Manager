@@ -3364,11 +3364,15 @@ Cool completely before slicing.</textarea>
         };
       }
 
+      function isQtyLine(str) {
+        return parseQtyUnit(str) !== null;
+      }
+
       // Check for pipe (|) or tab (\t) table rows
       const tableRows = tableSectionLines.filter(l => l.includes('|') || l.includes('\t'));
 
       if (tableRows.length >= 2) {
-        // Parse header row
+        // Tabular parsing branch
         const rawHeader = tableRows[0];
         const cols = (rawHeader.includes('|') ? rawHeader.split('|') : rawHeader.split('\t'))
           .map(c => c.trim())
@@ -3412,7 +3416,60 @@ Cool completely before slicing.</textarea>
         }
       }
 
-      // Fallback for non-table lines
+      // Flattened list branch (when copied from Google Docs as 1 line per cell)
+      if (tinsList.length === 0 && tableSectionLines.length >= 4) {
+        const flatLines = tableSectionLines.filter(l => !/^(ingredients?\s*weights?\s*table|component\s*\/\s*ingredient|cake\s*batter|topping)$/i.test(l));
+        
+        let startIdx = 0;
+        if (flatLines[0] && /^ingredient$/i.test(flatLines[0])) {
+          startIdx = 1;
+        }
+
+        // Collect tin header lines until the first ingredient (an ingredient is a non-quantity line immediately followed by a quantity line)
+        const detectedTins = [];
+        while (startIdx < flatLines.length) {
+          const cur = flatLines[startIdx];
+          const nxt = flatLines[startIdx + 1];
+          if (nxt && isQtyLine(nxt) && !isQtyLine(cur)) {
+            break; // cur is the first ingredient!
+          }
+          detectedTins.push(cur);
+          startIdx++;
+        }
+
+        const numTins = detectedTins.length;
+        if (numTins >= 1) {
+          detectedTins.forEach(tName => {
+            const cleanTin = tName.trim();
+            tinsList.push({
+              name: cleanTin,
+              slicesPerBake: /tray|rectangle/i.test(cleanTin) ? 20 : (/square/i.test(cleanTin) ? 16 : 24),
+              ingredients: []
+            });
+          });
+
+          while (startIdx < flatLines.length) {
+            const ingName = flatLines[startIdx].replace(/^[•\-\*]\s*/, '').trim();
+            startIdx++;
+
+            for (let t_i = 0; t_i < numTins; t_i++) {
+              if (startIdx < flatLines.length && isQtyLine(flatLines[startIdx])) {
+                const parsed = parseQtyUnit(flatLines[startIdx]);
+                if (parsed) {
+                  tinsList[t_i].ingredients.push({
+                    name: ingName,
+                    qty: parsed.qty,
+                    unit: parsed.unit
+                  });
+                }
+                startIdx++;
+              }
+            }
+          }
+        }
+      }
+
+      // Ultimate fallback if no tins found
       if (tinsList.length === 0) {
         tinsList.push({
           name: 'Standard Batch',
