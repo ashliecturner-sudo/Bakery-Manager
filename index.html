@@ -3316,14 +3316,14 @@ Cool completely before slicing.</textarea>
       const text = String(rawText || '').trim();
       const rawLines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
-      // 1. First line is the title/item name
+      // 1. Title/Name is lines[0]
       let cleanName = (rawLines[0] || fileName || 'New Recipe')
         .replace(/\.(pdf|docx|txt|gdoc|xlsx|csv)$/i, '')
         .replace(/[_-]+/g, ' ')
         .replace(/\bRecipe Sheet\b/i, '')
         .trim();
 
-      // 2. Separate sections cleanly
+      // 2. Separate into Table, Steps, and Notes sections
       const tableSectionLines = [];
       const stepLines = [];
       const noteLines = [];
@@ -3331,20 +3331,20 @@ Cool completely before slicing.</textarea>
 
       for (let i = 1; i < rawLines.length; i++) {
         const line = rawLines[i];
+        const l_lower = line.toLowerCase();
 
+        // Check for Steps / Method transition
         if (
           /^step\s*\d+/i.test(line) ||
           /^(2\.\s*)?(recipe\s*)?method/i.test(line) ||
-          /^(⏱️|📐)?\s*the universal/i.test(line) ||
+          /^(⏱️|📐)?\s*the universal.*method/i.test(line) ||
           /^instructions?/i.test(line)
         ) {
           section = 'steps';
-        } else if (
-          /^(📦|📝)?\s*(important\s*)?(baking|storage)\s*(&|\+|and)?\s*(storage|baking)?\s*(notes?|protocol)?/i.test(line) ||
-          /^(3\.\s*)?(master\s*)?baking\s*(&|\+)?\s*note/i.test(line) ||
-          /^baking\s*notes?/i.test(line) ||
-          /^tin\s*lining/i.test(line) ||
-          /^shelf\s*life/i.test(line)
+        } 
+        // Check for Notes transition (Notice: MUST require the word notes, protocol, shelf life, or shape/size - never bare 'baking'!)
+        else if (
+          /^(📐|📦|📝)?\s*(?:shape,\s*size|shelf\s*life|storage\s*protocol|(?:important\s*)?(?:baking|storage)\s*(?:&|\+|and)?\s*(?:storage|baking)?\s*(?:notes?|protocol)|baking\s*notes?|tin\s*lining)/i.test(line)
         ) {
           section = 'notes';
         }
@@ -3354,6 +3354,7 @@ Cool completely before slicing.</textarea>
         } else if (section === 'notes') {
           noteLines.push(line);
         } else {
+          // Table section: ignore markdown table dividers like |---|---|
           if (!/^[|\s:\-]+$/.test(line)) {
             tableSectionLines.push(line);
           }
@@ -3369,8 +3370,8 @@ Cool completely before slicing.</textarea>
         if (/^(none|omit\s*completely|n\/?a)$/i.test(raw)) {
           return { omitted: true, qty: 0, unit: 'g' };
         }
-        // Extract leading numeric quantity and optional unit (e.g. "350g", "16g (4 tsp)", "175ml (Increased...)", "1 (For wash)")
-        const m = raw.match(/^([0-9]+(?:\.[0-9]+)?)\s*(g|kg|ml|l|units?)?\b/i);
+        // Match numbers, including decimals, followed by optional unit like "350g", "16g (4 tsp)", "1 (For wash)"
+        const m = raw.match(/^([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)\b/i);
         if (!m) return null;
         return {
           omitted: false,
@@ -3379,7 +3380,7 @@ Cool completely before slicing.</textarea>
         };
       }
 
-      // Check for pipe (|) or tab (\t) table rows
+      // Check if tableSectionLines contains pipe (|) or tab (\t)
       const tableRows = tableSectionLines.filter(l => l.includes('|') || l.includes('\t'));
 
       if (tableRows.length >= 2) {
@@ -3394,7 +3395,6 @@ Cool completely before slicing.</textarea>
 
         if (colNames.length >= 1) {
           if (isFlavourColumns) {
-            // Scone / non-tin variation recipe: create a single batch block and populate flavours
             tinsList.push({
               name: 'Standard Batch (8-9 Scones)',
               slicesPerBake: 9,
@@ -3429,7 +3429,6 @@ Cool completely before slicing.</textarea>
               if (!ingName || /^ingredient$/i.test(ingName) || /^cake\s*batter$/i.test(ingName) || /^topping/i.test(ingName)) continue;
 
               if (isFlavourColumns) {
-                // Use first non-omitted value as base ingredient; track flavour-specific additions/changes
                 let baseParsed = null;
                 const perFlavourVals = [];
                 cells.slice(1).forEach((val, cIdx) => {
@@ -3479,7 +3478,7 @@ Cool completely before slicing.</textarea>
         }
       }
 
-      // Flattened 1-line-per-cell branch (when copied from Google Docs as individual lines)
+      // Flattened 1-line-per-cell branch (Google Docs copy/paste)
       if (tinsList.length === 0 && tableSectionLines.length >= 4) {
         const flatLines = tableSectionLines.filter(l =>
           !/^(ingredients?\s*weights?\s*table|component\s*\/\s*ingredient|cake\s*batter|topping)$/i.test(l) &&
@@ -3595,11 +3594,11 @@ Cool completely before slicing.</textarea>
         });
       }
 
-      let ovenTemp = '160°C Fan';
+      let ovenTemp = '200°C Fan';
       const ovenMatch = text.match(/(\d{2,3}\s*°?\s*C(?:\s*(?:Fan|Conventional|Gas|Traditional))?)/i);
       if (ovenMatch) ovenTemp = ovenMatch[1].replace(/\s+/g, ' ').trim();
 
-      let bakeTime = '25 to 30 minutes';
+      let bakeTime = '12 to 15 minutes';
       const bakeMatch = text.match(/Bake\s+(?:for\s+|in\s+[^\n]*?\s+)?(\d+\s*(?:to|-|–)\s*\d+\s*(?:minutes?|mins?|hours?|hrs?))/i);
       if (bakeMatch) bakeTime = bakeMatch[1].trim();
 
@@ -3619,11 +3618,32 @@ Cool completely before slicing.</textarea>
       };
     }
 
+    function addNewRecipeFlavourRow(name, incName, incQty) {
+      const c = document.getElementById('newRecFlavoursContainer');
+      if (!c) return;
+      const div = document.createElement('div');
+      div.className = 'new-rec-flav-card p-3 bg-white border border-stone-200 rounded-lg space-y-2';
+      div.innerHTML = `
+        <div class="flex gap-2 items-center">
+          <input type="text" class="new-rec-flav-name flex-1 border border-stone-300 rounded p-1.5 font-bold" placeholder="Flavour name" value="${name ? String(name).replace(/"/g, '&quot;') : ''}">
+          <button type="button" onclick="addInclusionToFlavourCard(this)" class="bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 px-2.5 py-1.5 rounded-lg font-bold text-[11px] shrink-0">+ Add Inclusion</button>
+        </div>
+        <div class="flav-inc-list space-y-1.5">
+          <div class="flav-inc-row flex gap-2 items-center">
+            <input type="text" class="flav-inc-name flex-1 border border-stone-300 rounded p-1.5 bg-white" placeholder="Inclusion ingredient" value="${incName ? String(incName).replace(/"/g, '&quot;') : ''}">
+            <input type="number" step="any" min="0" class="flav-inc-qty w-24 border border-stone-300 rounded p-1.5 bg-white font-bold" placeholder="Qty (g)" value="${incQty ? incQty : ''}">
+            <button type="button" onclick="this.closest('.new-rec-flav-card').remove()" class="text-rose-600 hover:text-rose-800 font-bold px-2 py-1 text-sm shrink-0" title="Remove flavour">✕</button>
+          </div>
+        </div>
+      `;
+      c.appendChild(div);
+    }
+
     function openRecipeEditModalWithData(data) {
       document.getElementById('newRecName').value = data.name || '';
       document.getElementById('newRecOven').value = data.ovenTemp || '160°C Fan';
       document.getElementById('newRecTime').value = data.bakeTime || '20-30 mins';
-      document.getElementById('newRecDefaultBakeItems').value = (data.tins && data.tins[0] && data.tins[0].slicesPerBake) || 16;
+      document.getElementById('newRecDefaultBakeItems').value = (data.tins && data.tins[0] && data.tins[0].slicesPerBake) || 9;
       document.getElementById('newRecRate').value = (data.ratePerHour || 12).toFixed(2);
       document.getElementById('newRecHours').value = data.hours || 1.5;
       document.getElementById('newRecOverheads').value = (data.overheads || 2.5).toFixed(2);
@@ -3635,10 +3655,10 @@ Cool completely before slicing.</textarea>
       tinsWrap.innerHTML = '';
       if (Array.isArray(data.tins) && data.tins.length > 0) {
         data.tins.forEach(t => {
-          addNewRecipeTinBlock(t.name, t.slicesPerBake || 16, t.ingredientsText || '', t.bakeTime || data.bakeTime);
+          addNewRecipeTinBlock(t.name, t.slicesPerBake || 9, t.ingredientsText || '', t.bakeTime || data.bakeTime);
         });
       } else {
-        addNewRecipeTinBlock('Standard Batch', 16, data.ingredientsText || '', data.bakeTime);
+        addNewRecipeTinBlock('Standard Batch', 9, data.ingredientsText || '', data.bakeTime);
       }
 
       const flavWrap = document.getElementById('newRecFlavoursContainer');
