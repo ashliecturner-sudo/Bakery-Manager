@@ -68,6 +68,7 @@
         <button type="button" onclick="switchTab('inventory')" id="tabBtn-inventory" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">📦 All Raw Stock</button>
         <button type="button" onclick="switchTab('baked')" id="tabBtn-baked" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">🍰 Baked Stock</button>
         <button type="button" onclick="switchTab('accounts')" id="tabBtn-accounts" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">💼 Accounts & Tax</button>
+        <button type="button" onclick="switchTab('invoicing')" id="tabBtn-invoicing" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">🧾 Invoicing</button>
         <button type="button" onclick="switchTab('eho')" id="tabBtn-eho" class="nav-tab px-3.5 py-2 rounded-lg font-medium text-stone-300 hover:bg-stone-700 whitespace-nowrap">🛡️ EHO Compliance</button>
       </div>
     </nav>
@@ -849,6 +850,296 @@
                 <tbody id="annualMonthlySummaryTableBody" class="divide-y divide-stone-100"></tbody>
               </table>
             </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- TAB: INVOICING (CREATE, OUTSTANDING, PAID & CUSTOMERS) -->
+    <section id="tab-invoicing" aria-label="Customer Invoicing" class="hidden space-y-5">
+      <div class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-stone-200 space-y-6">
+
+        <!-- HEADER & SUB-TABS -->
+        <div class="flex flex-wrap justify-between items-start gap-4 border-b border-stone-200 pb-4">
+          <div>
+            <span class="text-xs uppercase tracking-wider text-amber-700 font-bold">Customer Billing &amp; PDF Export</span>
+            <h2 class="text-2xl font-bold text-stone-900 font-serif-title mt-1">🧾 Invoicing &amp; Customers</h2>
+            <p class="text-xs text-stone-500 mt-1">Create invoices with auto-incrementing numbers, export clean PDFs to send manually, track unpaid vs paid orders, and log paid income.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+            <button type="button" id="invSubBtn-create" onclick="setInvoicingSubtab('create')" class="storage-pill active px-3.5 py-2 rounded-lg transition">✍️ Create Invoice</button>
+            <button type="button" id="invSubBtn-outstanding" onclick="setInvoicingSubtab('outstanding')" class="storage-pill px-3.5 py-2 rounded-lg text-stone-700 hover:bg-stone-100 transition">⏳ Outstanding (<span id="invOutstandingBadgeCount">0</span>)</button>
+            <button type="button" id="invSubBtn-paid" onclick="setInvoicingSubtab('paid')" class="storage-pill px-3.5 py-2 rounded-lg text-stone-700 hover:bg-stone-100 transition">✅ Paid (<span id="invPaidBadgeCount">0</span>)</button>
+            <button type="button" id="invSubBtn-preorders" onclick="setInvoicingSubtab('preorders')" class="storage-pill px-3.5 py-2 rounded-lg text-stone-700 hover:bg-stone-100 transition">📅 Pre-Orders &amp; Forecast (<span id="invPreorderBadgeCount">0</span>)</button>
+            <button type="button" id="invSubBtn-customers" onclick="setInvoicingSubtab('customers')" class="storage-pill px-3.5 py-2 rounded-lg text-stone-700 hover:bg-stone-100 transition">👥 Customers</button>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 1: CREATE INVOICE -->
+        <div id="invView-create" class="space-y-5">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 bg-stone-50 border border-stone-200 rounded-2xl p-4 text-xs">
+            <div>
+              <label for="invNumberInput" class="block font-bold text-stone-700 mb-1">Invoice Number (Auto-Incrementing)</label>
+              <div class="flex gap-2">
+                <input type="text" id="invNumberInput" class="flex-1 border border-stone-300 rounded-lg p-2 bg-white font-extrabold text-stone-900 outline-none focus:ring-2 focus:ring-amber-500">
+                <button type="button" onclick="resetInvoiceNumberToNext()" class="bg-stone-200 hover:bg-stone-300 text-stone-800 px-2.5 py-2 rounded-lg font-bold text-[11px]" title="Use next auto number">Auto</button>
+              </div>
+            </div>
+
+            <div>
+              <label for="invIssueDateInput" class="block font-bold text-stone-700 mb-1">Invoice Date</label>
+              <input type="date" id="invIssueDateInput" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold outline-none focus:ring-2 focus:ring-amber-500">
+            </div>
+
+            <div>
+              <label for="invDueDateInput" class="block font-bold text-stone-700 mb-1">Due / Event Date (Optional)</label>
+              <input type="date" id="invDueDateInput" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold outline-none focus:ring-2 focus:ring-amber-500">
+            </div>
+          </div>
+
+          <!-- CUSTOMER SELECTION OR QUICK ADD -->
+          <div class="bg-amber-50/60 border border-amber-200 rounded-2xl p-4 space-y-3 text-xs">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <label for="invCustomerSelect" class="font-extrabold text-amber-950 uppercase tracking-wider text-[11px]">Customer Details</label>
+              <button type="button" onclick="toggleQuickAddCustomerBox()" class="bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 px-3 py-1 rounded-lg font-bold text-[11px] transition">
+                + Quick Add Customer
+              </button>
+            </div>
+
+            <select id="invCustomerSelect" onchange="onInvoiceCustomerChanged()" class="w-full border border-stone-300 rounded-lg p-2.5 bg-white font-bold text-stone-900 outline-none focus:ring-2 focus:ring-amber-500"></select>
+            <div id="invSelectedCustomerSummary" class="text-[11px] text-stone-600 bg-white/80 rounded-xl p-2.5 border border-amber-200/70">Select a customer or add a new one.</div>
+
+            <div id="invQuickAddCustomerBox" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-amber-200">
+              <input type="text" id="quickCustName" placeholder="Customer Name *" class="border border-stone-300 rounded-lg p-2 bg-white font-bold">
+              <input type="email" id="quickCustEmail" placeholder="Email (optional)" class="border border-stone-300 rounded-lg p-2 bg-white font-medium">
+              <input type="text" id="quickCustPhone" placeholder="Phone (optional)" class="border border-stone-300 rounded-lg p-2 bg-white font-medium">
+              <div class="flex gap-1.5">
+                <input type="text" id="quickCustAddress" placeholder="Address / Notes" class="flex-1 border border-stone-300 rounded-lg p-2 bg-white font-medium">
+                <button type="button" onclick="saveQuickCustomerFromInvoice()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-2 rounded-lg font-bold shrink-0">Save</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- LINE ITEMS -->
+          <div class="space-y-2.5 text-xs">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <div>
+                <h3 class="text-sm font-bold text-stone-900">Invoice Items</h3>
+                <p class="text-[11px] text-stone-500">Pick a recipe/flavour/tin to auto-fill price or type any custom item &amp; price.</p>
+              </div>
+              <button type="button" onclick="addInvoiceLineItem()" class="bg-stone-800 hover:bg-stone-700 text-white px-3.5 py-2 rounded-lg font-bold shadow transition">
+                + Add Line Item
+              </button>
+            </div>
+
+            <div class="overflow-x-auto border border-stone-200 rounded-xl">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-stone-100 text-stone-700 uppercase font-semibold">
+                  <tr>
+                    <th class="p-2.5">Recipe / Baked Item</th>
+                    <th class="p-2.5">Description</th>
+                    <th class="p-2.5 w-20">Qty</th>
+                    <th class="p-2.5 w-28">Invoice Price (£)</th>
+                    <th class="p-2.5 w-40">Deduct Baked Stock</th>
+                    <th class="p-2.5 text-right w-24">Line Total</th>
+                    <th class="p-2.5 text-right w-12"></th>
+                  </tr>
+                </thead>
+                <tbody id="invLineItemsBody" class="divide-y divide-stone-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- DELIVERY FEE, NOTES & TOTALS -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+            <div class="bg-stone-50 border border-stone-200 rounded-2xl p-4 space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="invDeliveryFeeInput" class="block font-bold text-stone-700 mb-1">Delivery Fee (£)</label>
+                  <input type="number" step="0.01" min="0" id="invDeliveryFeeInput" value="0.00" oninput="recalcInvoiceDraftTotals()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-extrabold outline-none focus:ring-2 focus:ring-amber-500">
+                </div>
+                <div>
+                  <label for="invDepositPaidInput" class="block font-bold text-stone-700 mb-1">Deposit Paid (£) <span class="text-stone-400 font-normal">(Optional)</span></label>
+                  <input type="number" step="0.01" min="0" id="invDepositPaidInput" value="0.00" oninput="recalcInvoiceDraftTotals()" placeholder="0.00" class="w-full border border-amber-300 rounded-lg p-2 bg-amber-50/50 font-extrabold text-amber-950 outline-none focus:ring-2 focus:ring-amber-500">
+                </div>
+              </div>
+              <div>
+                <label for="invNotesInput" class="block font-bold text-stone-700 mb-1">Payment / Order Notes (Appears on PDF)</label>
+                <textarea id="invNotesInput" rows="2" placeholder="e.g. Bank transfer / cash on collection. Thank you for supporting Ashlie Bakes Cakes!" class="w-full border border-stone-300 rounded-lg p-2.5 bg-white font-medium outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+              </div>
+            </div>
+
+            <div class="bg-stone-900 text-white rounded-2xl p-5 flex flex-col justify-between space-y-4">
+              <div class="space-y-1.5">
+                <div class="flex justify-between text-stone-300 text-xs">
+                  <span>Items Subtotal</span>
+                  <span id="invDraftSubtotalDisplay" class="font-bold">£0.00</span>
+                </div>
+                <div class="flex justify-between text-stone-300 text-xs">
+                  <span>Delivery Fee</span>
+                  <span id="invDraftDeliveryDisplay" class="font-bold">£0.00</span>
+                </div>
+                <div class="flex justify-between items-baseline pt-1.5 border-t border-stone-700">
+                  <span class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Invoice Total</span>
+                  <span id="invDraftGrandTotalDisplay" class="text-xl font-extrabold text-white">£0.00</span>
+                </div>
+                <div id="invDraftDepositRow" class="hidden flex justify-between text-amber-300 text-xs pt-1 border-t border-stone-800">
+                  <span>Deposit Paid</span>
+                  <span id="invDraftDepositDisplay" class="font-bold">-£0.00</span>
+                </div>
+                <div id="invDraftBalanceRow" class="hidden flex justify-between items-baseline text-sm font-extrabold text-emerald-400">
+                  <span>Balance Due</span>
+                  <span id="invDraftBalanceDisplay" class="text-xl font-extrabold text-emerald-400">£0.00</span>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap justify-end gap-2 pt-2">
+                <button type="button" onclick="previewAndPrintDraftInvoice()" class="bg-amber-600 hover:bg-amber-500 text-stone-950 px-4 py-2.5 rounded-xl font-extrabold shadow transition">
+                  🖨️ Export / Print PDF
+                </button>
+                <button type="button" onclick="saveNewInvoice(false)" class="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2.5 rounded-xl font-extrabold shadow transition">
+                  💾 Save to Outstanding
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 2: OUTSTANDING INVOICES -->
+        <div id="invView-outstanding" class="hidden space-y-4">
+          <div class="flex flex-wrap justify-between items-center gap-3 bg-stone-900 text-white p-4 rounded-xl">
+            <div>
+              <span class="bg-amber-600 text-white text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full">Unpaid Orders</span>
+              <h3 class="text-lg font-bold font-serif-title mt-1">Outstanding Invoices</h3>
+            </div>
+            <span id="invOutstandingTotalPill" class="text-xs font-extrabold bg-amber-100 text-amber-950 px-3 py-1.5 rounded-full">Outstanding Total: £0.00</span>
+          </div>
+
+          <div id="invOutstandingList" class="space-y-3 text-xs"></div>
+        </div>
+
+        <!-- SUB-TAB 3: PAID INVOICES -->
+        <div id="invView-paid" class="hidden space-y-4">
+          <div class="flex flex-wrap justify-between items-center gap-3 bg-stone-900 text-white p-4 rounded-xl">
+            <div>
+              <span class="bg-emerald-600 text-white text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full">Settled Orders</span>
+              <h3 class="text-lg font-bold font-serif-title mt-1">Paid Invoices</h3>
+            </div>
+            <span id="invPaidTotalPill" class="text-xs font-extrabold bg-emerald-100 text-emerald-950 px-3 py-1.5 rounded-full">Paid Total: £0.00</span>
+          </div>
+
+          <div id="invPaidList" class="space-y-3 text-xs"></div>
+        </div>
+
+        <!-- SUB-TAB: PRE-ORDERS, RESERVE BAKES & AHEAD-OF-TIME STOCK FORECASTER -->
+        <div id="invView-preorders" class="hidden space-y-6">
+          <!-- AHEAD-OF-TIME INGREDIENT FORECAST / SHORTAGE WARNINGS -->
+          <div class="bg-amber-50/80 border-2 border-amber-300 rounded-2xl p-4 sm:p-5 space-y-3">
+            <div class="flex flex-wrap justify-between items-center gap-2 border-b border-amber-200 pb-2.5">
+              <div>
+                <span class="text-[10px] uppercase tracking-wider font-extrabold bg-amber-200 text-amber-950 px-2 py-0.5 rounded-full">Stock Requirement Forecaster</span>
+                <h3 class="text-base font-bold text-stone-900 font-serif-title mt-1">🔮 Ingredients Needed Ahead of Bake Dates</h3>
+                <p class="text-xs text-stone-600">Calculates raw ingredients required for upcoming pre-orders against your current stock on hand.</p>
+              </div>
+              <button type="button" onclick="renderPreorderForecast()" class="bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 px-3 py-1.5 rounded-lg font-bold text-xs transition">
+                🔄 Refresh Forecast
+              </button>
+            </div>
+            <div id="preorderForecastSummary" class="text-xs space-y-2"></div>
+          </div>
+
+          <!-- ADD PRE-ORDER FORM -->
+          <div class="bg-stone-50 border border-stone-200 rounded-2xl p-4 sm:p-5 space-y-3.5 text-xs">
+            <div class="flex justify-between items-center">
+              <h3 class="text-sm font-bold text-stone-900">+ Add New Pre-Order / Reserve Bake</h3>
+              <span class="text-[11px] text-stone-500">Links recipe formulas to your schedule</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div>
+                <label for="poCustomerSelect" class="block font-bold text-stone-700 mb-1">Customer</label>
+                <select id="poCustomerSelect" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold"></select>
+              </div>
+              <div>
+                <label for="poRecipeSelect" class="block font-bold text-stone-700 mb-1">Recipe / Item</label>
+                <select id="poRecipeSelect" onchange="onPoRecipeChanged()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold"></select>
+              </div>
+              <div>
+                <label for="poQuantityInput" class="block font-bold text-stone-700 mb-1">Quantity (Bakes / Tins)</label>
+                <input type="number" id="poQuantityInput" min="1" step="1" value="1" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+              </div>
+              <div>
+                <label for="poAgreedPriceInput" class="block font-bold text-stone-700 mb-1">Agreed Price (£)</label>
+                <input type="number" step="0.01" min="0" id="poAgreedPriceInput" placeholder="0.00" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label for="poBakeDateInput" class="block font-bold text-stone-700 mb-1">Target Bake Date (When to Bake)</label>
+                <input type="date" id="poBakeDateInput" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+              </div>
+              <div>
+                <label for="poNeededDateInput" class="block font-bold text-stone-700 mb-1">Needed Date (Customer Collection / Event)</label>
+                <input type="date" id="poNeededDateInput" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+              </div>
+              <div>
+                <label for="poDepositInput" class="block font-bold text-stone-700 mb-1">Deposit Paid (£)</label>
+                <input type="number" step="0.01" min="0" id="poDepositInput" value="0.00" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+              </div>
+            </div>
+
+            <div>
+              <label for="poNotesInput" class="block font-bold text-stone-700 mb-1">Order Notes (Flavour variations, dietary, delivery details)</label>
+              <input type="text" id="poNotesInput" placeholder="e.g. Needs birthday topper, deliver by 11am" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-medium">
+            </div>
+
+            <div class="flex justify-end pt-1">
+              <button type="button" onclick="saveNewPreorder()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-extrabold shadow transition">
+                📅 Save Pre-Order &amp; Update Stock Forecast
+              </button>
+            </div>
+          </div>
+
+          <!-- UPCOMING PRE-ORDERS LIST -->
+          <div class="space-y-3">
+            <h3 class="text-sm font-bold text-stone-900">Upcoming Pre-Orders &amp; Reserve Bakes</h3>
+            <div id="preordersListContainer" class="space-y-2.5 text-xs"></div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 4: CUSTOMERS -->
+        <div id="invView-customers" class="hidden space-y-4">
+          <div class="bg-stone-50 border border-stone-200 rounded-2xl p-4 space-y-3 text-xs">
+            <h3 class="text-sm font-bold text-stone-900">+ Add / Save Customer</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <input type="text" id="custMgrName" placeholder="Customer Name *" class="border border-stone-300 rounded-lg p-2 bg-white font-bold">
+              <input type="email" id="custMgrEmail" placeholder="Email Address" class="border border-stone-300 rounded-lg p-2 bg-white font-medium">
+              <input type="text" id="custMgrPhone" placeholder="Phone Number" class="border border-stone-300 rounded-lg p-2 bg-white font-medium">
+              <input type="text" id="custMgrAddress" placeholder="Delivery Address / Notes" class="border border-stone-300 rounded-lg p-2 bg-white font-medium">
+            </div>
+            <div class="flex justify-end">
+              <button type="button" onclick="addCustomerFromManager()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg font-bold shadow transition">
+                Save Customer
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto border border-stone-200 rounded-xl">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead class="bg-stone-100 text-stone-700 uppercase font-semibold">
+                <tr>
+                  <th class="p-2.5">Customer</th>
+                  <th class="p-2.5">Email</th>
+                  <th class="p-2.5">Phone</th>
+                  <th class="p-2.5">Address / Notes</th>
+                  <th class="p-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="invCustomersTableBody" class="divide-y divide-stone-100"></tbody>
+            </table>
           </div>
         </div>
 
@@ -2339,6 +2630,14 @@ Cool completely before slicing.</textarea>
             }));
           }
 
+          if (cloudData.invoicesData) {
+            invoicesData = {
+              nextNumber: Number(cloudData.invoicesData.nextNumber) || 1,
+              prefix: cloudData.invoicesData.prefix || 'INV-',
+              customers: Array.isArray(cloudData.invoicesData.customers) ? cloudData.invoicesData.customers : [],
+              invoices: Array.isArray(cloudData.invoicesData.invoices) ? cloudData.invoicesData.invoices : []
+            };
+          }
           if (cloudData.accountsData) {
             accountsData = cloudData.accountsData;
             if (!accountsData.records) accountsData.records = [];
@@ -3147,6 +3446,7 @@ Cool completely before slicing.</textarea>
           bakedStock: bakedStock,
           recipes: safeRecipes,
           accountsData: accountsData,
+          invoicesData: invoicesData,
           bakeLogs: Array.isArray(window.bakeLogs) ? window.bakeLogs : [],
           ehoData: ehoData,
           lastUpdated: new Date().toISOString()
@@ -3228,6 +3528,7 @@ Cool completely before slicing.</textarea>
       }
       if (tab === 'baked') renderBakedStock();
       if (tab === 'accounts') renderAccounts();
+      if (tab === 'invoicing') renderInvoicing();
       if (tab === 'eho') renderEhoCompliance();
     }
 
@@ -10179,7 +10480,1078 @@ Cool completely before slicing.</textarea>
       ['all', 'fresh', 'frozen'].forEach(key => {
         const el = document.getElementById('bakedFilter-' + key);
         if (el) {
-          if (key === filter) {
+          if (key === fil
+// ----------------------------------------------------
+    // INVOICING & PRE-ORDERS MODULE (CREATE, OUTSTANDING, PAID, PRE-ORDERS, STOCK DEDUCT & FORECAST)
+    // ----------------------------------------------------
+    let invoicesData = {
+      nextNumber: 1,
+      prefix: 'INV-',
+      customers: [],
+      invoices: [],
+      preorders: []
+    };
+    let activeInvoicingSubtab = 'create';
+    let draftInvoiceLines = [];
+
+    function ensureInvoicesData() {
+      if (!invoicesData || typeof invoicesData !== 'object') {
+        invoicesData = { nextNumber: 1, prefix: 'INV-', customers: [], invoices: [], preorders: [] };
+      }
+      if (!Array.isArray(invoicesData.customers)) invoicesData.customers = [];
+      if (!Array.isArray(invoicesData.invoices)) invoicesData.invoices = [];
+      if (!Array.isArray(invoicesData.preorders)) invoicesData.preorders = [];
+      if (!invoicesData.nextNumber || invoicesData.nextNumber < 1) invoicesData.nextNumber = 1;
+      if (!invoicesData.prefix) invoicesData.prefix = 'INV-';
+    }
+
+    function formatNextInvoiceNumber() {
+      ensureInvoicesData();
+      const padded = String(invoicesData.nextNumber).padStart(3, '0');
+      return `${invoicesData.prefix}${padded}`;
+    }
+
+    function resetInvoiceNumberToNext() {
+      const inp = document.getElementById('invNumberInput');
+      if (inp) inp.value = formatNextInvoiceNumber();
+    }
+
+    function setInvoicingSubtab(sub) {
+      activeInvoicingSubtab = sub;
+      ['create', 'outstanding', 'paid', 'preorders', 'customers'].forEach(k => {
+        const view = document.getElementById('invView-' + k);
+        const btn = document.getElementById('invSubBtn-' + k);
+        if (view) view.classList.toggle('hidden', k !== sub);
+        if (btn) {
+          btn.classList.toggle('active', k === sub);
+          btn.classList.toggle('text-stone-700', k !== sub);
+        }
+      });
+      renderInvoicing();
+    }
+
+    function initDraftInvoiceFormIfEmpty() {
+      ensureInvoicesData();
+      const numEl = document.getElementById('invNumberInput');
+      const dateEl = document.getElementById('invIssueDateInput');
+      if (numEl && !numEl.value.trim()) numEl.value = formatNextInvoiceNumber();
+      if (dateEl && !dateEl.value) {
+        dateEl.value = new Date().toISOString().split('T')[0];
+      }
+      if (!Array.isArray(draftInvoiceLines) || draftInvoiceLines.length === 0) {
+        draftInvoiceLines = [
+          { id: 'line_' + Date.now(), recipeKey: '', bakedStockId: '', deductTarget: 'none', desc: '', qty: 1, unitPrice: 0 }
+        ];
+      }
+    }
+
+
+    function computeRecipeSuggestedSellPrice(rec, tIdx, fIdx) {
+      if (!rec) return 0;
+      const tin = (Array.isArray(rec.tinSizes) && rec.tinSizes[tIdx]) ? rec.tinSizes[tIdx] : (rec.tinSizes && rec.tinSizes[0]);
+      const flav = (Array.isArray(rec.flavours) && rec.flavours[fIdx]) ? rec.flavours[fIdx] : null;
+      let ingCost = 0;
+
+      if (tin && Array.isArray(tin.ingredients)) {
+        tin.ingredients.forEach(ing => {
+          const invItem = (inventory || []).find(i => i.name.toLowerCase().trim() === ing.name.toLowerCase().trim());
+          if (invItem && invItem.packSize > 0) {
+            const unitRate = (Number(invItem.packPrice) || 0) / (Number(invItem.packSize) || 1);
+            let qtyInStockUnit = Number(ing.qty) || 0;
+            const recUnit = normalizeUnitToken(ing.unit);
+            const invUnit = normalizeUnitToken(invItem.unit);
+            if (recUnit === 'g' && invUnit === 'kg') qtyInStockUnit /= 1000;
+            else if (recUnit === 'kg' && invUnit === 'g') qtyInStockUnit *= 1000;
+            else if (recUnit === 'ml' && invUnit === 'L') qtyInStockUnit /= 1000;
+            else if (recUnit === 'L' && invUnit === 'ml') qtyInStockUnit *= 1000;
+            ingCost += unitRate * qtyInStockUnit;
+          }
+        });
+      }
+
+      if (flav && flav.incName && Number(flav.incQty) > 0) {
+        const incItem = (inventory || []).find(i => i.name.toLowerCase().trim() === flav.incName.toLowerCase().trim());
+        if (incItem && incItem.packSize > 0) {
+          const incRate = (Number(incItem.packPrice) || 0) / (Number(incItem.packSize) || 1);
+          let incQtyStock = Number(flav.incQty) || 0;
+          const invUnit = normalizeUnitToken(incItem.unit);
+          if (invUnit === 'kg') incQtyStock /= 1000;
+          else if (invUnit === 'L') incQtyStock /= 1000;
+          ingCost += incRate * incQtyStock;
+        }
+      }
+
+      const rate = Number(rec.ratePerHour) || 0;
+      const hours = Number(rec.hours) || 0;
+      const overheads = Number(rec.overheads) || 0;
+      const profitPct = Number(rec.profitPercent) || 0;
+
+      const totalCost = ingCost + (rate * hours) + overheads;
+      const sellPrice = totalCost + (totalCost * (profitPct / 100));
+      return Number(sellPrice.toFixed(2));
+    }
+
+    function getRecipePresetOptions() {
+      const opts = [];
+      (recipes || []).forEach((r, rIdx) => {
+        const tins = Array.isArray(r.tinSizes) && r.tinSizes.length > 0 ? r.tinSizes : [{ name: 'Standard', ingredients: [] }];
+        const flavours = Array.isArray(r.flavours) && r.flavours.length > 0 ? r.flavours : [{ name: 'Plain / Base' }];
+        flavours.forEach((f, fIdx) => {
+          tins.forEach((t, tIdx) => {
+            const label = `${r.name} — ${f.name} (${t.name})`;
+            const key = `rec:${rIdx}|${fIdx}|${tIdx}`;
+            const calcPrice = computeRecipeSuggestedSellPrice(r, tIdx, fIdx);
+            const flavPrice = Number(f.actualSalePrice) > 0 ? Number(f.actualSalePrice) : (Number(r.actualSalePrice) > 0 ? Number(r.actualSalePrice) : calcPrice);
+            opts.push({ key, label, price: flavPrice, type: 'recipe', rIdx, fIdx, tIdx });
+          });
+        });
+      });
+      return opts;
+    }
+
+    function populateInvoiceCustomerSelect() {
+      ensureInvoicesData();
+      const sel = document.getElementById('invCustomerSelect');
+      const poSel = document.getElementById('poCustomerSelect');
+      const optsHtml = '<option value="">-- Select a saved customer or type below --</option>' +
+        invoicesData.customers.map(c => `<option value="${escAttr(c.id)}">${escHtml(c.name)}${c.phone ? ' (' + escHtml(c.phone) + ')' : ''}</option>`).join('');
+
+      if (sel) {
+        const prev = sel.value;
+        sel.innerHTML = optsHtml;
+        if (prev && invoicesData.customers.some(c => c.id === prev)) sel.value = prev;
+        onInvoiceCustomerChanged();
+      }
+      if (poSel) {
+        const prevPo = poSel.value;
+        poSel.innerHTML = '<option value="">-- Select Customer --</option>' + invoicesData.customers.map(c => `<option value="${escAttr(c.id)}">${escHtml(c.name)}</option>`).join('');
+        if (prevPo && invoicesData.customers.some(c => c.id === prevPo)) poSel.value = prevPo;
+      }
+    }
+
+    function onInvoiceCustomerChanged() {
+      ensureInvoicesData();
+      const sel = document.getElementById('invCustomerSelect');
+      const box = document.getElementById('invSelectedCustomerSummary');
+      if (!sel || !box) return;
+      const cust = invoicesData.customers.find(c => c.id === sel.value);
+      if (!cust) {
+        box.innerHTML = 'No saved customer selected — choose one above or click <strong>+ Quick Add Customer</strong>.';
+        return;
+      }
+      const parts = [
+        `<strong>${escHtml(cust.name)}</strong>`,
+        cust.email ? `✉️ ${escHtml(cust.email)}` : '',
+        cust.phone ? `📞 ${escHtml(cust.phone)}` : '',
+        cust.address ? `📍 ${escHtml(cust.address)}` : ''
+      ].filter(Boolean);
+      box.innerHTML = parts.join(' • ');
+    }
+
+    function toggleQuickAddCustomerBox() {
+      const box = document.getElementById('invQuickAddCustomerBox');
+      if (box) box.classList.toggle('hidden');
+    }
+
+    function saveQuickCustomerFromInvoice() {
+      ensureInvoicesData();
+      const name = (document.getElementById('quickCustName')?.value || '').trim();
+      if (!name) return alert('Please enter a customer name.');
+      const email = (document.getElementById('quickCustEmail')?.value || '').trim();
+      const phone = (document.getElementById('quickCustPhone')?.value || '').trim();
+      const address = (document.getElementById('quickCustAddress')?.value || '').trim();
+
+      const newCust = {
+        id: 'cust_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        name, email, phone, address
+      };
+      invoicesData.customers.push(newCust);
+      document.getElementById('quickCustName').value = '';
+      document.getElementById('quickCustEmail').value = '';
+      document.getElementById('quickCustPhone').value = '';
+      document.getElementById('quickCustAddress').value = '';
+      document.getElementById('invQuickAddCustomerBox').classList.add('hidden');
+
+      populateInvoiceCustomerSelect();
+      document.getElementById('invCustomerSelect').value = newCust.id;
+      onInvoiceCustomerChanged();
+      syncToFirebase();
+    }
+
+    function addInvoiceLineItem() {
+      draftInvoiceLines.push({
+        id: 'line_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        recipeKey: '',
+        bakedStockId: '',
+        deductTarget: 'none',
+        desc: '',
+        qty: 1,
+        unitPrice: 0
+      });
+      renderInvoiceLinesTable();
+    }
+
+    function removeInvoiceLineItem(lineId) {
+      draftInvoiceLines = draftInvoiceLines.filter(l => l.id !== lineId);
+      if (draftInvoiceLines.length === 0) addInvoiceLineItem();
+      else renderInvoiceLinesTable();
+    }
+
+    function onInvoiceLineItemPicked(lineId, val) {
+      const line = draftInvoiceLines.find(l => l.id === lineId);
+      if (!line) return;
+      line.recipeKey = val;
+
+      if (val.startsWith('baked:')) {
+        const bId = val.replace('baked:', '');
+        const bItem = (bakedStock || []).find(b => b.id === bId);
+        if (bItem) {
+          line.bakedStockId = bId;
+          line.desc = bItem.name;
+          // default deduct to fresh if available, else frozen
+          line.deductTarget = (bItem.fresh > 0) ? 'fresh' : ((bItem.frozen > 0) ? 'frozen' : 'fresh');
+        }
+      } else if (val.startsWith('rec:')) {
+        const presets = getRecipePresetOptions();
+        const found = presets.find(p => p.key === val);
+        if (found) {
+          line.desc = found.label;
+          line.unitPrice = found.price || 0;
+          // check if there's a matching bakedStock item
+          const matchB = (bakedStock || []).find(b => b.name.toLowerCase().includes(found.label.toLowerCase()) || found.label.toLowerCase().includes(b.name.toLowerCase()));
+          if (matchB) {
+            line.bakedStockId = matchB.id;
+            line.deductTarget = (matchB.fresh > 0) ? 'fresh' : ((matchB.frozen > 0) ? 'frozen' : 'fresh');
+          }
+        }
+      }
+      renderInvoiceLinesTable();
+    }
+
+    function renderInvoiceLinesTable() {
+      const tbody = document.getElementById('invLineItemsBody');
+      if (!tbody) return;
+
+      const bakedOpts = (bakedStock || []).map(b =>
+        `<option value="baked:${escAttr(b.id)}">🍰 [Baked Stock] ${escHtml(b.name)} (☀️${b.fresh} | ❄️${b.frozen})</option>`
+      ).join('');
+
+      const presets = getRecipePresetOptions();
+      const recipeOpts = presets.map(p =>
+        `<option value="${escAttr(p.key)}">📖 [Recipe] ${escHtml(p.label)}</option>`
+      ).join('');
+
+      tbody.innerHTML = draftInvoiceLines.map(line => {
+        const lineTotal = (Number(line.qty) || 0) * (Number(line.unitPrice) || 0);
+
+        // Deduct selector
+        const deductSelector = `
+          <select onchange="updateDraftLineField('${escAttr(line.id)}', 'deductTarget', this.value)" class="w-full border border-stone-300 rounded-lg p-1.5 bg-amber-50/60 font-bold text-xs text-amber-950">
+            <option value="none" ${line.deductTarget === 'none' ? 'selected' : ''}>⛔ Do Not Deduct</option>
+            <option value="fresh" ${line.deductTarget === 'fresh' ? 'selected' : ''}>☀️ Deduct Fresh</option>
+            <option value="frozen" ${line.deductTarget === 'frozen' ? 'selected' : ''}>❄️ Deduct Frozen</option>
+          </select>
+        `;
+
+        return `
+          <tr>
+            <td class="p-2">
+              <select onchange="onInvoiceLineItemPicked('${escAttr(line.id)}', this.value)" class="w-full border border-stone-300 rounded-lg p-1.5 bg-stone-50 font-bold text-xs">
+                <option value="">-- Choose Item / Recipe --</option>
+                <optgroup label="🍰 Baked Stock (Live Hand)">${bakedOpts}</optgroup>
+                <optgroup label="📖 Recipes & Costings">${recipeOpts}</optgroup>
+              </select>
+            </td>
+            <td class="p-2">
+              <input type="text" value="${escAttr(line.desc || '')}" oninput="updateDraftLineField('${escAttr(line.id)}', 'desc', this.value)" placeholder="Item description on invoice..." class="w-full border border-stone-300 rounded-lg p-1.5 bg-white font-semibold text-xs">
+            </td>
+            <td class="p-2">
+              <input type="number" step="1" min="1" value="${escAttr(line.qty ?? 1)}" oninput="updateDraftLineField('${escAttr(line.id)}', 'qty', this.value)" class="w-full border border-stone-300 rounded-lg p-1.5 bg-white font-bold text-xs">
+            </td>
+            <td class="p-2">
+              <input type="number" step="0.01" min="0" value="${escAttr(line.unitPrice ?? 0)}" oninput="updateDraftLineField('${escAttr(line.id)}', 'unitPrice', this.value)" title="Invoice price rules over all costings" class="w-full border border-emerald-400 bg-emerald-50/40 rounded-lg p-1.5 font-extrabold text-stone-900 text-xs">
+            </td>
+            <td class="p-2">
+              ${deductSelector}
+            </td>
+            <td id="invLineTotal_${escAttr(line.id)}" class="p-2 text-right font-extrabold text-stone-900">${formatGBP(lineTotal)}</td>
+            <td class="p-2 text-right">
+              <button type="button" onclick="removeInvoiceLineItem('${escAttr(line.id)}')" class="text-rose-700 hover:text-rose-900 font-bold px-1.5 py-1">✕</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      recalcInvoiceDraftTotals();
+    }
+
+    function updateDraftLineField(lineId, field, val) {
+      const line = draftInvoiceLines.find(l => l.id === lineId);
+      if (!line) return;
+      if (field === 'qty') {
+        const parsed = parseFloat(val);
+        line.qty = isNaN(parsed) ? 1 : Math.max(1, parsed);
+      } else if (field === 'unitPrice') {
+        const parsed = parseFloat(val);
+        line.unitPrice = isNaN(parsed) ? 0 : Math.max(0, parsed);
+      } else {
+        line[field] = val;
+      }
+      const lineTotal = (Number(line.qty) || 0) * (Number(line.unitPrice) || 0);
+      const totCell = document.getElementById('invLineTotal_' + lineId);
+      if (totCell) totCell.textContent = formatGBP(lineTotal);
+      recalcInvoiceDraftTotals();
+    }
+
+    function recalcInvoiceDraftTotals() {
+      const subtotal = draftInvoiceLines.reduce((sum, l) => sum + ((Number(l.qty) || 0) * (Number(l.unitPrice) || 0)), 0);
+      const delivery = Math.max(0, parseFloat(document.getElementById('invDeliveryFeeInput')?.value) || 0);
+      const grandTotal = subtotal + delivery;
+      const depositPaid = Math.max(0, parseFloat(document.getElementById('invDepositPaidInput')?.value) || 0);
+      const balanceDue = Math.max(0, grandTotal - depositPaid);
+
+      const subEl = document.getElementById('invDraftSubtotalDisplay');
+      const delEl = document.getElementById('invDraftDeliveryDisplay');
+      const totEl = document.getElementById('invDraftGrandTotalDisplay');
+      const depRow = document.getElementById('invDraftDepositRow');
+      const depDisp = document.getElementById('invDraftDepositDisplay');
+      const balRow = document.getElementById('invDraftBalanceRow');
+      const balDisp = document.getElementById('invDraftBalanceDisplay');
+
+      if (subEl) subEl.textContent = formatGBP(subtotal);
+      if (delEl) delEl.textContent = formatGBP(delivery);
+      if (totEl) totEl.textContent = formatGBP(grandTotal);
+
+      if (depositPaid > 0.001) {
+        if (depRow) depRow.classList.remove('hidden');
+        if (depDisp) depDisp.textContent = `-${formatGBP(depositPaid)}`;
+        if (balRow) balRow.classList.remove('hidden');
+        if (balDisp) balDisp.textContent = formatGBP(balanceDue);
+      } else {
+        if (depRow) depRow.classList.add('hidden');
+        if (balRow) balRow.classList.add('hidden');
+      }
+    }
+
+    function buildInvoiceObjectFromDraft() {
+      ensureInvoicesData();
+      const invNum = (document.getElementById('invNumberInput')?.value || '').trim() || formatNextInvoiceNumber();
+      const issueDate = document.getElementById('invIssueDateInput')?.value || new Date().toISOString().split('T')[0];
+      const dueDate = document.getElementById('invDueDateInput')?.value || '';
+      const custId = document.getElementById('invCustomerSelect')?.value || '';
+      const cust = invoicesData.customers.find(c => c.id === custId);
+      const deliveryFee = Math.max(0, parseFloat(document.getElementById('invDeliveryFeeInput')?.value) || 0);
+      const depositPaid = Math.max(0, parseFloat(document.getElementById('invDepositPaidInput')?.value) || 0);
+      const notes = (document.getElementById('invNotesInput')?.value || '').trim();
+
+      const items = draftInvoiceLines
+        .map(l => ({
+          desc: (l.desc || '').trim() || 'Bakery Item',
+          qty: Math.max(1, Number(l.qty) || 1),
+          unitPrice: Math.max(0, Number(l.unitPrice) || 0),
+          bakedStockId: l.bakedStockId || '',
+          deductTarget: l.deductTarget || 'none'
+        }))
+        .filter(l => l.desc || l.unitPrice > 0);
+
+      const subtotal = items.reduce((s, it) => s + it.qty * it.unitPrice, 0);
+      const total = subtotal + deliveryFee;
+      const balanceDue = Math.max(0, total - depositPaid);
+
+      let status = 'outstanding';
+      if (depositPaid >= total && total > 0) {
+        status = 'paid';
+      } else if (depositPaid > 0) {
+        status = 'part-paid';
+      }
+
+      return {
+        id: 'inv_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        invoiceNum: invNum,
+        issueDate,
+        dueDate,
+        customerId: cust ? cust.id : '',
+        customerName: cust ? cust.name : 'Walk-In / Direct Customer',
+        customerEmail: cust ? (cust.email || '') : '',
+        customerPhone: cust ? (cust.phone || '') : '',
+        customerAddress: cust ? (cust.address || '') : '',
+        items,
+        deliveryFee,
+        subtotal,
+        total,
+        depositPaid,
+        balanceDue,
+        notes,
+        status,
+        paidDate: status === 'paid' ? issueDate : '',
+        loggedIncomeTotal: 0
+      };
+    }
+
+    function deductBakedStockForInvoice(inv) {
+      if (!Array.isArray(inv.items)) return;
+      let stockChanged = false;
+
+      inv.items.forEach(it => {
+        if (!it.deductTarget || it.deductTarget === 'none') return;
+        const targetType = it.deductTarget; // 'fresh' or 'frozen'
+        let bItem = null;
+
+        if (it.bakedStockId) {
+          bItem = (bakedStock || []).find(b => b.id === it.bakedStockId);
+        }
+        if (!bItem) {
+          // Fallback match by name
+          bItem = (bakedStock || []).find(b => b.name.toLowerCase().trim() === it.desc.toLowerCase().trim());
+        }
+
+        if (bItem) {
+          const qty = Number(it.qty) || 1;
+          if (targetType === 'fresh') {
+            bItem.fresh = Math.max(0, (Number(bItem.fresh) || 0) - qty);
+          } else if (targetType === 'frozen') {
+            bItem.frozen = Math.max(0, (Number(bItem.frozen) || 0) - qty);
+          }
+          stockChanged = true;
+        }
+      });
+
+      if (stockChanged) {
+        renderBakedStock();
+      }
+    }
+
+    function logInvoiceAmountToAccountsIncome(inv, amountToCredit, descLabel) {
+      if (amountToCredit <= 0) return;
+      if (typeof accountsData === 'undefined' || !Array.isArray(accountsData.records)) return;
+
+      const dObj = new Date(inv.paidDate || inv.issueDate || Date.now());
+      const jsMonthToUkName = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+      const monthName = jsMonthToUkName[dObj.getMonth()] || accountsData.currentMonth || 'April';
+      const yr = dObj.getFullYear();
+      const mo = dObj.getMonth() + 1;
+      const taxYear = (yr === 2026 && mo >= 4) || (yr === 2027 && mo <= 3) ? '2026/27' : (accountsData.currentTaxYear || '2026/27');
+
+      accountsData.records.push({
+        id: 'acc_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        type: 'income',
+        date: formatDateUK(new Date().toISOString().split('T')[0]),
+        entity: inv.customerName,
+        invoiceNum: inv.invoiceNum,
+        category: 'Direct Cake & Traybake Sales',
+        desc: descLabel || `Invoice ${inv.invoiceNum} Payment`,
+        amount: Number(amountToCredit) || 0,
+        taxYear,
+        month: monthName
+      });
+
+      inv.loggedIncomeTotal = (Number(inv.loggedIncomeTotal) || 0) + Number(amountToCredit);
+    }
+
+    function saveNewInvoice() {
+      ensureInvoicesData();
+      const inv = buildInvoiceObjectFromDraft();
+      if (!inv.items.length) return alert('Please add at least one invoice item.');
+
+      // 1. Auto-deduct Baked Stock (Fresh or Frozen)
+      deductBakedStockForInvoice(inv);
+
+      // 2. If deposit paid upon creation, log deposit to accounts income
+      if (inv.depositPaid > 0) {
+        logInvoiceAmountToAccountsIncome(inv, inv.depositPaid, `Deposit Paid for ${inv.invoiceNum}`);
+      }
+
+      invoicesData.invoices.unshift(inv);
+      invoicesData.nextNumber = (Number(invoicesData.nextNumber) || 1) + 1;
+
+      // Reset draft
+      draftInvoiceLines = [{ id: 'line_' + Date.now(), recipeKey: '', bakedStockId: '', deductTarget: 'none', desc: '', qty: 1, unitPrice: 0 }];
+      document.getElementById('invNumberInput').value = formatNextInvoiceNumber();
+      document.getElementById('invDeliveryFeeInput').value = '0.00';
+      document.getElementById('invDepositPaidInput').value = '0.00';
+      document.getElementById('invNotesInput').value = '';
+      renderInvoiceLinesTable();
+      syncToFirebase();
+      setInvoicingSubtab(inv.status === 'paid' ? 'paid' : 'outstanding');
+    }
+
+    function formatDateUK(isoStr) {
+      if (!isoStr) return '—';
+      const parts = String(isoStr).split('-');
+      if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+      return isoStr;
+    }
+
+    function markInvoiceAsPaid(invoiceId) {
+      ensureInvoicesData();
+      const inv = invoicesData.invoices.find(i => i.id === invoiceId);
+      if (!inv) return;
+
+      const remainingToCredit = Math.max(0, inv.total - (Number(inv.loggedIncomeTotal) || 0));
+      const msg = `Mark invoice ${inv.invoiceNum} as FULLY PAID?
+
+Total: ${formatGBP(inv.total)}
+Deposit already recorded: ${formatGBP(inv.depositPaid || 0)}
+Balance to credit now: ${formatGBP(remainingToCredit)}
+
+Click OK to confirm.`;
+      if (!confirm(msg)) return;
+
+      inv.status = 'paid';
+      inv.paidDate = new Date().toISOString().split('T')[0];
+      inv.balanceDue = 0;
+
+      if (remainingToCredit > 0) {
+        logInvoiceAmountToAccountsIncome(inv, remainingToCredit, `Final Balance Paid for ${inv.invoiceNum}`);
+      }
+
+      syncToFirebase();
+      renderInvoicing();
+    }
+
+    function recordInvoiceDepositPayment(invoiceId) {
+      ensureInvoicesData();
+      const inv = invoicesData.invoices.find(i => i.id === invoiceId);
+      if (!inv) return;
+
+      const depPrompt = prompt(`Record deposit payment for invoice ${inv.invoiceNum} (Total ${formatGBP(inv.total)}):`, inv.depositPaid > 0 ? String(inv.depositPaid) : "20.00");
+      if (depPrompt === null) return;
+      const amt = parseFloat(depPrompt);
+      if (isNaN(amt) || amt <= 0) return alert('Please enter a valid deposit amount.');
+
+      const prevDep = Number(inv.depositPaid) || 0;
+      inv.depositPaid = amt;
+      inv.balanceDue = Math.max(0, inv.total - amt);
+      if (inv.balanceDue === 0) {
+        inv.status = 'paid';
+        inv.paidDate = new Date().toISOString().split('T')[0];
+      } else {
+        inv.status = 'part-paid';
+      }
+
+      // credit newly added deposit diff to accounts
+      const diff = amt - prevDep;
+      if (diff > 0) {
+        logInvoiceAmountToAccountsIncome(inv, diff, `Deposit for ${inv.invoiceNum}`);
+      }
+
+      syncToFirebase();
+      renderInvoicing();
+    }
+
+    function reopenInvoiceToOutstanding(invoiceId) {
+      ensureInvoicesData();
+      const inv = invoicesData.invoices.find(i => i.id === invoiceId);
+      if (!inv) return;
+      inv.status = inv.depositPaid > 0 ? 'part-paid' : 'outstanding';
+      inv.paidDate = '';
+      syncToFirebase();
+      renderInvoicing();
+    }
+
+    function deleteSavedInvoice(invoiceId) {
+      ensureInvoicesData();
+      if (!confirm('Delete this saved invoice?')) return;
+      invoicesData.invoices = invoicesData.invoices.filter(i => i.id !== invoiceId);
+      syncToFirebase();
+      renderInvoicing();
+    }
+
+    function openInvoicePrintWindow(inv) {
+      const rowsHtml = (inv.items || []).map(it => `
+        <tr>
+          <td style="padding:8px;border-bottom:1px solid #e7e5e4;">${escHtml(it.desc)}</td>
+          <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:center;">${escHtml(String(it.qty))}</td>
+          <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:right;">${formatGBP(it.unitPrice)}</td>
+          <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:right;font-weight:700;">${formatGBP((Number(it.qty) || 0) * (Number(it.unitPrice) || 0))}</td>
+        </tr>
+      `).join('');
+
+      const depositHtml = (Number(inv.depositPaid) > 0) ? `
+        <div style="color:#b45309;"><span>Deposit Paid:</span><span>-${formatGBP(inv.depositPaid)}</span></div>
+        <div style="font-size:16px;font-weight:800;color:#047857;border-top:1px dashed #d6d3d1;padding-top:6px;margin-top:4px;"><span>Balance Remaining:</span><span>${formatGBP(inv.balanceDue || (inv.total - inv.depositPaid))}</span></div>
+      ` : '';
+
+      const win = window.open('', '_blank', 'width=800,height=900');
+      if (!win) return alert('Please allow pop-ups to export/print the PDF invoice.');
+      win.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>Invoice ${escHtml(inv.invoiceNum)}</title>
+          <style>
+            body { font-family: Arial, sans-serif; color: #1c1917; padding: 32px; max-width: 720px; margin: auto; }
+            .top { display: flex; justify-content: space-between; border-bottom: 2px solid #7c2d12; padding-bottom: 16px; margin-bottom: 24px; }
+            .brand { font-size: 24px; font-weight: 800; color: #7c2d12; }
+            .meta { text-align: right; font-size: 13px; }
+            .bill { background: #faf7f2; padding: 14px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; }
+            table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 20px; }
+            th { background: #f5f5f4; text-align: left; padding: 8px; border-bottom: 2px solid #d6d3d1; }
+            .totals { width: 280px; margin-left: auto; font-size: 14px; }
+            .totals div { display: flex; justify-content: space-between; padding: 5px 0; }
+            .totals .grand { font-size: 17px; font-weight: 800; border-top: 2px solid #1c1917; padding-top: 8px; margin-top: 6px; }
+            .notes { font-size: 12px; color: #57534e; border-top: 1px solid #e7e5e4; padding-top: 14px; margin-top: 24px; }
+            .badge { display: inline-block; padding: 2px 8px; font-size: 11px; font-weight: 800; border-radius: 4px; text-transform: uppercase; }
+            .badge-paid { background: #d1fae5; color: #065f46; }
+            .badge-part { background: #fef3c7; color: #92400e; }
+            .badge-out { background: #fee2e2; color: #991b1b; }
+            @media print { button { display: none; } }
+          </style>
+        </head>
+        <body>
+          <div style="text-align:right;margin-bottom:12px;"><button onclick="window.print()" style="padding:8px 16px;background:#7c2d12;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;">Save as PDF / Print</button></div>
+          <div class="top">
+            <div>
+              <div class="brand">Ashlie Bakes Cakes</div>
+              <div style="font-size:12px;color:#57534e;">Commercial Bakery &amp; Bespoke Treats</div>
+            </div>
+            <div class="meta">
+              <div><strong>Invoice:</strong> ${escHtml(inv.invoiceNum)}</div>
+              <div><strong>Date:</strong> ${escHtml(formatDateUK(inv.issueDate))}</div>
+              ${inv.dueDate ? `<div><strong>Due / Event:</strong> ${escHtml(formatDateUK(inv.dueDate))}</div>` : ''}
+              <div><strong>Status:</strong> <span class="badge ${inv.status === 'paid' ? 'badge-paid' : (inv.status === 'part-paid' ? 'badge-part' : 'badge-out')}">${escHtml(inv.status)}</span></div>
+            </div>
+          </div>
+          <div class="bill">
+            <strong>Bill To:</strong> ${escHtml(inv.customerName)}<br>
+            ${inv.customerEmail ? `Email: ${escHtml(inv.customerEmail)}<br>` : ''}
+            ${inv.customerPhone ? `Phone: ${escHtml(inv.customerPhone)}<br>` : ''}
+            ${inv.customerAddress ? `Address: ${escHtml(inv.customerAddress)}` : ''}
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th style="text-align:center;">Qty</th>
+                <th style="text-align:right;">Price</th>
+                <th style="text-align:right;">Total</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <div class="totals">
+            <div><span>Subtotal:</span><span>${formatGBP(inv.subtotal)}</span></div>
+            <div><span>Delivery Fee:</span><span>${formatGBP(inv.deliveryFee)}</span></div>
+            <div class="grand"><span>Invoice Total:</span><span>${formatGBP(inv.total)}</span></div>
+            ${depositHtml}
+          </div>
+          ${inv.notes ? `<div class="notes"><strong>Notes / Payment Instructions:</strong><br>${escHtml(inv.notes)}</div>` : ''}
+        </body>
+        </html>
+      `);
+      win.document.close();
+    }
+
+    function previewAndPrintDraftInvoice() {
+      const inv = buildInvoiceObjectFromDraft();
+      if (!inv.items.length) return alert('Please add at least one invoice item first.');
+      openInvoicePrintWindow(inv);
+    }
+
+    function printSavedInvoiceById(invoiceId) {
+      ensureInvoicesData();
+      const inv = invoicesData.invoices.find(i => i.id === invoiceId);
+      if (inv) openInvoicePrintWindow(inv);
+    }
+
+    // ----------------------------------------------------
+    // PRE-ORDERS & STOCK FORECASTER ENGINE
+    // ----------------------------------------------------
+    function populatePreorderRecipeSelect() {
+      const sel = document.getElementById('poRecipeSelect');
+      if (!sel) return;
+      const presets = getRecipePresetOptions();
+      sel.innerHTML = '<option value="">-- Select Recipe / Tin --</option>' +
+        presets.map(p => `<option value="${escAttr(p.key)}" data-price="${p.price}">${escHtml(p.label)}</option>`).join('');
+    }
+
+    function onPoRecipeChanged() {
+      const sel = document.getElementById('poRecipeSelect');
+      const priceInp = document.getElementById('poAgreedPriceInput');
+      if (!sel || !priceInp) return;
+      const opt = sel.options[sel.selectedIndex];
+      if (opt && opt.dataset.price) {
+        priceInp.value = parseFloat(opt.dataset.price).toFixed(2);
+      }
+    }
+
+    function saveNewPreorder() {
+      ensureInvoicesData();
+      const custId = document.getElementById('poCustomerSelect')?.value;
+      const cust = invoicesData.customers.find(c => c.id === custId);
+      const recKey = document.getElementById('poRecipeSelect')?.value;
+      const qty = Math.max(1, parseInt(document.getElementById('poQuantityInput')?.value) || 1);
+      const bakeDate = document.getElementById('poBakeDateInput')?.value;
+      const neededDate = document.getElementById('poNeededDateInput')?.value;
+      const price = parseFloat(document.getElementById('poAgreedPriceInput')?.value) || 0;
+      const deposit = parseFloat(document.getElementById('poDepositInput')?.value) || 0;
+      const notes = (document.getElementById('poNotesInput')?.value || '').trim();
+
+      if (!recKey) return alert('Please select a recipe for this pre-order.');
+      if (!bakeDate) return alert('Please select a target bake date.');
+
+      const presets = getRecipePresetOptions();
+      const picked = presets.find(p => p.key === recKey);
+
+      const po = {
+        id: 'po_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        customerId: cust ? cust.id : '',
+        customerName: cust ? cust.name : 'Direct Customer',
+        recipeKey: recKey,
+        recipeLabel: picked ? picked.label : 'Custom Bake',
+        rIdx: picked ? picked.rIdx : 0,
+        fIdx: picked ? picked.fIdx : 0,
+        tIdx: picked ? picked.tIdx : 0,
+        qty,
+        bakeDate,
+        neededDate,
+        agreedPrice: price,
+        depositPaid: deposit,
+        notes,
+        status: 'pending' // pending | baked | invoiced
+      };
+
+      invoicesData.preorders.push(po);
+      document.getElementById('poNotesInput').value = '';
+      syncToFirebase();
+      renderPreordersView();
+      alert('Pre-order saved! Ingredients required are now added to your stock forecast.');
+    }
+
+    function deletePreorder(id) {
+      ensureInvoicesData();
+      if (!confirm('Cancel/Delete this pre-order?')) return;
+      invoicesData.preorders = invoicesData.preorders.filter(p => p.id !== id);
+      syncToFirebase();
+      renderPreordersView();
+    }
+
+    function convertPreorderToInvoice(poId) {
+      ensureInvoicesData();
+      const po = invoicesData.preorders.find(p => p.id === poId);
+      if (!po) return;
+
+      // Switch to create invoice tab and pre-fill details
+      setInvoicingSubtab('create');
+      if (po.customerId) {
+        document.getElementById('invCustomerSelect').value = po.customerId;
+        onInvoiceCustomerChanged();
+      }
+      if (po.neededDate) {
+        document.getElementById('invDueDateInput').value = po.neededDate;
+      }
+      if (po.depositPaid > 0) {
+        document.getElementById('invDepositPaidInput').value = po.depositPaid.toFixed(2);
+      }
+
+      draftInvoiceLines = [{
+        id: 'line_' + Date.now(),
+        recipeKey: po.recipeKey,
+        bakedStockId: '',
+        deductTarget: 'none',
+        desc: `${po.recipeLabel}`,
+        qty: po.qty,
+        unitPrice: po.agreedPrice > 0 ? (po.agreedPrice / po.qty) : 0
+      }];
+      renderInvoiceLinesTable();
+      po.status = 'invoiced';
+      syncToFirebase();
+    }
+
+    function renderPreorderForecast() {
+      ensureInvoicesData();
+      const summaryDiv = document.getElementById('preorderForecastSummary');
+      if (!summaryDiv) return;
+
+      const upcoming = invoicesData.preorders.filter(p => p.status === 'pending');
+      if (!upcoming.length) {
+        summaryDiv.innerHTML = '<p class="text-stone-500 italic">No pending pre-orders. When you book future orders, the raw ingredients needed will be automatically calculated against your raw stock here.</p>';
+        return;
+      }
+
+      // Aggregate required raw ingredients
+      const reqMap = {};
+      upcoming.forEach(po => {
+        const rec = (recipes || [])[po.rIdx];
+        if (!rec) return;
+        const tin = Array.isArray(rec.tinSizes) ? rec.tinSizes[po.tIdx] : null;
+        if (!tin || !Array.isArray(tin.ingredients)) return;
+
+        tin.ingredients.forEach(ing => {
+          const ingName = ing.name.trim();
+          const totalQty = (Number(ing.qty) || 0) * po.qty;
+          const u = normalizeUnitToken(ing.unit);
+          if (!reqMap[ingName]) {
+            reqMap[ingName] = { name: ingName, qty: 0, unit: u };
+          }
+          reqMap[ingName].qty += totalQty;
+        });
+
+        // Add flavour inclusion if any
+        const flav = Array.isArray(rec.flavours) ? rec.flavours[po.fIdx] : null;
+        if (flav && flav.incName && flav.incQty > 0) {
+          const incName = flav.incName.trim();
+          const totalInc = (Number(flav.incQty) || 0) * po.qty;
+          if (!reqMap[incName]) reqMap[incName] = { name: incName, qty: 0, unit: 'g' };
+          reqMap[incName].qty += totalInc;
+        }
+      });
+
+      // Compare against current inventory
+      const shortages = [];
+      const okItems = [];
+
+      Object.values(reqMap).forEach(req => {
+        const invItem = (inventory || []).find(i => i.name.toLowerCase().trim() === req.name.toLowerCase().trim());
+        const onHand = invItem ? (Number(invItem.stock) || 0) : 0;
+        const invUnit = invItem ? normalizeUnitToken(invItem.unit) : req.unit;
+
+        // Convert kg/g or L/ml if needed
+        let convertedOnHand = onHand;
+        if (invUnit === 'kg' && req.unit === 'g') convertedOnHand = onHand * 1000;
+        else if (invUnit === 'g' && req.unit === 'kg') convertedOnHand = onHand / 1000;
+        else if (invUnit === 'L' && req.unit === 'ml') convertedOnHand = onHand * 1000;
+        else if (invUnit === 'ml' && req.unit === 'L') convertedOnHand = onHand / 1000;
+
+        const diff = convertedOnHand - req.qty;
+        if (diff < 0) {
+          shortages.push({
+            name: req.name,
+            needed: req.qty,
+            onHand: convertedOnHand,
+            shortBy: Math.abs(diff),
+            unit: req.unit
+          });
+        } else {
+          okItems.push({
+            name: req.name,
+            needed: req.qty,
+            onHand: convertedOnHand,
+            unit: req.unit
+          });
+        }
+      });
+
+      let htmlOut = '';
+      if (shortages.length > 0) {
+        htmlOut += `
+          <div class="bg-rose-100 border border-rose-300 rounded-xl p-3 space-y-1.5 text-rose-950 font-bold">
+            <span class="text-xs uppercase tracking-wider text-rose-900 block font-extrabold">⚠️ Stock Shortage Alert Before Bake Dates:</span>
+            <ul class="list-disc list-inside space-y-1">
+              ${shortages.map(s => `<li><strong>${escHtml(s.name)}:</strong> Need ${s.needed}${s.unit}, only ${s.onHand}${s.unit} in stock (<span class="underline">Short by ${s.shortBy}${s.unit}</span>)</li>`).join('')}
+            </ul>
+          </div>
+        `;
+      } else {
+        htmlOut += `
+          <div class="bg-emerald-100 border border-emerald-300 rounded-xl p-2.5 text-emerald-950 font-bold">
+            ✅ You currently have enough raw stock on hand to fulfill all pending pre-orders!
+          </div>
+        `;
+      }
+
+      htmlOut += `
+        <details class="cursor-pointer pt-1">
+          <summary class="font-bold text-amber-950">View all ${Object.keys(reqMap).length} total ingredients needed for pending orders</summary>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2 font-medium">
+            ${Object.values(reqMap).map(r => `<div class="bg-white p-2 rounded border border-amber-200"><strong>${escHtml(r.name)}:</strong> ${r.qty}${r.unit}</div>`).join('')}
+          </div>
+        </details>
+      `;
+
+      summaryDiv.innerHTML = htmlOut;
+    }
+
+    function renderPreordersView() {
+      ensureInvoicesData();
+      populatePreorderRecipeSelect();
+      renderPreorderForecast();
+
+      const container = document.getElementById('preordersListContainer');
+      if (!container) return;
+
+      const list = invoicesData.preorders || [];
+      if (!list.length) {
+        container.innerHTML = '<div class="p-6 text-center text-stone-400 italic border border-stone-200 rounded-xl bg-white">No pre-orders recorded yet. Use the form above to reserve a bake.</div>';
+        return;
+      }
+
+      // Sort by bakeDate ascending
+      const sorted = [...list].sort((a, b) => (a.bakeDate || '').localeCompare(b.bakeDate || ''));
+
+      container.innerHTML = sorted.map(po => {
+        const bakeFormatted = formatDateUK(po.bakeDate);
+        const neededFormatted = formatDateUK(po.neededDate);
+        const statusBadge = po.status === 'invoiced'
+          ? '<span class="bg-stone-200 text-stone-700 px-2 py-0.5 rounded font-extrabold text-[10px]">INVOICED</span>'
+          : '<span class="bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded font-extrabold text-[10px]">PENDING BAKE</span>';
+
+        return `
+          <div class="p-4 rounded-xl border border-stone-200 bg-white flex flex-wrap justify-between items-center gap-3 shadow-2xs">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-extrabold text-stone-900 text-sm">${escHtml(po.recipeLabel)}</span>
+                <span class="text-xs font-bold text-amber-900">(${po.qty}×)</span>
+                <span class="font-bold text-stone-700">👤 ${escHtml(po.customerName)}</span>
+                ${statusBadge}
+              </div>
+              <div class="text-stone-600 text-[11px] flex flex-wrap gap-3">
+                <span>🔥 <strong>Target Bake Date:</strong> ${bakeFormatted}</span>
+                <span>📦 <strong>Event/Needed Date:</strong> ${neededFormatted}</span>
+                <span>💰 <strong>Agreed Price:</strong> ${formatGBP(po.agreedPrice)}${po.depositPaid > 0 ? ' (Deposit: ' + formatGBP(po.depositPaid) + ')' : ''}</span>
+              </div>
+              ${po.notes ? `<p class="text-stone-500 italic text-[11px]">Note: ${escHtml(po.notes)}</p>` : ''}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              ${po.status !== 'invoiced' ? `
+                <button type="button" onclick="convertPreorderToInvoice('${escAttr(po.id)}')" class="bg-amber-700 hover:bg-amber-600 text-white px-3.5 py-1.5 rounded-lg font-bold shadow text-xs">
+                  🧾 Make Invoice
+                </button>
+              ` : ''}
+              <button type="button" onclick="deletePreorder('${escAttr(po.id)}')" class="text-rose-700 hover:text-rose-900 font-bold px-2 py-1 text-xs">
+                ✕ Delete
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addCustomerFromManager() {
+      ensureInvoicesData();
+      const name = (document.getElementById('custMgrName')?.value || '').trim();
+      if (!name) return alert('Please enter a customer name.');
+      const email = (document.getElementById('custMgrEmail')?.value || '').trim();
+      const phone = (document.getElementById('custMgrPhone')?.value || '').trim();
+      const address = (document.getElementById('custMgrAddress')?.value || '').trim();
+
+      invoicesData.customers.push({
+        id: 'cust_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        name, email, phone, address
+      });
+      document.getElementById('custMgrName').value = '';
+      document.getElementById('custMgrEmail').value = '';
+      document.getElementById('custMgrPhone').value = '';
+      document.getElementById('custMgrAddress').value = '';
+      syncToFirebase();
+      renderCustomersTable();
+      populateInvoiceCustomerSelect();
+    }
+
+    function deleteCustomerById(custId) {
+      ensureInvoicesData();
+      if (!confirm('Remove this customer from your saved list?')) return;
+      invoicesData.customers = invoicesData.customers.filter(c => c.id !== custId);
+      syncToFirebase();
+      renderCustomersTable();
+      populateInvoiceCustomerSelect();
+    }
+
+    function renderCustomersTable() {
+      ensureInvoicesData();
+      const tbody = document.getElementById('invCustomersTableBody');
+      if (!tbody) return;
+      if (!invoicesData.customers.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-stone-400 italic">No customers saved yet. Add one above or right inside Create Invoice.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = invoicesData.customers.map(c => `
+        <tr>
+          <td class="p-2.5 font-bold text-stone-900">${escHtml(c.name)}</td>
+          <td class="p-2.5 text-stone-600">${escHtml(c.email || '—')}</td>
+          <td class="p-2.5 text-stone-600">${escHtml(c.phone || '—')}</td>
+          <td class="p-2.5 text-stone-600">${escHtml(c.address || '—')}</td>
+          <td class="p-2.5 text-right">
+            <button type="button" onclick="deleteCustomerById('${escAttr(c.id)}')" class="text-rose-700 hover:text-rose-900 font-bold px-2 py-1">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderInvoiceStatusList(status) {
+      ensureInvoicesData();
+      const containerId = status === 'paid' ? 'invPaidList' : 'invOutstandingList';
+      const totalPillId = status === 'paid' ? 'invPaidTotalPill' : 'invOutstandingTotalPill';
+      const container = document.getElementById(containerId);
+      const pill = document.getElementById(totalPillId);
+      if (!container) return;
+
+      const list = invoicesData.invoices.filter(i => {
+        if (status === 'outstanding') return i.status === 'outstanding' || i.status === 'part-paid';
+        return i.status === status;
+      });
+      const sum = list.reduce((acc, item) => acc + (status === 'outstanding' ? (Number(item.balanceDue ?? item.total) || 0) : (Number(item.total) || 0)), 0);
+      if (pill) {
+        pill.textContent = status === 'paid' ? `Paid Total: ${formatGBP(sum)}` : `Outstanding Balance: ${formatGBP(sum)}`;
+      }
+
+      if (!list.length) {
+        container.innerHTML = `<div class="p-6 text-center text-stone-400 italic border border-stone-200 rounded-xl bg-stone-50">No ${status} invoices yet.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(inv => {
+        const itemsText = (inv.items || []).map(it => `${it.qty}× ${it.desc}${it.deductTarget && it.deductTarget !== 'none' ? ' (deducted ' + it.deductTarget + ')' : ''}`).join(', ');
+        const isPart = inv.status === 'part-paid';
+        const statusBadge = isPart
+          ? `<span class="bg-amber-100 text-amber-950 border border-amber-300 px-2 py-0.5 rounded font-extrabold text-[10px]">PART-PAID (Deposit: ${formatGBP(inv.depositPaid)})</span>`
+          : (inv.status === 'paid' ? '<span class="bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded font-extrabold text-[10px]">PAID</span>' : '<span class="bg-rose-100 text-rose-900 border border-rose-300 px-2 py-0.5 rounded font-extrabold text-[10px]">UNPAID</span>');
+
+        return `
+          <div class="p-4 rounded-xl border border-stone-200 bg-white flex flex-wrap justify-between items-center gap-3 shadow-2xs">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-extrabold text-stone-900 text-sm">${escHtml(inv.invoiceNum)}</span>
+                <span class="font-bold text-amber-900">${escHtml(inv.customerName)}</span>
+                ${statusBadge}
+                <span class="text-[11px] text-stone-500">Issued: ${escHtml(formatDateUK(inv.issueDate))}${inv.paidDate ? ' • Paid: ' + escHtml(formatDateUK(inv.paidDate)) : ''}</span>
+              </div>
+              <p class="text-stone-600 text-xs">${escHtml(itemsText)}${inv.deliveryFee > 0 ? ' + Delivery ' + formatGBP(inv.deliveryFee) : ''}</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="text-right mr-1">
+                <span class="text-base font-extrabold text-stone-900 block">${formatGBP(inv.total)}</span>
+                ${isPart ? `<span class="text-[11px] font-bold text-emerald-700 block">Due: ${formatGBP(inv.balanceDue)}</span>` : ''}
+              </div>
+              <button type="button" onclick="printSavedInvoiceById('${escAttr(inv.id)}')" class="bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 px-3 py-1.5 rounded-lg font-bold">🖨️ PDF</button>
+              ${status === 'outstanding'
+                ? `
+                  ${!isPart ? `<button type="button" onclick="recordInvoiceDepositPayment('${escAttr(inv.id)}')" class="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 px-2.5 py-1.5 rounded-lg font-bold">💳 Deposit</button>` : ''}
+                  <button type="button" onclick="markInvoiceAsPaid('${escAttr(inv.id)}')" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3.5 py-1.5 rounded-lg font-bold shadow">✅ Settle Full</button>
+                `
+                : `<button type="button" onclick="reopenInvoiceToOutstanding('${escAttr(inv.id)}')" class="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 px-3 py-1.5 rounded-lg font-bold">↩ Unpaid</button>`
+              }
+              <button type="button" onclick="deleteSavedInvoice('${escAttr(inv.id)}')" class="text-rose-700 hover:text-rose-900 font-bold px-2 py-1.5">✕</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderInvoicing() {
+      ensureInvoicesData();
+      initDraftInvoiceFormIfEmpty();
+      populateInvoiceCustomerSelect();
+      renderInvoiceLinesTable();
+      renderInvoiceStatusList('outstanding');
+      renderInvoiceStatusList('paid');
+      renderCustomersTable();
+      renderPreordersView();
+
+      const outCnt = invoicesData.invoices.filter(i => i.status === 'outstanding' || i.status === 'part-paid').length;
+      const paidCnt = invoicesData.invoices.filter(i => i.status === 'paid').length;
+      const poCnt = (invoicesData.preorders || []).filter(p => p.status === 'pending').length;
+
+      const outBadge = document.getElementById('invOutstandingBadgeCount');
+      const paidBadge = document.getElementById('invPaidBadgeCount');
+      const poBadge = document.getElementById('invPreorderBadgeCount');
+      if (outBadge) outBadge.textContent = String(outCnt);
+      if (paidBadge) paidBadge.textContent = String(paidCnt);
+      if (poBadge) poBadge.textContent = String(poCnt);
+    }
+  ter) {
             el.classList.add('active');
             el.classList.remove('text-stone-700', 'hover:bg-white');
           } else {
