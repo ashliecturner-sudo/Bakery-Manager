@@ -1057,33 +1057,46 @@
               <span class="text-[11px] text-stone-500">Links recipe formulas to your schedule</span>
             </div>
 
+            <!-- CUSTOMER & STEP-BY-STEP RECIPE PICKER -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
                 <label for="poCustomerSelect" class="block font-bold text-stone-700 mb-1">Customer</label>
                 <select id="poCustomerSelect" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold"></select>
               </div>
               <div>
-                <label for="poRecipeSelect" class="block font-bold text-stone-700 mb-1">Recipe / Item</label>
-                <select id="poRecipeSelect" onchange="onPoRecipeChanged()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold"></select>
+                <label for="poRecipeSelect" class="block font-bold text-stone-700 mb-1">1. Main Recipe / Item</label>
+                <select id="poRecipeSelect" onchange="onPoRecipeSelected()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold"></select>
               </div>
+              <div>
+                <label for="poFlavourSelect" class="block font-bold text-stone-700 mb-1">2. Flavour / Style</label>
+                <select id="poFlavourSelect" onchange="onPoFlavourSelected()" class="w-full border border-amber-300 rounded-lg p-2 bg-amber-50 font-bold text-amber-950"></select>
+              </div>
+              <div>
+                <label for="poTinSelect" class="block font-bold text-stone-700 mb-1">3. Tin Size</label>
+                <select id="poTinSelect" onchange="onPoTinSelected()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold"></select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label for="poQuantityInput" class="block font-bold text-stone-700 mb-1">Quantity (Bakes / Tins)</label>
-                <input type="number" id="poQuantityInput" min="1" step="1" value="1" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+                <input type="number" id="poQuantityInput" min="1" step="1" value="1" oninput="recalcPoAgreedPrice()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
               </div>
               <div>
-                <label for="poAgreedPriceInput" class="block font-bold text-stone-700 mb-1">Agreed Price (£)</label>
-                <input type="number" step="0.01" min="0" id="poAgreedPriceInput" placeholder="0.00" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+                <label for="poAgreedPriceInput" class="block font-bold text-stone-700 mb-1">Agreed Total Price (£)</label>
+                <input type="number" step="0.01" min="0" id="poAgreedPriceInput" placeholder="0.00" class="w-full border border-emerald-300 rounded-lg p-2 bg-emerald-50/50 font-bold text-stone-900">
               </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label for="poBakeDateInput" class="block font-bold text-stone-700 mb-1">Target Bake Date (When to Bake)</label>
-                <input type="date" id="poBakeDateInput" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+                <input type="date" id="poBakeDateInput" onchange="onPoBakeDateChanged()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
               </div>
               <div>
-                <label for="poNeededDateInput" class="block font-bold text-stone-700 mb-1">Needed Date (Customer Collection / Event)</label>
-                <input type="date" id="poNeededDateInput" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+                <label for="poNeededDateInput" class="block font-bold text-stone-700 mb-1">Needed Date (Collection / Event)</label>
+                <input type="date" id="poNeededDateInput" onchange="validatePoNeededDate()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold">
+                <span id="poDateErrorHint" class="hidden text-[11px] font-bold text-rose-600 mt-1 block">⚠️ Needed date cannot be before bake date!</span>
               </div>
               <div>
                 <label for="poDepositInput" class="block font-bold text-stone-700 mb-1">Deposit Paid (£)</label>
@@ -2631,12 +2644,16 @@ Cool completely before slicing.</textarea>
           }
 
           if (cloudData.invoicesData) {
+            const rawPo = cloudData.invoicesData.preorders;
+            const parsedPreorders = Array.isArray(rawPo) ? rawPo : (rawPo && typeof rawPo === 'object' ? Object.values(rawPo) : []);
             invoicesData = {
-              nextNumber: Number(cloudData.invoicesData.nextNumber) || 1,
-              prefix: cloudData.invoicesData.prefix || 'INV-',
-              customers: Array.isArray(cloudData.invoicesData.customers) ? cloudData.invoicesData.customers : [],
-              invoices: Array.isArray(cloudData.invoicesData.invoices) ? cloudData.invoicesData.invoices : []
+              nextNumber: Number(cloudData.invoicesData.nextNumber) || 72,
+              prefix: cloudData.invoicesData.prefix || 'Invoice ',
+              customers: Array.isArray(cloudData.invoicesData.customers) ? cloudData.invoicesData.customers : (cloudData.invoicesData.customers && typeof cloudData.invoicesData.customers === 'object' ? Object.values(cloudData.invoicesData.customers) : []),
+              invoices: Array.isArray(cloudData.invoicesData.invoices) ? cloudData.invoicesData.invoices : (cloudData.invoicesData.invoices && typeof cloudData.invoicesData.invoices === 'object' ? Object.values(cloudData.invoicesData.invoices) : []),
+              preorders: parsedPreorders
             };
+            if (invoicesData.nextNumber < 72) invoicesData.nextNumber = 72;
           }
           if (cloudData.accountsData) {
             accountsData = cloudData.accountsData;
@@ -3441,12 +3458,13 @@ Cool completely before slicing.</textarea>
       if (isRemoteUpdate || !bakeryRef) return;
       try {
         const safeRecipes = sanitizeObjectForFirebase(recipes);
+        const safeInvoicesData = sanitizeObjectForFirebase(invoicesData);
         bakeryRef.set({
           inventory: inventory,
           bakedStock: bakedStock,
           recipes: safeRecipes,
           accountsData: accountsData,
-          invoicesData: invoicesData,
+          invoicesData: safeInvoicesData,
           bakeLogs: Array.isArray(window.bakeLogs) ? window.bakeLogs : [],
           ehoData: ehoData,
           lastUpdated: new Date().toISOString()
@@ -11186,20 +11204,120 @@ Click OK to confirm.`;
     // PRE-ORDERS & STOCK FORECASTER ENGINE
     // ----------------------------------------------------
     function populatePreorderRecipeSelect() {
-      const sel = document.getElementById('poRecipeSelect');
-      if (!sel) return;
-      const presets = getRecipePresetOptions();
-      sel.innerHTML = '<option value="">-- Select Recipe / Tin --</option>' +
-        presets.map(p => `<option value="${escAttr(p.key)}" data-price="${p.price}">${escHtml(p.label)}</option>`).join('');
+      const rSel = document.getElementById('poRecipeSelect');
+      if (!rSel) return;
+      const curVal = rSel.value;
+      rSel.innerHTML = '<option value="">-- Choose Recipe --</option>' +
+        (recipes || []).map((r, i) => `<option value="${i}">${escHtml(r.name)}</option>`).join('');
+      if (curVal && (recipes || [])[curVal]) {
+        rSel.value = curVal;
+      }
+      populatePreorderFlavours();
     }
 
-    function onPoRecipeChanged() {
-      const sel = document.getElementById('poRecipeSelect');
+    function onPoRecipeSelected() {
+      populatePreorderFlavours();
+    }
+
+    function populatePreorderFlavours() {
+      const rSel = document.getElementById('poRecipeSelect');
+      const fSel = document.getElementById('poFlavourSelect');
+      const tSel = document.getElementById('poTinSelect');
+      if (!fSel) return;
+
+      const rIdx = parseInt(rSel?.value);
+      const rec = (recipes || [])[rIdx];
+      if (!rec) {
+        fSel.innerHTML = '<option value="">-- Select recipe first --</option>';
+        if (tSel) tSel.innerHTML = '<option value="">-- Select recipe first --</option>';
+        return;
+      }
+
+      const flavours = Array.isArray(rec.flavours) && rec.flavours.length > 0 ? rec.flavours : [{ name: 'Plain / Base' }];
+      fSel.innerHTML = flavours.map((f, i) => `<option value="${i}">${escHtml(f.name)}</option>`).join('');
+
+      populatePreorderTins();
+    }
+
+    function onPoFlavourSelected() {
+      recalcPoAgreedPrice();
+    }
+
+    function populatePreorderTins() {
+      const rSel = document.getElementById('poRecipeSelect');
+      const tSel = document.getElementById('poTinSelect');
+      if (!tSel) return;
+
+      const rIdx = parseInt(rSel?.value);
+      const rec = (recipes || [])[rIdx];
+      if (!rec) {
+        tSel.innerHTML = '<option value="">-- Select recipe first --</option>';
+        return;
+      }
+
+      const tins = Array.isArray(rec.tinSizes) && rec.tinSizes.length > 0 ? rec.tinSizes : [{ name: 'Standard' }];
+      tSel.innerHTML = tins.map((t, i) => `<option value="${i}">${escHtml(t.name)}</option>`).join('');
+
+      recalcPoAgreedPrice();
+    }
+
+    function onPoTinSelected() {
+      recalcPoAgreedPrice();
+    }
+
+    function recalcPoAgreedPrice() {
+      const rSel = document.getElementById('poRecipeSelect');
+      const fSel = document.getElementById('poFlavourSelect');
+      const tSel = document.getElementById('poTinSelect');
       const priceInp = document.getElementById('poAgreedPriceInput');
-      if (!sel || !priceInp) return;
-      const opt = sel.options[sel.selectedIndex];
-      if (opt && opt.dataset.price) {
-        priceInp.value = parseFloat(opt.dataset.price).toFixed(2);
+      const qtyInp = document.getElementById('poQuantityInput');
+      if (!rSel || !priceInp) return;
+
+      const rIdx = parseInt(rSel.value);
+      const rec = (recipes || [])[rIdx];
+      if (!rec) return;
+
+      const fIdx = Math.max(0, parseInt(fSel?.value) || 0);
+      const tIdx = Math.max(0, parseInt(tSel?.value) || 0);
+      const qty = Math.max(1, parseInt(qtyInp?.value) || 1);
+
+      const f = Array.isArray(rec.flavours) ? rec.flavours[fIdx] : null;
+      const calcPrice = computeRecipeSuggestedSellPrice(rec, tIdx, fIdx);
+      const unitPrice = (f && Number(f.actualSalePrice) > 0) ? Number(f.actualSalePrice) : (Number(rec.actualSalePrice) > 0 ? Number(rec.actualSalePrice) : calcPrice);
+
+      priceInp.value = (unitPrice * qty).toFixed(2);
+    }
+
+    function onPoBakeDateChanged() {
+      const bakeDateInp = document.getElementById('poBakeDateInput');
+      const neededDateInp = document.getElementById('poNeededDateInput');
+      if (!bakeDateInp || !neededDateInp) return;
+
+      const bakeVal = bakeDateInp.value;
+      if (bakeVal) {
+        // Enforce calendar constraint: Needed date CANNOT be before bake date
+        neededDateInp.min = bakeVal;
+        if (neededDateInp.value && neededDateInp.value < bakeVal) {
+          neededDateInp.value = bakeVal;
+        }
+      }
+      validatePoNeededDate();
+    }
+
+    function validatePoNeededDate() {
+      const bakeDateInp = document.getElementById('poBakeDateInput');
+      const neededDateInp = document.getElementById('poNeededDateInput');
+      const errHint = document.getElementById('poDateErrorHint');
+
+      if (!bakeDateInp || !neededDateInp) return true;
+      if (bakeDateInp.value && neededDateInp.value && neededDateInp.value < bakeDateInp.value) {
+        if (errHint) errHint.classList.remove('hidden');
+        neededDateInp.classList.add('border-rose-500', 'bg-rose-50');
+        return false;
+      } else {
+        if (errHint) errHint.classList.add('hidden');
+        neededDateInp.classList.remove('border-rose-500', 'bg-rose-50');
+        return true;
       }
     }
 
@@ -11207,7 +11325,21 @@ Click OK to confirm.`;
       ensureInvoicesData();
       const custId = document.getElementById('poCustomerSelect')?.value;
       const cust = invoicesData.customers.find(c => c.id === custId);
-      const recKey = document.getElementById('poRecipeSelect')?.value;
+
+      const rSel = document.getElementById('poRecipeSelect');
+      const fSel = document.getElementById('poFlavourSelect');
+      const tSel = document.getElementById('poTinSelect');
+
+      if (!rSel || rSel.value === '') return alert('Please select a main recipe item.');
+      const rIdx = parseInt(rSel.value);
+      const rec = (recipes || [])[rIdx];
+      if (!rec) return alert('Recipe not found. Please select a valid recipe.');
+
+      const fIdx = Math.max(0, parseInt(fSel?.value) || 0);
+      const tIdx = Math.max(0, parseInt(tSel?.value) || 0);
+      const flav = Array.isArray(rec.flavours) && rec.flavours[fIdx] ? rec.flavours[fIdx] : { name: 'Plain / Base' };
+      const tin = Array.isArray(rec.tinSizes) && rec.tinSizes[tIdx] ? rec.tinSizes[tIdx] : { name: 'Standard' };
+
       const qty = Math.max(1, parseInt(document.getElementById('poQuantityInput')?.value) || 1);
       const bakeDate = document.getElementById('poBakeDateInput')?.value;
       const neededDate = document.getElementById('poNeededDateInput')?.value;
@@ -11215,35 +11347,42 @@ Click OK to confirm.`;
       const deposit = parseFloat(document.getElementById('poDepositInput')?.value) || 0;
       const notes = (document.getElementById('poNotesInput')?.value || '').trim();
 
-      if (!recKey) return alert('Please select a recipe for this pre-order.');
       if (!bakeDate) return alert('Please select a target bake date.');
+      if (neededDate && neededDate < bakeDate) {
+        return alert('The collection/delivery date cannot be earlier than the target bake date.');
+      }
 
-      const presets = getRecipePresetOptions();
-      const picked = presets.find(p => p.key === recKey);
+      const recLabel = `${rec.name} — ${flav.name} (${tin.name})`;
+      const recKey = `rec:${rIdx}|${fIdx}|${tIdx}`;
 
       const po = {
         id: 'po_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
         customerId: cust ? cust.id : '',
-        customerName: cust ? cust.name : 'Direct Customer',
+        customerName: cust ? cust.name : (document.getElementById('poCustomerSelect')?.options[document.getElementById('poCustomerSelect')?.selectedIndex]?.text || 'Direct Customer'),
         recipeKey: recKey,
-        recipeLabel: picked ? picked.label : 'Custom Bake',
-        rIdx: picked ? picked.rIdx : 0,
-        fIdx: picked ? picked.fIdx : 0,
-        tIdx: picked ? picked.tIdx : 0,
+        recipeLabel: recLabel,
+        recipeName: rec.name,
+        flavourName: flav.name,
+        tinName: tin.name,
+        rIdx,
+        fIdx,
+        tIdx,
         qty,
         bakeDate,
-        neededDate,
+        neededDate: neededDate || bakeDate,
         agreedPrice: price,
         depositPaid: deposit,
         notes,
         status: 'pending' // pending | baked | invoiced
       };
 
+      if (!Array.isArray(invoicesData.preorders)) invoicesData.preorders = [];
       invoicesData.preorders.push(po);
+
       document.getElementById('poNotesInput').value = '';
       syncToFirebase();
       renderPreordersView();
-      alert('Pre-order saved! Ingredients required are now added to your stock forecast.');
+      alert('Pre-order saved! Ingredients required are now visible in the stock forecast.');
     }
 
     function deletePreorder(id) {
