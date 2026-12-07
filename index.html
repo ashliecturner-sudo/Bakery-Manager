@@ -952,22 +952,35 @@
             </div>
           </div>
 
-          <!-- DELIVERY FEE, NOTES & TOTALS -->
+          <!-- DELIVERY ZONES, FEE, NOTES & TOTALS -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
             <div class="bg-stone-50 border border-stone-200 rounded-2xl p-4 space-y-3">
+              <!-- DELIVERY ZONE SELECTOR & ADD ZONE -->
+              <div class="bg-amber-50/80 border border-amber-200 rounded-xl p-3 space-y-2">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                  <label for="invDeliveryZoneSelect" class="font-extrabold text-amber-950 uppercase tracking-wider text-[11px]">🚚 Delivery Zone (Auto-Allocated by Postcode)</label>
+                  <button type="button" onclick="openAddDeliveryZonePrompt()" class="bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 px-2.5 py-1 rounded-lg font-bold text-[11px] transition">
+                    + Add Zone
+                  </button>
+                </div>
+                <select id="invDeliveryZoneSelect" onchange="onDeliveryZoneManualChanged()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-bold text-stone-900 outline-none focus:ring-2 focus:ring-amber-500"></select>
+                <div id="invDeliveryZoneStatus" class="text-[11px] text-amber-900 font-medium">Select a customer or zone to calculate delivery.</div>
+              </div>
+
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label for="invDeliveryFeeInput" class="block font-bold text-stone-700 mb-1">Delivery Fee (£)</label>
-                  <input type="number" step="0.01" min="0" id="invDeliveryFeeInput" value="0.00" oninput="recalcInvoiceDraftTotals()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-extrabold outline-none focus:ring-2 focus:ring-amber-500">
+                  <input type="number" step="0.01" min="0" id="invDeliveryFeeInput" value="0.00" oninput="onDeliveryFeeManualInput()" class="w-full border border-stone-300 rounded-lg p-2 bg-white font-extrabold outline-none focus:ring-2 focus:ring-amber-500">
                 </div>
                 <div>
                   <label for="invDepositPaidInput" class="block font-bold text-stone-700 mb-1">Deposit Paid (£) <span class="text-stone-400 font-normal">(Optional)</span></label>
                   <input type="number" step="0.01" min="0" id="invDepositPaidInput" value="0.00" oninput="recalcInvoiceDraftTotals()" placeholder="0.00" class="w-full border border-amber-300 rounded-lg p-2 bg-amber-50/50 font-extrabold text-amber-950 outline-none focus:ring-2 focus:ring-amber-500">
                 </div>
               </div>
+
               <div>
                 <label for="invNotesInput" class="block font-bold text-stone-700 mb-1">Payment / Order Notes (Appears on PDF)</label>
-                <textarea id="invNotesInput" rows="2" placeholder="e.g. Bank transfer / cash on collection. Thank you for supporting Ashlie Bakes Cakes!" class="w-full border border-stone-300 rounded-lg p-2.5 bg-white font-medium outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+                <textarea id="invNotesInput" rows="2" placeholder="Payment terms: 7 days from delivery. Bank details & order notes appear on PDF." class="w-full border border-stone-300 rounded-lg p-2.5 bg-white font-medium outline-none focus:ring-2 focus:ring-amber-500"></textarea>
               </div>
             </div>
 
@@ -10692,6 +10705,8 @@ Cool completely before slicing.</textarea>
         cust.address ? `📍 ${escHtml(cust.address)}` : ''
       ].filter(Boolean);
       box.innerHTML = parts.join(' • ');
+      populateDeliveryZoneSelect('auto');
+      applyDeliveryZoneForActiveCustomerAndDraft(true);
     }
 
     function toggleQuickAddCustomerBox() {
@@ -10778,16 +10793,21 @@ Cool completely before slicing.</textarea>
       const tbody = document.getElementById('invLineItemsBody');
       if (!tbody) return;
 
-      const bakedOpts = (bakedStock || []).map(b =>
-        `<option value="baked:${escAttr(b.id)}">🍰 [Baked Stock] ${escHtml(b.name)} (☀️${b.fresh} | ❄️${b.frozen})</option>`
-      ).join('');
-
       const presets = getRecipePresetOptions();
-      const recipeOpts = presets.map(p =>
-        `<option value="${escAttr(p.key)}">📖 [Recipe] ${escHtml(p.label)}</option>`
-      ).join('');
 
       tbody.innerHTML = draftInvoiceLines.map(line => {
+        const currentPickedVal = line.recipeKey || (line.bakedStockId ? ('baked:' + line.bakedStockId) : '');
+        const bakedOpts = (bakedStock || []).map(b => {
+          const valStr = 'baked:' + b.id;
+          const isSel = currentPickedVal === valStr ? ' selected' : '';
+          return `<option value="${escAttr(valStr)}"${isSel}>🍰 [Baked Stock] ${escHtml(b.name)} (☀️${b.fresh} | ❄️${b.frozen})</option>`;
+        }).join('');
+
+        const recipeOpts = presets.map(p => {
+          const isSel = currentPickedVal === p.key ? ' selected' : '';
+          return `<option value="${escAttr(p.key)}"${isSel}>📖 [Recipe] ${escHtml(p.label)}</option>`;
+        }).join('');
+
         const lineTotal = (Number(line.qty) || 0) * (Number(line.unitPrice) || 0);
 
         // Deduct selector
@@ -10803,7 +10823,7 @@ Cool completely before slicing.</textarea>
           <tr>
             <td class="p-2">
               <select onchange="onInvoiceLineItemPicked('${escAttr(line.id)}', this.value)" class="w-full border border-stone-300 rounded-lg p-1.5 bg-stone-50 font-bold text-xs">
-                <option value="">-- Choose Item / Recipe --</option>
+                <option value=""${!currentPickedVal ? ' selected' : ''}>-- Choose Item / Recipe --</option>
                 <optgroup label="🍰 Baked Stock (Live Hand)">${bakedOpts}</optgroup>
                 <optgroup label="📖 Recipes & Costings">${recipeOpts}</optgroup>
               </select>
@@ -10849,8 +10869,221 @@ Cool completely before slicing.</textarea>
       recalcInvoiceDraftTotals();
     }
 
+    
+    const DEFAULT_DELIVERY_ZONES = [
+      {
+        id: 'zone_1',
+        name: 'Zone 1 — Ryde & Local to Bembridge',
+        fee: 3.50,
+        freeThreshold: 50.00,
+        prefixes: ['PO33', 'PO35'],
+        keywords: ['ryde', 'bembridge', 'st helens', 'seaview', 'nettlestone', 'ashey', 'brading', 'wroxall', 'havenstreet']
+      },
+      {
+        id: 'zone_2',
+        name: 'Zone 2 — Ventnor, Central IoW & South Wight',
+        fee: 5.50,
+        freeThreshold: 80.00,
+        prefixes: ['PO30', 'PO31', 'PO32', 'PO36', 'PO37', 'PO38'],
+        keywords: ['ventnor', 'newport', 'sandown', 'shanklin', 'cowes', 'east cowes', 'south wight', 'central']
+      },
+      {
+        id: 'zone_3',
+        name: 'Zone 3 — Blackgang Chine & West Wight',
+        fee: 8.50,
+        freeThreshold: 110.00,
+        prefixes: ['PO39', 'PO40', 'PO41'],
+        keywords: ['blackgang', 'chine', 'west wight', 'freshwater', 'totland', 'calbourne', 'niton', 'chale', 'shorwell']
+      }
+    ];
+
+    let manualDeliveryFeeOverride = false;
+
+    function ensureDeliveryZones() {
+      ensureInvoicesData();
+      if (!Array.isArray(invoicesData.deliveryZones) || !invoicesData.deliveryZones.length) {
+        invoicesData.deliveryZones = JSON.parse(JSON.stringify(DEFAULT_DELIVERY_ZONES));
+      }
+    }
+
+    function populateDeliveryZoneSelect(selectedId) {
+      ensureDeliveryZones();
+      const sel = document.getElementById('invDeliveryZoneSelect');
+      if (!sel) return;
+      const prev = selectedId || sel.value || 'auto';
+      sel.innerHTML =
+        `<option value="auto">✨ Auto-Detect from Customer Postcode</option>` +
+        `<option value="collection">🏪 Customer Collection / No Delivery (£0.00)</option>` +
+        invoicesData.deliveryZones.map(z =>
+          `<option value="${escAttr(z.id)}">${escHtml(z.name)} (${formatGBP(z.fee)} • Free over ${formatGBP(z.freeThreshold)})</option>`
+        ).join('');
+      if ([...sel.options].some(o => o.value === prev)) {
+        sel.value = prev;
+      } else {
+        sel.value = 'auto';
+      }
+    }
+
+    function extractPostcodePrefix(addressText) {
+      const txt = String(addressText || '').toUpperCase();
+      // Match UK postcode outward code e.g. PO33 4LQ, PO35 5AH
+      const pcMatch = txt.match(/\b([A-Z]{1,2}\d{1,2}[A-Z]?)\s*\d[A-Z]{2}\b/);
+      if (pcMatch && pcMatch[1]) return pcMatch[1];
+      const outMatch = txt.match(/\b(PO\d{2})\b/);
+      return outMatch ? outMatch[1] : '';
+    }
+
+    function detectDeliveryZoneForCustomer(cust) {
+      ensureDeliveryZones();
+      if (!cust) return null;
+      const addr = String(cust.address || '').toLowerCase();
+      const prefix = extractPostcodePrefix(cust.address || '');
+
+      // Check postcode prefix match first across zones
+      for (const z of invoicesData.deliveryZones) {
+        const prefs = Array.isArray(z.prefixes) ? z.prefixes.map(p => String(p).toUpperCase().trim()) : [];
+        if (prefix && prefs.some(p => prefix === p || prefix.startsWith(p))) {
+          // If PO33 and explicitly Ryde/Ashey/Bembridge local vs central/south, check keywords if present
+          return z;
+        }
+      }
+
+      // Check location keywords in address
+      for (const z of invoicesData.deliveryZones) {
+        const kws = Array.isArray(z.keywords) ? z.keywords.map(k => String(k).toLowerCase().trim()) : [];
+        if (kws.some(k => k && addr.includes(k))) {
+          return z;
+        }
+      }
+
+      return null;
+    }
+
+    function applyDeliveryZoneForActiveCustomerAndDraft(resetManualOverride) {
+      ensureDeliveryZones();
+      if (resetManualOverride) manualDeliveryFeeOverride = false;
+
+      const sel = document.getElementById('invDeliveryZoneSelect');
+      const feeInp = document.getElementById('invDeliveryFeeInput');
+      const statusEl = document.getElementById('invDeliveryZoneStatus');
+      if (!sel || !feeInp) return;
+
+      const subtotal = draftInvoiceLines.reduce((sum, l) => sum + ((Number(l.qty) || 0) * (Number(l.unitPrice) || 0)), 0);
+      const custId = document.getElementById('invCustomerSelect')?.value || '';
+      const cust = invoicesData.customers.find(c => c.id === custId);
+
+      let chosenZone = null;
+      let mode = sel.value || 'auto';
+
+      if (mode === 'collection') {
+        if (!manualDeliveryFeeOverride) feeInp.value = '0.00';
+        if (statusEl) statusEl.textContent = 'Customer collection / no delivery fee (£0.00).';
+        recalcInvoiceDraftTotals();
+        return;
+      }
+
+      if (mode === 'auto') {
+        chosenZone = detectDeliveryZoneForCustomer(cust);
+        if (!chosenZone && invoicesData.deliveryZones.length) {
+          chosenZone = invoicesData.deliveryZones[0];
+        }
+      } else {
+        chosenZone = invoicesData.deliveryZones.find(z => z.id === mode) || null;
+      }
+
+      if (!chosenZone) {
+        if (!manualDeliveryFeeOverride) feeInp.value = '0.00';
+        if (statusEl) statusEl.textContent = 'No matching zone found — set fee manually or add a zone.';
+        recalcInvoiceDraftTotals();
+        return;
+      }
+
+      const threshold = Number(chosenZone.freeThreshold) || 0;
+      const baseFee = Number(chosenZone.fee) || 0;
+      const qualifiesFree = threshold > 0 && subtotal >= threshold;
+      const finalFee = qualifiesFree ? 0 : baseFee;
+
+      if (!manualDeliveryFeeOverride) {
+        feeInp.value = finalFee.toFixed(2);
+      }
+
+      if (statusEl) {
+        const pc = extractPostcodePrefix(cust?.address || '');
+        const pcPart = pc ? `Postcode ${pc} → ` : '';
+        if (qualifiesFree) {
+          statusEl.innerHTML = `<span class="text-emerald-700 font-extrabold">✅ Free Delivery unlocked!</span> ${pcPart}<strong>${escHtml(chosenZone.name)}</strong> (Subtotal ${formatGBP(subtotal)} is over ${formatGBP(threshold)}).`;
+        } else {
+          statusEl.innerHTML = `${pcPart}<strong>${escHtml(chosenZone.name)}</strong>: ${formatGBP(baseFee)} <span class="text-stone-500">(Free delivery over ${formatGBP(threshold)})</span>`;
+        }
+      }
+
+      recalcInvoiceDraftTotals();
+    }
+
+    function onDeliveryZoneManualChanged() {
+      manualDeliveryFeeOverride = false;
+      applyDeliveryZoneForActiveCustomerAndDraft(false);
+    }
+
+    function onDeliveryFeeManualInput() {
+      manualDeliveryFeeOverride = true;
+      recalcInvoiceDraftTotals();
+    }
+
+    function openAddDeliveryZonePrompt() {
+      ensureDeliveryZones();
+      const name = prompt('Enter new Delivery Zone name (e.g. Zone 4 — Mainland / Special):');
+      if (!name || !name.trim()) return;
+      const feeStr = prompt('Enter Delivery Fee (£, e.g. 10.00):', '10.00');
+      const fee = Math.max(0, parseFloat(feeStr) || 0);
+      const threshStr = prompt('Enter Free Delivery order threshold (£, e.g. 150.00, or 0 for none):', '150.00');
+      const freeThreshold = Math.max(0, parseFloat(threshStr) || 0);
+      const prefStr = prompt('Enter postcode prefixes separated by commas (e.g. PO34, PO35):', '');
+      const prefixes = (prefStr || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+      const kwStr = prompt('Enter area/town keywords separated by commas (optional):', '');
+      const keywords = (kwStr || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+
+      const newZone = {
+        id: 'zone_' + Date.now(),
+        name: name.trim(),
+        fee,
+        freeThreshold,
+        prefixes,
+        keywords
+      };
+      invoicesData.deliveryZones.push(newZone);
+      populateDeliveryZoneSelect(newZone.id);
+      manualDeliveryFeeOverride = false;
+      applyDeliveryZoneForActiveCustomerAndDraft(false);
+      syncToFirebase();
+    }
+
     function recalcInvoiceDraftTotals() {
       const subtotal = draftInvoiceLines.reduce((sum, l) => sum + ((Number(l.qty) || 0) * (Number(l.unitPrice) || 0)), 0);
+      const zoneSel = document.getElementById('invDeliveryZoneSelect');
+      const feeInp = document.getElementById('invDeliveryFeeInput');
+      const statusEl = document.getElementById('invDeliveryZoneStatus');
+      if (zoneSel && feeInp && !manualDeliveryFeeOverride && zoneSel.value !== 'collection') {
+        ensureDeliveryZones();
+        const custId = document.getElementById('invCustomerSelect')?.value || '';
+        const cust = invoicesData.customers.find(c => c.id === custId);
+        const z = zoneSel.value === 'auto'
+          ? (detectDeliveryZoneForCustomer(cust) || invoicesData.deliveryZones[0])
+          : invoicesData.deliveryZones.find(dz => dz.id === zoneSel.value);
+        if (z) {
+          const thresh = Number(z.freeThreshold) || 0;
+          const baseFee = Number(z.fee) || 0;
+          const isFree = thresh > 0 && subtotal >= thresh;
+          feeInp.value = (isFree ? 0 : baseFee).toFixed(2);
+          if (statusEl) {
+            const pc = extractPostcodePrefix(cust?.address || '');
+            const pcPart = pc ? `Postcode ${pc} → ` : '';
+            statusEl.innerHTML = isFree
+              ? `<span class="text-emerald-700 font-extrabold">✅ Free Delivery unlocked!</span> ${pcPart}<strong>${escHtml(z.name)}</strong> (Subtotal ${formatGBP(subtotal)} is over ${formatGBP(thresh)}).`
+              : `${pcPart}<strong>${escHtml(z.name)}</strong>: ${formatGBP(baseFee)} <span class="text-stone-500">(Free delivery over ${formatGBP(thresh)})</span>`;
+          }
+        }
+      }
       const delivery = Math.max(0, parseFloat(document.getElementById('invDeliveryFeeInput')?.value) || 0);
       const grandTotal = subtotal + delivery;
       const depositPaid = Math.max(0, parseFloat(document.getElementById('invDepositPaidInput')?.value) || 0);
@@ -11181,7 +11414,17 @@ Click OK to confirm.`;
             <div class="grand"><span>Invoice Total:</span><span>${formatGBP(inv.total)}</span></div>
             ${depositHtml}
           </div>
-          ${inv.notes ? `<div class="notes"><strong>Notes / Payment Instructions:</strong><br>${escHtml(inv.notes)}</div>` : ''}
+          <div class="notes" style="color:#1c1917;">
+            <div style="margin-bottom:10px;"><strong>Payment Terms:</strong> Payment due within 7 days from delivery.</div>
+            ${inv.notes ? `<div style="margin-bottom:10px;color:#57534e;"><strong>Order Notes:</strong><br>${escHtml(inv.notes)}</div>` : ''}
+            <div style="background:#faf7f2;border:1px solid #e7e5e4;border-radius:6px;padding:10px 12px;font-size:12px;">
+              <strong>Bank Transfer Details:</strong><br>
+              Account holder name: Ashlie Turner<br>
+              Bank: Starling Bank<br>
+              Sort code: 60-83-71<br>
+              Account number: 31330324
+            </div>
+          </div>
         </body>
         </html>
       `);
@@ -11411,16 +11654,21 @@ Click OK to confirm.`;
         document.getElementById('invDepositPaidInput').value = po.depositPaid.toFixed(2);
       }
 
+      const resolvedKey = po.recipeKey || (`rec:${po.rIdx ?? 0}|${po.fIdx ?? 0}|${po.tIdx ?? 0}`);
+      const safeQty = Math.max(1, Number(po.qty) || 1);
+      const safeAgreed = Number(po.agreedPrice) || 0;
+      const unitP = safeAgreed > 0 ? (safeAgreed / safeQty) : 0;
       draftInvoiceLines = [{
         id: 'line_' + Date.now(),
-        recipeKey: po.recipeKey,
+        recipeKey: resolvedKey,
         bakedStockId: '',
         deductTarget: 'none',
         desc: `${po.recipeLabel}`,
-        qty: po.qty,
-        unitPrice: po.agreedPrice > 0 ? (po.agreedPrice / po.qty) : 0
+        qty: safeQty,
+        unitPrice: Number(unitP.toFixed(2))
       }];
       renderInvoiceLinesTable();
+      applyDeliveryZoneForActiveCustomerAndDraft(true);
       po.status = 'invoiced';
       syncToFirebase();
     }
@@ -11701,6 +11949,7 @@ Click OK to confirm.`;
       ensureInvoicesData();
       initDraftInvoiceFormIfEmpty();
       populateInvoiceCustomerSelect();
+      populateDeliveryZoneSelect();
       renderInvoiceLinesTable();
       renderInvoiceStatusList('outstanding');
       renderInvoiceStatusList('paid');
