@@ -499,6 +499,9 @@
             <button type="button" id="rawStockLowOnlyBtn" onclick="toggleRawStockLowFilter()" class="bg-stone-100 hover:bg-red-50 border border-stone-300 text-stone-700 text-xs px-3 py-1.5 rounded-lg font-bold transition">
               Low Only (<span id="invLowCountText">0</span>)
             </button>
+            <button type="button" onclick="standardiseAllIngredientCasing()" class="bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 text-xs px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5" title="Standardise casing across all raw stock and recipe ingredients">
+              <span>🔤</span> Standardise Casing
+            </button>
             <button type="button" onclick="openBulkCostingModal()" class="bg-amber-600 hover:bg-amber-500 text-stone-950 text-xs px-3.5 py-1.5 rounded-lg font-extrabold shadow transition">
               📋 Bulk Paste Ingredients
             </button>
@@ -2419,6 +2422,7 @@ Cool completely before slicing.</textarea>
           renderAccounts();
           renderEhoCompliance();
           renderActiveRecipe();
+          standardiseAllIngredientCasing(true);
           populateBakeOptions();
           isRemoteUpdate = false;
           checkDailyTempLogGate();
@@ -9146,6 +9150,124 @@ Cool completely before slicing.</textarea>
     let activeIngredientActionId = null;
     let amendStockDirection = 'add';
 
+    function toTitleCaseIngredient(name) {
+      if (!name || typeof name !== 'string') return '';
+      const special = {
+        'gf': 'GF',
+        'df': 'DF',
+        'b2b': 'B2B',
+        'ml': 'ml',
+        'kg': 'kg',
+        'g': 'g',
+        'and': 'and',
+        'of': 'of',
+        'with': 'with',
+        'in': 'in',
+        '&': '&',
+        'choc': 'Choc',
+        'pb': 'PB'
+      };
+      const words = name.trim().split(/\s+/);
+      return words.map((w, idx) => {
+        const lw = w.toLowerCase();
+        if (lw in special && idx > 0 && ['and', 'of', 'with', 'in', '&'].includes(lw)) {
+          return special[lw];
+        } else if (lw in special) {
+          return special[lw];
+        }
+        return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+      }).join(' ');
+    }
+
+    function standardiseAllIngredientCasing(silent = false) {
+      let count = 0;
+      // 1. Standardise Inventory
+      (inventory || []).forEach(item => {
+        if (!item || !item.name) return;
+        const formatted = toTitleCaseIngredient(item.name);
+        if (formatted && formatted !== item.name) {
+          item.name = formatted;
+          count++;
+        }
+      });
+
+      // 2. Standardise Recipes (Tins, Inclusions, tinBaseIngredients, tinInclusions)
+      (recipes || []).forEach(rec => {
+        if (!rec) return;
+        if (Array.isArray(rec.tinSizes)) {
+          rec.tinSizes.forEach(tin => {
+            (tin.ingredients || []).forEach(ing => {
+              if (ing && ing.name) {
+                const formatted = toTitleCaseIngredient(ing.name);
+                if (formatted && formatted !== ing.name) {
+                  ing.name = formatted;
+                  count++;
+                }
+              }
+            });
+          });
+        }
+        if (Array.isArray(rec.flavours)) {
+          rec.flavours.forEach(fl => {
+            if (!fl) return;
+            if (fl.incName) {
+              const formatted = toTitleCaseIngredient(fl.incName);
+              if (formatted && formatted !== fl.incName) {
+                fl.incName = formatted;
+                count++;
+              }
+            }
+            (fl.inclusions || []).forEach(inc => {
+              if (inc && inc.name) {
+                const formatted = toTitleCaseIngredient(inc.name);
+                if (formatted && formatted !== inc.name) {
+                  inc.name = formatted;
+                  count++;
+                }
+              }
+            });
+            if (fl.tinBaseIngredients && typeof fl.tinBaseIngredients === 'object') {
+              Object.values(fl.tinBaseIngredients).forEach(list => {
+                if (Array.isArray(list)) {
+                  list.forEach(ing => {
+                    if (ing && ing.name) {
+                      const formatted = toTitleCaseIngredient(ing.name);
+                      if (formatted && formatted !== ing.name) {
+                        ing.name = formatted;
+                        count++;
+                      }
+                    }
+                  });
+                }
+              });
+            }
+            if (fl.tinInclusions && typeof fl.tinInclusions === 'object') {
+              Object.values(fl.tinInclusions).forEach(list => {
+                if (Array.isArray(list)) {
+                  list.forEach(inc => {
+                    if (inc && inc.name) {
+                      const formatted = toTitleCaseIngredient(inc.name);
+                      if (formatted && formatted !== inc.name) {
+                        inc.name = formatted;
+                        count++;
+                      }
+                    }
+                  });
+                }
+              });
+            }
+          });
+        }
+      });
+
+      syncToFirebase();
+      renderInventory();
+      renderActiveRecipe();
+      if (!silent) {
+        alert(`Standardised ingredient casing across Raw Stock and Recipes (${count} items updated)!`);
+      }
+    }
+
     function renderInventory() {
       const tbody = document.getElementById('inventoryBody');
       tbody.innerHTML = '';
@@ -9188,7 +9310,7 @@ Cool completely before slicing.</textarea>
           <td class="p-3 text-xs font-extrabold text-stone-800 whitespace-nowrap">${stockVal} ${currentUnit}</td>
           <td class="p-3 text-xs font-bold text-stone-800 whitespace-nowrap">${formatGBP(packPrice)}</td>
           <td class="p-3 text-xs font-medium text-stone-600 whitespace-nowrap">${packSize} ${currentUnit}</td>
-          <td class="p-3 text-xs font-bold text-stone-700 whitespace-nowrap">${formatGBP(unitCost)} / ${currentUnit}</td>
+          <td class="p-3 text-xs font-bold text-stone-700 whitespace-nowrap">${(unitCost > 0 && unitCost < 0.01) ? ('£' + unitCost.toFixed(4)) : formatGBP(unitCost)} / ${currentUnit}</td>
           <td class="p-3 text-xs whitespace-nowrap">
             <span class="px-2.5 py-0.5 rounded-full font-bold ${isLow ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}">
               ${isLow ? 'Reorder Needed' : 'In Stock'}
