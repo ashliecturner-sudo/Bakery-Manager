@@ -10480,8 +10480,19 @@ Cool completely before slicing.</textarea>
       ['all', 'fresh', 'frozen'].forEach(key => {
         const el = document.getElementById('bakedFilter-' + key);
         if (el) {
-          if (key === fil
-// ----------------------------------------------------
+          if (key === filter) {
+            el.classList.add('active');
+            el.classList.remove('text-stone-700');
+          } else {
+            el.classList.remove('active');
+            el.classList.add('text-stone-700');
+          }
+        }
+      });
+      renderBakedStock();
+    }
+
+    // ----------------------------------------------------
     // INVOICING & PRE-ORDERS MODULE (CREATE, OUTSTANDING, PAID, PRE-ORDERS, STOCK DEDUCT & FORECAST)
     // ----------------------------------------------------
     let invoicesData = {
@@ -11997,4 +12008,3 @@ Click OK to confirm.`;
 
 </body>
 </html>
-
