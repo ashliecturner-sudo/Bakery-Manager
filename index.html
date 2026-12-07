@@ -6792,6 +6792,10 @@ Cool completely before slicing.</textarea>
             }
           });
           tinBaseIngredients[tinKey] = adaptedBaseIngs;
+          const isBaseFlavour = /^plain\s*\/\s*base$/i.test(cleanName) || (editingIdx === 0) || (rec.flavours.length <= 1 && editingIdx === -1);
+          if (isBaseFlavour && actualTin) {
+            actualTin.ingredients = adaptedBaseIngs.map(i => ({ ...i }));
+          }
         });
       }
 
