@@ -1232,6 +1232,57 @@
     </div>
   </div>
 
+  
+  <!-- MODAL: RECIPES USING THIS INGREDIENT -->
+  <div id="ingredientRecipesModal" class="hidden fixed inset-0 bg-stone-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl border border-stone-200 my-8 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-start border-b border-stone-200 pb-3">
+        <div>
+          <span class="text-[10px] font-extrabold uppercase tracking-wider bg-amber-100 text-amber-950 px-2.5 py-0.5 rounded-full">Ingredient Usage Lookup</span>
+          <h3 id="ingRecipesModalTitle" class="text-lg font-bold text-stone-900 font-serif-title mt-1.5">Recipes Using Ingredient</h3>
+          <p id="ingRecipesModalSub" class="text-xs text-stone-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="closeIngredientRecipesModal()" aria-label="Close recipes using ingredient modal" class="text-stone-400 hover:text-stone-700 font-bold text-sm px-1.5 py-1">✕</button>
+      </div>
+
+      <div id="ingRecipesModalList" class="space-y-2.5 text-xs max-h-96 overflow-y-auto pr-1"></div>
+
+      <div class="flex justify-end pt-3 border-t border-stone-200">
+        <button type="button" onclick="closeIngredientRecipesModal()" class="px-4 py-2 bg-stone-800 hover:bg-stone-700 text-white rounded-lg text-xs font-bold transition">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: STEP-BY-STEP RECIPE AMENDMENT WHEN DELETING AN INGREDIENT -->
+  <div id="deleteIngredientAmendModal" class="hidden fixed inset-0 bg-stone-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-5 sm:p-6 space-y-4 shadow-2xl border-2 border-rose-300 my-8 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-start border-b border-stone-200 pb-3">
+        <div>
+          <span id="delAmendProgressBadge" class="text-[10px] font-extrabold uppercase tracking-wider bg-rose-100 text-rose-900 px-2.5 py-0.5 rounded-full">Step 1 of N</span>
+          <h3 id="delAmendModalTitle" class="text-lg font-bold text-stone-900 font-serif-title mt-1.5">Amend Affected Recipes Before Deleting</h3>
+          <p id="delAmendModalSubtitle" class="text-xs text-stone-600 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="cancelDeleteIngredientAmendFlow()" aria-label="Cancel ingredient deletion" class="text-stone-400 hover:text-stone-700 font-bold text-sm px-1.5 py-1">✕</button>
+      </div>
+
+      <div id="delAmendCurrentCard" class="bg-stone-50 border border-stone-200 rounded-xl p-4 space-y-3 text-xs"></div>
+
+      <div class="space-y-1.5 text-xs">
+        <span class="font-extrabold text-stone-700 uppercase tracking-wider text-[10px] block">All Affected Recipe Usages</span>
+        <div id="delAmendQueueSummary" class="max-h-36 overflow-y-auto space-y-1 border border-stone-200 rounded-xl p-2.5 bg-white"></div>
+      </div>
+
+      <div class="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-stone-200 text-xs">
+        <button type="button" onclick="cancelDeleteIngredientAmendFlow()" class="px-3.5 py-2 border border-stone-300 rounded-lg font-semibold text-stone-600 bg-white">Cancel Delete</button>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="delAmendRemoveCurrentBtn" onclick="amendCurrentDeleteTarget('remove')" class="bg-amber-700 hover:bg-amber-600 text-white px-3.5 py-2 rounded-lg font-bold shadow transition">Remove From This Item</button>
+          <button type="button" id="delAmendSkipCurrentBtn" onclick="amendCurrentDeleteTarget('keep')" class="bg-stone-200 hover:bg-stone-300 text-stone-800 px-3.5 py-2 rounded-lg font-bold transition">Keep &amp; Next →</button>
+          <button type="button" id="delAmendFinishDeleteBtn" onclick="finalizeIngredientDeletionAfterAmend()" class="bg-rose-700 hover:bg-rose-600 text-white px-4 py-2 rounded-lg font-extrabold shadow transition">🗑️ Delete Ingredient Now</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   </main>
 
   <!-- MODAL: BULK INGREDIENT COSTING IMPORTER (CSV / EXCEL OR PASTE) -->
@@ -9114,7 +9165,7 @@ Cool completely before slicing.</textarea>
         tr.innerHTML = `
           <td class="p-3">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="font-semibold text-stone-900">${isLow ? '⚠️ ' : ''}${item.name}</span>
+              <button type="button" onclick="openIngredientRecipesModal('${item.id}')" class="font-semibold text-stone-900 hover:text-amber-800 underline decoration-amber-400/70 underline-offset-2 text-left cursor-pointer" title="Click to see which recipes use ${item.name}">${isLow ? '⚠️ ' : ''}${item.name}</button>
               <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200">${item.category || 'Other'}</span>
             </div>
           </td>
@@ -9459,12 +9510,364 @@ Cool completely before slicing.</textarea>
       renderActiveRecipe();
     }
 
+    let pendingDeleteIngredientItem = null;
+    let deleteAmendQueue = [];
+    let deleteAmendIndex = 0;
+
+    function findRecipesUsingIngredientName(ingName) {
+      const target = String(ingName || '').trim().toLowerCase();
+      if (!target || !Array.isArray(recipes)) return [];
+      const matches = [];
+
+      recipes.forEach((rec, rIdx) => {
+        const tins = Array.isArray(rec.tinSizes) ? rec.tinSizes : [];
+        const flavs = Array.isArray(rec.flavours) && rec.flavours.length > 0
+          ? rec.flavours
+          : [{ name: 'Plain / Base', incName: '', incQty: 0 }];
+
+        tins.forEach((tin, tIdx) => {
+          const tinName = tin.name || `Tin ${tIdx + 1}`;
+          (Array.isArray(tin.ingredients) ? tin.ingredients : []).forEach((ing, iIdx) => {
+            if (String(ing.name || '').trim().toLowerCase() === target) {
+              matches.push({
+                recipeId: rec.id,
+                recipeName: rec.name,
+                flavourName: 'Base Tin Formula',
+                tinName,
+                tinIdx: tIdx,
+                sourceType: 'tin_base',
+                ingIndex: iIdx,
+                qty: ing.qty,
+                unit: ing.unit || 'g'
+              });
+            }
+          });
+        });
+
+        flavs.forEach((fl, fIdx) => {
+          const flName = fl.name || `Flavour ${fIdx + 1}`;
+          if (fl.incName && String(fl.incName).trim().toLowerCase() === target) {
+            matches.push({
+              recipeId: rec.id,
+              recipeName: rec.name,
+              flavourName: flName,
+              tinName: 'All Tins (Flavour Inclusion)',
+              tinIdx: 0,
+              sourceType: 'flavour_legacy_inc',
+              flavourIndex: fIdx,
+              qty: fl.incQty || 0,
+              unit: 'g'
+            });
+          }
+          if (Array.isArray(fl.inclusions)) {
+            fl.inclusions.forEach((inc, incIdx) => {
+              if (String(inc.name || '').trim().toLowerCase() === target) {
+                matches.push({
+                  recipeId: rec.id,
+                  recipeName: rec.name,
+                  flavourName: flName,
+                  tinName: 'Flavour Inclusion',
+                  tinIdx: 0,
+                  sourceType: 'flavour_inc_list',
+                  flavourIndex: fIdx,
+                  incIndex: incIdx,
+                  qty: inc.qty || 0,
+                  unit: inc.unit || 'g'
+                });
+              }
+            });
+          }
+          if (fl.tinBaseIngredients && typeof fl.tinBaseIngredients === 'object') {
+            Object.keys(fl.tinBaseIngredients).forEach(tKey => {
+              const list = fl.tinBaseIngredients[tKey];
+              if (!Array.isArray(list)) return;
+              const matchedTinIdx = tins.findIndex(t => (t.name || '').toLowerCase() === String(tKey).toLowerCase());
+              list.forEach((ing, iIdx) => {
+                if (String(ing.name || '').trim().toLowerCase() === target) {
+                  matches.push({
+                    recipeId: rec.id,
+                    recipeName: rec.name,
+                    flavourName: flName,
+                    tinName: tKey,
+                    tinIdx: matchedTinIdx >= 0 ? matchedTinIdx : 0,
+                    sourceType: 'flavour_tin_base',
+                    flavourIndex: fIdx,
+                    tinKey: tKey,
+                    ingIndex: iIdx,
+                    qty: ing.qty || 0,
+                    unit: ing.unit || 'g'
+                  });
+                }
+              });
+            });
+          }
+          if (fl.tinInclusions && typeof fl.tinInclusions === 'object') {
+            Object.keys(fl.tinInclusions).forEach(tKey => {
+              const list = fl.tinInclusions[tKey];
+              if (!Array.isArray(list)) return;
+              const matchedTinIdx = tins.findIndex(t => (t.name || '').toLowerCase() === String(tKey).toLowerCase());
+              list.forEach((inc, iIdx) => {
+                if (String(inc.name || '').trim().toLowerCase() === target) {
+                  matches.push({
+                    recipeId: rec.id,
+                    recipeName: rec.name,
+                    flavourName: flName,
+                    tinName: tKey,
+                    tinIdx: matchedTinIdx >= 0 ? matchedTinIdx : 0,
+                    sourceType: 'flavour_tin_inc',
+                    flavourIndex: fIdx,
+                    tinKey: tKey,
+                    ingIndex: iIdx,
+                    qty: inc.qty || 0,
+                    unit: inc.unit || 'g'
+                  });
+                }
+              });
+            });
+          }
+        });
+      });
+
+      return matches;
+    }
+
+    function openIngredientRecipesModal(id) {
+      const item = inventory.find(i => i.id === id);
+      if (!item) return;
+      closeIngredientActionModal();
+
+      const matches = findRecipesUsingIngredientName(item.name);
+      const titleEl = document.getElementById('ingRecipesModalTitle');
+      const subEl = document.getElementById('ingRecipesModalSub');
+      const listEl = document.getElementById('ingRecipesModalList');
+
+      if (titleEl) titleEl.textContent = `Recipes Using "${item.name}"`;
+      if (subEl) {
+        subEl.textContent = matches.length > 0
+          ? `Found in ${matches.length} recipe / flavour / tin entry(s). Click any row to jump straight to it.`
+          : `Not currently used in any saved recipe formulas or inclusions.`;
+      }
+
+      if (listEl) {
+        listEl.innerHTML = '';
+        if (matches.length === 0) {
+          listEl.innerHTML = `<div class="p-4 rounded-xl bg-stone-50 border border-stone-200 text-stone-500 text-center">No recipes currently reference "${item.name}".</div>`;
+        } else {
+          matches.forEach(m => {
+            const row = document.createElement('div');
+            row.className = 'p-3 rounded-xl border border-stone-200 bg-stone-50 hover:bg-amber-50/70 transition flex items-center justify-between gap-3';
+            row.innerHTML = `
+              <div>
+                <p class="font-extrabold text-stone-900">${m.recipeName}</p>
+                <p class="text-[11px] text-stone-600 mt-0.5">
+                  <span class="font-bold text-amber-900">${m.flavourName}</span> • <span>${m.tinName}</span> • <span class="font-bold">${m.qty} ${m.unit}</span>
+                </p>
+              </div>
+              <button type="button" onclick="jumpToRecipeFromLookup('${m.recipeId}', '${String(m.flavourName).replace(/'/g, "\'")}', ${m.tinIdx})" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg font-bold text-[11px] shrink-0 shadow-xs">
+                Open →
+              </button>
+            `;
+            listEl.appendChild(row);
+          });
+        }
+      }
+
+      document.getElementById('ingredientRecipesModal').classList.remove('hidden');
+    }
+
+    function closeIngredientRecipesModal() {
+      document.getElementById('ingredientRecipesModal').classList.add('hidden');
+    }
+
+    function jumpToRecipeFromLookup(recipeId, flavourName, tinIdx) {
+      closeIngredientRecipesModal();
+      switchTab('recipes');
+      const rSel = document.getElementById('recipeSelect');
+      if (rSel) rSel.value = recipeId;
+      activeTinIdx = Math.max(0, parseInt(tinIdx, 10) || 0);
+      renderActiveRecipe();
+      const fSel = document.getElementById('flavourSelect');
+      if (fSel && flavourName && flavourName !== 'Base Tin Formula') {
+        const hasOption = Array.from(fSel.options).some(o => o.value === flavourName);
+        if (hasOption) {
+          fSel.value = flavourName;
+          renderActiveRecipe();
+        }
+      }
+    }
+
     function openDeleteIngredientModalFromMenu() {
       const item = inventory.find(i => i.id === activeIngredientActionId);
       closeIngredientActionModal();
       if (!item) return;
+
+      const matches = findRecipesUsingIngredientName(item.name);
+      if (matches.length > 0) {
+        pendingDeleteIngredientItem = item;
+        deleteAmendQueue = matches.map((m, idx) => ({
+          ...m,
+          stepNum: idx + 1,
+          status: 'pending' // 'pending' | 'removed' | 'kept'
+        }));
+        deleteAmendIndex = 0;
+        renderDeleteIngredientAmendModal();
+        document.getElementById('deleteIngredientAmendModal').classList.remove('hidden');
+        return;
+      }
+
       document.getElementById('deleteIngConfirmText').textContent = `Are you sure you want to delete "${item.name}" from your raw stock?`;
       document.getElementById('deleteIngredientConfirmModal').classList.remove('hidden');
+    }
+
+    function renderDeleteIngredientAmendModal() {
+      const item = pendingDeleteIngredientItem;
+      if (!item) return;
+
+      const badgeEl = document.getElementById('delAmendProgressBadge');
+      const titleEl = document.getElementById('delAmendModalTitle');
+      const subEl = document.getElementById('delAmendModalSubtitle');
+      const cardEl = document.getElementById('delAmendCurrentCard');
+      const queueEl = document.getElementById('delAmendQueueSummary');
+
+      const total = deleteAmendQueue.length;
+      const current = deleteAmendQueue[deleteAmendIndex] || deleteAmendQueue[0];
+
+      if (badgeEl) badgeEl.textContent = `Recipe ${Math.min(deleteAmendIndex + 1, total)} of ${total}`;
+      if (titleEl) titleEl.textContent = `"${item.name}" Is Used in ${total} Recipe Place(s)`;
+      if (subEl) subEl.textContent = `Review and amend each recipe one by one so baking, costing, and stock deductions stay accurate after deleting "${item.name}".`;
+
+      if (cardEl && current) {
+        cardEl.innerHTML = `
+          <div class="flex flex-wrap justify-between items-start gap-2">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-wider text-rose-800 block">Current Recipe to Review</span>
+              <h4 class="text-sm font-extrabold text-stone-900 mt-0.5">${current.recipeName}</h4>
+              <p class="text-xs text-stone-700 mt-0.5">
+                <strong>Flavour:</strong> ${current.flavourName} • <strong>Tin / Scope:</strong> ${current.tinName}
+              </p>
+              <p class="text-xs text-stone-600 mt-0.5">
+                <strong>Current Amount:</strong> ${current.qty} ${current.unit}
+              </p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${
+              current.status === 'removed'
+                ? 'bg-emerald-100 text-emerald-900'
+                : (current.status === 'kept' ? 'bg-amber-100 text-amber-950' : 'bg-rose-100 text-rose-900')
+            }">
+              ${current.status === 'removed' ? '✓ Removed' : (current.status === 'kept' ? 'Kept for Now' : 'Needs Action')}
+            </span>
+          </div>
+          <div class="pt-2 border-t border-stone-200 flex flex-wrap gap-2">
+            <button type="button" onclick="jumpToRecipeFromLookup('${current.recipeId}', '${String(current.flavourName).replace(/'/g, "\'")}', ${current.tinIdx}); openFlavourEditorModal(true);" class="bg-white hover:bg-amber-50 border border-amber-300 text-amber-950 px-3 py-1.5 rounded-lg font-bold text-[11px] transition">
+              ✏️ Open Recipe in Editor
+            </button>
+          </div>
+        `;
+      }
+
+      if (queueEl) {
+        queueEl.innerHTML = deleteAmendQueue.map((entry, idx) => {
+          const isCur = idx === deleteAmendIndex;
+          const stText = entry.status === 'removed' ? 'Removed ✓' : (entry.status === 'kept' ? 'Kept' : 'Pending');
+          const stClass = entry.status === 'removed'
+            ? 'text-emerald-700 font-bold'
+            : (entry.status === 'kept' ? 'text-amber-800 font-bold' : 'text-rose-700 font-bold');
+          return `
+            <div onclick="selectDeleteAmendStep(${idx})" class="cursor-pointer px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 ${isCur ? 'bg-amber-100/80 border border-amber-300' : 'hover:bg-stone-50'}">
+              <span class="truncate"><strong>${entry.recipeName}</strong> — ${entry.flavourName} (${entry.tinName})</span>
+              <span class="${stClass} shrink-0 text-[11px]">${stText}</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function selectDeleteAmendStep(idx) {
+      if (idx >= 0 && idx < deleteAmendQueue.length) {
+        deleteAmendIndex = idx;
+        renderDeleteIngredientAmendModal();
+      }
+    }
+
+    function applyRemovalForAmendEntry(entry, ingName) {
+      const target = String(ingName || '').trim().toLowerCase();
+      const rec = recipes.find(r => r.id === entry.recipeId);
+      if (!rec) return;
+
+      if (entry.sourceType === 'tin_base' && Array.isArray(rec.tinSizes) && rec.tinSizes[entry.tinIdx]) {
+        rec.tinSizes[entry.tinIdx].ingredients = (rec.tinSizes[entry.tinIdx].ingredients || [])
+          .filter(ing => String(ing.name || '').trim().toLowerCase() !== target);
+      } else if (entry.sourceType === 'flavour_legacy_inc' && Array.isArray(rec.flavours) && rec.flavours[entry.flavourIndex]) {
+        const fl = rec.flavours[entry.flavourIndex];
+        if (String(fl.incName || '').trim().toLowerCase() === target) {
+          fl.incName = '';
+          fl.incQty = 0;
+        }
+      } else if (entry.sourceType === 'flavour_inc_list' && Array.isArray(rec.flavours) && rec.flavours[entry.flavourIndex]) {
+        const fl = rec.flavours[entry.flavourIndex];
+        fl.inclusions = (fl.inclusions || []).filter(inc => String(inc.name || '').trim().toLowerCase() !== target);
+      } else if (entry.sourceType === 'flavour_tin_base' && Array.isArray(rec.flavours) && rec.flavours[entry.flavourIndex]) {
+        const fl = rec.flavours[entry.flavourIndex];
+        if (fl.tinBaseIngredients && Array.isArray(fl.tinBaseIngredients[entry.tinKey])) {
+          fl.tinBaseIngredients[entry.tinKey] = fl.tinBaseIngredients[entry.tinKey]
+            .filter(ing => String(ing.name || '').trim().toLowerCase() !== target);
+        }
+      } else if (entry.sourceType === 'flavour_tin_inc' && Array.isArray(rec.flavours) && rec.flavours[entry.flavourIndex]) {
+        const fl = rec.flavours[entry.flavourIndex];
+        if (fl.tinInclusions && Array.isArray(fl.tinInclusions[entry.tinKey])) {
+          fl.tinInclusions[entry.tinKey] = fl.tinInclusions[entry.tinKey]
+            .filter(inc => String(inc.name || '').trim().toLowerCase() !== target);
+        }
+      }
+    }
+
+    function amendCurrentDeleteTarget(action) {
+      const item = pendingDeleteIngredientItem;
+      const current = deleteAmendQueue[deleteAmendIndex];
+      if (!item || !current) return;
+
+      if (action === 'remove') {
+        applyRemovalForAmendEntry(current, item.name);
+        current.status = 'removed';
+      } else if (action === 'keep') {
+        current.status = 'kept';
+      }
+
+      if (deleteAmendIndex < deleteAmendQueue.length - 1) {
+        deleteAmendIndex++;
+      }
+      renderDeleteIngredientAmendModal();
+    }
+
+    function finalizeIngredientDeletionAfterAmend() {
+      const item = pendingDeleteIngredientItem;
+      if (!item) return;
+
+      const remaining = findRecipesUsingIngredientName(item.name);
+      if (remaining.length > 0) {
+        const proceed = confirm(`"${item.name}" is still referenced in ${remaining.length} recipe place(s). Delete "${item.name}" from Raw Stock anyway?`);
+        if (!proceed) return;
+      }
+
+      inventory = inventory.filter(i => i.id !== item.id);
+      pendingDeleteIngredientItem = null;
+      deleteAmendQueue = [];
+      deleteAmendIndex = 0;
+      activeIngredientActionId = null;
+
+      document.getElementById('deleteIngredientAmendModal').classList.add('hidden');
+      syncToFirebase();
+      renderInventory();
+      renderLowStockOnly();
+      renderActiveRecipe();
+    }
+
+    function cancelDeleteIngredientAmendFlow() {
+      pendingDeleteIngredientItem = null;
+      deleteAmendQueue = [];
+      deleteAmendIndex = 0;
+      activeIngredientActionId = null;
+      document.getElementById('deleteIngredientAmendModal').classList.add('hidden');
     }
 
     function closeDeleteIngredientConfirmModal() {
