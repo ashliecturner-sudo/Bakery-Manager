@@ -10496,14 +10496,32 @@ Cool completely before slicing.</textarea>
     // INVOICING & PRE-ORDERS MODULE (CREATE, OUTSTANDING, PAID, PRE-ORDERS, STOCK DEDUCT & FORECAST)
     // ----------------------------------------------------
     let invoicesData = {
-      nextNumber: 1,
-      prefix: 'INV-',
+      nextNumber: 72,
+      prefix: 'Invoice ',
       customers: [],
       invoices: [],
       preorders: []
     };
     let activeInvoicingSubtab = 'create';
     let draftInvoiceLines = [];
+
+    function escAttr(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function escHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
 
     function ensureInvoicesData() {
       if (!invoicesData || typeof invoicesData !== 'object') {
@@ -10512,14 +10530,13 @@ Cool completely before slicing.</textarea>
       if (!Array.isArray(invoicesData.customers)) invoicesData.customers = [];
       if (!Array.isArray(invoicesData.invoices)) invoicesData.invoices = [];
       if (!Array.isArray(invoicesData.preorders)) invoicesData.preorders = [];
-      if (!invoicesData.nextNumber || invoicesData.nextNumber < 1) invoicesData.nextNumber = 1;
-      if (!invoicesData.prefix) invoicesData.prefix = 'INV-';
+      if (!invoicesData.nextNumber || invoicesData.nextNumber < 72) invoicesData.nextNumber = 72;
+      if (!invoicesData.prefix || invoicesData.prefix === 'INV-') invoicesData.prefix = 'Invoice ';
     }
 
     function formatNextInvoiceNumber() {
       ensureInvoicesData();
-      const padded = String(invoicesData.nextNumber).padStart(3, '0');
-      return `${invoicesData.prefix}${padded}`;
+      return `${invoicesData.prefix}${invoicesData.nextNumber}`;
     }
 
     function resetInvoiceNumberToNext() {
