@@ -11641,36 +11641,90 @@ Click OK to confirm.`;
       const po = invoicesData.preorders.find(p => p.id === poId);
       if (!po) return;
 
-      // Switch to create invoice tab and pre-fill details
-      setInvoicingSubtab('create');
-      if (po.customerId) {
-        document.getElementById('invCustomerSelect').value = po.customerId;
-        onInvoiceCustomerChanged();
-      }
-      if (po.neededDate) {
-        document.getElementById('invDueDateInput').value = po.neededDate;
-      }
-      if (po.depositPaid > 0) {
-        document.getElementById('invDepositPaidInput').value = po.depositPaid.toFixed(2);
-      }
-
-      const resolvedKey = po.recipeKey || (`rec:${po.rIdx ?? 0}|${po.fIdx ?? 0}|${po.tIdx ?? 0}`);
       const safeQty = Math.max(1, Number(po.qty) || 1);
       const safeAgreed = Number(po.agreedPrice) || 0;
       const unitP = safeAgreed > 0 ? (safeAgreed / safeQty) : 0;
-      draftInvoiceLines = [{
-        id: 'line_' + Date.now(),
-        recipeKey: resolvedKey,
-        bakedStockId: '',
-        deductTarget: 'none',
-        desc: `${po.recipeLabel}`,
+
+      // Find customer
+      const cust = invoicesData.customers.find(c => c.id === po.customerId) || {
+        id: po.customerId || '',
+        name: po.customerName || 'Direct Customer',
+        email: '',
+        phone: '',
+        address: ''
+      };
+
+      // Auto-detect delivery zone & fee from customer postcode
+      ensureDeliveryZones();
+      const detectedZone = detectDeliveryZoneForCustomer(cust) || invoicesData.deliveryZones[0];
+      const thresh = Number(detectedZone?.freeThreshold) || 0;
+      const baseFee = Number(detectedZone?.fee) || 0;
+      const deliveryFee = (thresh > 0 && safeAgreed >= thresh) ? 0 : baseFee;
+
+      const items = [{
+        desc: po.recipeLabel || 'Bakery Pre-Order Bake',
         qty: safeQty,
-        unitPrice: Number(unitP.toFixed(2))
+        unitPrice: Number(unitP.toFixed(2)),
+        bakedStockId: '',
+        deductTarget: 'none'
       }];
-      renderInvoiceLinesTable();
-      applyDeliveryZoneForActiveCustomerAndDraft(true);
+
+      const depositPaid = Number(po.depositPaid) || 0;
+      const subtotal = safeAgreed;
+      const grandTotal = subtotal + deliveryFee;
+      const balanceDue = Math.max(0, grandTotal - depositPaid);
+
+      // Due date: Needed Date if provided, or default to 7 days from bake date
+      let dueDate = po.neededDate;
+      if (!dueDate && po.bakeDate) {
+        try {
+          const d = new Date(po.bakeDate);
+          d.setDate(d.getDate() + 7);
+          dueDate = d.toISOString().split('T')[0];
+        } catch(e) {
+          dueDate = po.bakeDate;
+        }
+      }
+
+      const inv = {
+        id: 'inv_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        invoiceNum: formatNextInvoiceNumber(),
+        issueDate: po.bakeDate || new Date().toISOString().split('T')[0],
+        dueDate: dueDate || '',
+        customerId: cust.id,
+        customerName: cust.name,
+        customerEmail: cust.email || '',
+        customerPhone: cust.phone || '',
+        customerAddress: cust.address || '',
+        items: items,
+        subtotal: subtotal,
+        deliveryFee: deliveryFee,
+        total: grandTotal,
+        depositPaid: depositPaid,
+        balanceDue: balanceDue,
+        notes: (po.notes ? po.notes + '\n' : '') + 'Payment terms: 7 days from delivery.',
+        status: balanceDue <= 0 ? 'paid' : (depositPaid > 0 ? 'part-paid' : 'outstanding'),
+        createdAt: new Date().toISOString()
+      };
+
+      // 1. Save directly into Invoices
+      invoicesData.invoices.unshift(inv);
+      invoicesData.nextNumber = (Number(invoicesData.nextNumber) || 72) + 1;
+
+      // 2. Mark pre-order as invoiced
       po.status = 'invoiced';
+
+      // 3. Log deposit to accounts if paid
+      if (depositPaid > 0) {
+        logInvoiceAmountToAccountsIncome(inv, depositPaid, `Deposit Paid for ${inv.invoiceNum}`);
+      }
+
       syncToFirebase();
+      renderInvoicing();
+
+      // 4. Switch immediately to Outstanding so user sees the newly created invoice!
+      setInvoicingSubtab(inv.status === 'paid' ? 'paid' : 'outstanding');
+      alert(`✅ Invoice ${inv.invoiceNum} created for ${cust.name}!\n\n• Items Total: ${formatGBP(subtotal)}\n• Delivery Fee: ${formatGBP(deliveryFee)}\n• Total Due: ${formatGBP(grandTotal)}\n\nIt is now saved in your Outstanding Invoices list.`);
     }
 
     function renderPreorderForecast() {
