@@ -11233,6 +11233,14 @@ Cool completely before slicing.</textarea>
               ? `<span class="text-emerald-700 font-extrabold">✅ Free Delivery!</span> ${pcPart}<strong>${escHtml(z.name)}</strong> (Subtotal ${formatGBP(subtotal)} meets ${formatGBP(thresh)} free threshold).`
               : `${pcPart}<strong>${escHtml(z.name)}</strong>: <strong>${formatGBP(baseFee)}</strong> <span class="text-stone-500">(Free over ${formatGBP(thresh)})</span>`;
           }
+        } else if (zoneSel.value === 'auto') {
+          feeInp.value = '0.00';
+          if (statusEl) {
+            const pc = extractPostcodePrefix(addrText);
+            statusEl.textContent = pc
+              ? `Postcode ${pc} not matched to a zone yet — select a zone or add one.`
+              : 'Enter a postcode/address or select a delivery zone to calculate fee.';
+          }
         }
       }
       const delivery = Math.max(0, parseFloat(document.getElementById('invDeliveryFeeInput')?.value) || 0);
@@ -11406,7 +11414,7 @@ Cool completely before slicing.</textarea>
       }
       if (addrEl) addrEl.value = inv.customerAddress || '';
       if (feeEl) {
-        manualDeliveryFeeOverride = true;
+        manualDeliveryFeeOverride = false;
         feeEl.value = (Number(inv.deliveryFee) || 0).toFixed(2);
       }
       if (depEl) depEl.value = (Number(inv.depositPaid) || 0).toFixed(2);
