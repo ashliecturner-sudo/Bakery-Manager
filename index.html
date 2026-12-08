@@ -11594,26 +11594,42 @@ Click OK to confirm.`;
         ? Number(inv.balanceDue)
         : Math.max(0, totalVal - depositVal);
 
-      const itemRowsHtml = rawItems.map(it => {
+      const displayRows = rawItems.map(it => {
         const qty = Number(it.qty) || 0;
         const unitPrice = Number(it.unitPrice) || 0;
-        const lineTotal = qty * unitPrice;
-        return `
-        <tr>
-          <td class="c-desc">${escHtml(it.desc || '')}</td>
-          <td class="c-qty">${escHtml(String(qty))}</td>
-          <td class="c-price">${formatGBP(unitPrice)}</td>
-          <td class="c-total">${formatGBP(lineTotal)}</td>
-        </tr>`;
-      }).join('');
+        return {
+          desc: it.desc || '',
+          qty: String(qty),
+          unitPrice: formatGBP(unitPrice),
+          totalPrice: formatGBP(qty * unitPrice)
+        };
+      });
 
-      const deliveryRowHtml = deliveryVal > 0 ? `
+      if (deliveryVal > 0) {
+        displayRows.push({
+          desc: 'Delivery fee',
+          qty: '1',
+          unitPrice: formatGBP(deliveryVal),
+          totalPrice: formatGBP(deliveryVal)
+        });
+      }
+
+      while (displayRows.length < 3) {
+        displayRows.push({
+          desc: '',
+          qty: '',
+          unitPrice: '',
+          totalPrice: '£0.00'
+        });
+      }
+
+      const itemRowsHtml = displayRows.map(r => `
         <tr>
-          <td class="c-desc">Delivery fee</td>
-          <td class="c-qty">1</td>
-          <td class="c-price">${formatGBP(deliveryVal)}</td>
-          <td class="c-total">${formatGBP(deliveryVal)}</td>
-        </tr>` : '';
+          <td class="c-desc">${escHtml(r.desc)}</td>
+          <td class="c-qty">${escHtml(r.qty)}</td>
+          <td class="c-price">${escHtml(r.unitPrice)}</td>
+          <td class="c-total">${escHtml(r.totalPrice)}</td>
+        </tr>`).join('');
 
       const addrLines = String(inv.customerAddress || '')
         .split(/\n|,/)
@@ -11623,6 +11639,7 @@ Click OK to confirm.`;
         .join('');
 
       const cleanInvNum = String(inv.invoiceNum || '').replace(/^Invoice\s+/i, '').trim();
+      const finalDisplayAmount = depositVal > 0 ? balanceVal : totalVal;
 
       const summaryRowsHtml = depositVal > 0
         ? `
@@ -11633,10 +11650,6 @@ Click OK to confirm.`;
           <tr>
             <td class="s-lbl">Deposit paid</td>
             <td class="s-val">-${formatGBP(depositVal)}</td>
-          </tr>
-          <tr class="s-bold">
-            <td class="s-lbl"></td>
-            <td class="s-val">${formatGBP(balanceVal)}</td>
           </tr>`
         : `
           <tr>
@@ -11646,17 +11659,13 @@ Click OK to confirm.`;
           <tr>
             <td class="s-lbl">Adjustments</td>
             <td class="s-val"></td>
-          </tr>
-          <tr class="s-bold">
-            <td class="s-lbl"></td>
-            <td class="s-val">${formatGBP(totalVal)}</td>
           </tr>`;
 
       const baseHref = (window.location && window.location.href && window.location.href.startsWith('http'))
         ? window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1)
         : '';
 
-      const win = window.open('', '_blank', 'width=840,height=940');
+      const win = window.open('', '_blank', 'width=840,height=980');
       if (!win) return alert('Please allow pop-ups to export/print the PDF invoice.');
       win.document.open();
       win.document.write(`
@@ -11667,203 +11676,238 @@ Click OK to confirm.`;
           ${baseHref ? `<base href="${escAttr(baseHref)}">` : ''}
           <title>Invoice ${escHtml(cleanInvNum)} - Ashlie Bakes Cakes</title>
           <style>
-            @page { size: A4 portrait; margin: 14mm; }
+            @page { size: A4 portrait; margin: 14mm 16mm; }
             * { box-sizing: border-box; }
             body {
               font-family: Arial, Helvetica, sans-serif;
-              color: #111111;
+              color: #4b5563;
               background: #ffffff;
               margin: 0;
-              padding: 24px 32px;
-              font-size: 11.5px;
-              line-height: 1.3;
+              padding: 24px 36px;
+              font-size: 11px;
+              line-height: 1.35;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
             }
-            .page {
-              max-width: 740px;
+            .sheet {
+              max-width: 720px;
               margin: 0 auto;
+            }
+            .top-accent-bar {
+              height: 6px;
+              background: #1e2772;
+              margin-bottom: 18px;
             }
             .print-bar {
               text-align: right;
-              margin-bottom: 12px;
+              margin-bottom: 10px;
             }
             .print-btn {
-              padding: 7px 14px;
-              background: #7c2d12;
+              padding: 6px 12px;
+              background: #1e2772;
               color: #ffffff;
               border: none;
-              border-radius: 5px;
+              border-radius: 4px;
               font-weight: 700;
-              font-size: 11.5px;
+              font-size: 11px;
               cursor: pointer;
             }
-            .sender-block {
-              margin-bottom: 12px;
+            .header-top {
+              display: flex;
+              justify-content: space-between;
+              align-items: flex-start;
+              gap: 20px;
             }
-            .sender-name {
+            .biz-name {
+              font-size: 16px;
               font-weight: 700;
-              font-size: 13px;
-              margin-bottom: 1px;
-            }
-            .title-block {
-              margin: 10px 0 12px;
-            }
-            .inv-title {
-              font-size: 17px;
-              font-weight: 700;
-              color: #111111;
-            }
-            .inv-date {
-              font-size: 11.5px;
-              color: #222222;
-              margin-top: 2px;
-            }
-            .meta-box {
-              display: grid;
-              grid-template-columns: 1.45fr 0.95fr 0.85fr;
-              border-top: 1px solid #d1d5db;
-              border-bottom: 1px solid #d1d5db;
-              padding: 7px 0;
-              margin-bottom: 14px;
-              font-size: 11px;
-              align-items: start;
-            }
-            .meta-col {
-              padding-right: 10px;
-            }
-            .meta-col-right {
-              text-align: right;
-            }
-            .meta-label {
-              font-weight: 700;
-              color: #111111;
+              color: #1e2772;
               margin-bottom: 2px;
             }
-            .meta-bold {
-              font-weight: 700;
-              color: #111111;
+            .biz-addr {
+              font-size: 10.5px;
+              color: #4b5563;
+              line-height: 1.38;
             }
-            .logo-badge-wrap {
-              display: flex;
-              justify-content: flex-end;
-              margin: 4px 0 10px;
+            .logo-box {
+              width: 118px;
+              flex-shrink: 0;
+              text-align: right;
             }
-            .logo-badge {
-              width: 78px;
-              height: 78px;
+            .logo-img {
+              width: 112px;
+              height: auto;
               object-fit: contain;
             }
-            table.inv-table {
+            .invoice-title-block {
+              margin-top: 12px;
+              margin-bottom: 18px;
+            }
+            .invoice-word {
+              font-size: 26px;
+              font-weight: 700;
+              color: #1e2772;
+              line-height: 1.1;
+            }
+            .invoice-date-red {
+              font-size: 11.5px;
+              font-weight: 700;
+              color: #dc2626;
+              margin-top: 4px;
+            }
+            .meta-row {
+              display: grid;
+              grid-template-columns: 1.55fr 1fr 1fr;
+              gap: 16px;
+              margin-bottom: 22px;
+              font-size: 10.5px;
+              color: #4b5563;
+            }
+            .meta-heading {
+              font-weight: 700;
+              color: #111827;
+              margin-bottom: 3px;
+            }
+            .meta-sub-gap {
+              margin-top: 12px;
+            }
+            .due-date-red {
+              font-weight: 700;
+              color: #dc2626;
+              margin-top: 2px;
+            }
+            table.lines {
               width: 100%;
               border-collapse: collapse;
-              font-size: 11.5px;
-              margin-bottom: 14px;
+              margin-bottom: 16px;
+              font-size: 10.5px;
             }
-            table.inv-table thead th {
-              background: #e5e7eb;
-              color: #111111;
+            table.lines thead th {
+              color: #1e2772;
               font-weight: 700;
-              padding: 6px 8px;
-              border-top: 1px solid #9ca3af;
-              border-bottom: 1px solid #9ca3af;
+              padding: 7px 6px;
+              border-bottom: 1px solid #d1d5db;
               text-align: left;
             }
-            table.inv-table thead th.c-qty { text-align: right; width: 58px; }
-            table.inv-table thead th.c-price { text-align: right; width: 92px; }
-            table.inv-table thead th.c-total { text-align: right; width: 96px; }
-            table.inv-table tbody td {
-              padding: 6px 8px;
-              border-bottom: 1px solid #e5e5e5;
+            table.lines thead th.c-qty { text-align: right; width: 64px; }
+            table.lines thead th.c-price { text-align: right; width: 96px; }
+            table.lines thead th.c-total { text-align: right; width: 100px; }
+            table.lines tbody td {
+              padding: 7px 6px;
+              border-bottom: 1px solid #f3f4f6;
+              color: #374151;
               vertical-align: top;
             }
-            table.inv-table tbody td.c-qty { text-align: right; font-variant-numeric: tabular-nums; }
-            table.inv-table tbody td.c-price { text-align: right; font-variant-numeric: tabular-nums; }
-            table.inv-table tbody td.c-total { text-align: right; font-variant-numeric: tabular-nums; }
-            .bottom-row {
+            table.lines tbody td.c-qty { text-align: right; font-variant-numeric: tabular-nums; }
+            table.lines tbody td.c-price { text-align: right; font-variant-numeric: tabular-nums; }
+            table.lines tbody td.c-total { text-align: right; font-variant-numeric: tabular-nums; }
+            .bottom-wrap {
               display: flex;
               justify-content: space-between;
               align-items: flex-start;
               gap: 24px;
-              margin-top: 12px;
+              margin-top: 10px;
             }
-            .bank-details {
-              font-size: 11px;
-              color: #111111;
-              line-height: 1.45;
-            }
-            .bank-bold {
-              font-weight: 700;
-            }
-            table.sum-table {
-              width: 230px;
-              border-collapse: collapse;
-              font-size: 11.5px;
-              margin-left: auto;
-            }
-            table.sum-table td {
-              padding: 4px 8px;
-              border-bottom: 1px solid #f0f0f0;
-            }
-            table.sum-table td.s-lbl { text-align: left; color: #111111; }
-            table.sum-table td.s-val { text-align: right; font-variant-numeric: tabular-nums; color: #111111; }
-            table.sum-table tr.s-bold td {
-              font-weight: 700;
-              border-top: 1px solid #9ca3af;
-              border-bottom: 1.5px solid #111111;
-            }
-            .inv-notes {
-              margin-top: 16px;
-              font-size: 11px;
+            .bank-col {
+              font-size: 10.5px;
               color: #374151;
+              line-height: 1.55;
+            }
+            .bank-starling {
+              margin-top: 8px;
+              color: #111827;
+              font-weight: 500;
+            }
+            .summary-col {
+              width: 240px;
+              margin-left: auto;
+              text-align: right;
+            }
+            table.sum-tbl {
+              width: 100%;
+              border-collapse: collapse;
+              font-size: 10.5px;
+            }
+            table.sum-tbl td {
+              padding: 5px 6px;
+              border-bottom: 1px solid #f3f4f6;
+            }
+            table.sum-tbl td.s-lbl {
+              text-align: left;
+              color: #1e2772;
+              font-weight: 600;
+            }
+            table.sum-tbl td.s-val {
+              text-align: right;
+              color: #374151;
+              font-variant-numeric: tabular-nums;
+            }
+            .grand-total-red {
+              font-size: 18px;
+              font-weight: 700;
+              color: #dc2626;
+              margin-top: 14px;
+              padding-right: 6px;
+              font-variant-numeric: tabular-nums;
+            }
+            .notes-line {
+              margin-top: 18px;
+              font-size: 10px;
+              color: #6b7280;
             }
             @media print {
-              .print-bar { display: none !important; }
+              .no-print { display: none !important; }
               body { padding: 0; }
             }
           </style>
         </head>
         <body>
-          <div class="page">
-            <div class="print-bar">
+          <div class="sheet">
+            <div class="print-bar no-print">
               <button type="button" class="print-btn" onclick="window.print()">Save as PDF / Print</button>
             </div>
+            <div class="top-accent-bar"></div>
 
-            <div class="sender-block">
-              <div class="sender-name">Ashlie Bakes Cakes</div>
-              <div>11 Sycamore Drive</div>
-              <div>Bembridge</div>
-              <div>Isle Of Wight</div>
-              <div>PO35 5AH</div>
-              <div>07540664747</div>
-              <div>ashliecturner@gmail.com</div>
+            <div class="header-top">
+              <div>
+                <div class="biz-name">Ashlie Bakes Cakes</div>
+                <div class="biz-addr">
+                  <div>11 Sycamore Drive</div>
+                  <div>Bembridge</div>
+                  <div>Isle Of Wight</div>
+                  <div>PO35 5AH</div>
+                  <div>07540664747</div>
+                  <div>ashliecturner@gmail.com</div>
+                </div>
+              </div>
+              <div class="logo-box">
+                <img src="colored-logo.png" alt="Ashlie Bakes Cakes" class="logo-img" onerror="this.style.display='none'">
+              </div>
             </div>
 
-            <div class="title-block">
-              <div class="inv-title">Invoice</div>
-              <div class="inv-date">${escHtml(formatDateUK(inv.issueDate))}</div>
+            <div class="invoice-title-block">
+              <div class="invoice-word">Invoice</div>
+              <div class="invoice-date-red">${escHtml(formatDateUK(inv.issueDate))}</div>
             </div>
 
-            <div class="meta-box">
-              <div class="meta-col">
-                <div class="meta-label">Invoice for</div>
-                <div class="meta-bold">${escHtml(inv.customerName || '')}</div>
+            <div class="meta-row">
+              <div>
+                <div class="meta-heading">Invoice for</div>
+                <div>${escHtml(inv.customerName || '')}</div>
                 ${addrLines}
               </div>
-              <div class="meta-col">
-                <div class="meta-label">Payable to</div>
-                <div class="meta-bold">Ashlie Turner</div>
+              <div>
+                <div class="meta-heading">Payable to</div>
+                <div>Ashlie Turner</div>
               </div>
-              <div class="meta-col-right">
-                <div class="meta-label">Invoice #</div>
-                <div class="meta-bold">${escHtml(cleanInvNum)}</div>
-                ${inv.dueDate ? `<div class="meta-label" style="margin-top:8px;">Due date</div><div>${escHtml(formatDateUK(inv.dueDate))}</div>` : ''}
+              <div>
+                <div class="meta-heading">Invoice #</div>
+                <div>${escHtml(cleanInvNum)}</div>
+                ${inv.dueDate ? `<div class="meta-heading meta-sub-gap">Due date</div><div class="due-date-red">${escHtml(formatDateUK(inv.dueDate))}</div>` : ''}
               </div>
             </div>
 
-            <div class="logo-badge-wrap">
-              <img src="colored-logo.png" alt="Ashlie Bakes Cakes Logo" class="logo-badge" onerror="this.style.display='none'">
-            </div>
-
-            <table class="inv-table">
+            <table class="lines">
               <thead>
                 <tr>
                   <th>Description</th>
@@ -11874,26 +11918,28 @@ Click OK to confirm.`;
               </thead>
               <tbody>
                 ${itemRowsHtml}
-                ${deliveryRowHtml}
               </tbody>
             </table>
 
-            <div class="bottom-row">
-              <div class="bank-details">
+            <div class="bottom-wrap">
+              <div class="bank-col">
                 <div>Account holder name: Ashlie Turner</div>
                 <div>Account number: 31330324</div>
                 <div>sort code: 60-83-71</div>
-                <div class="bank-bold">Starling Bank</div>
+                <div class="bank-starling">Starling Bank</div>
               </div>
 
-              <table class="sum-table">
-                <tbody>
-                  ${summaryRowsHtml}
-                </tbody>
-              </table>
+              <div class="summary-col">
+                <table class="sum-tbl">
+                  <tbody>
+                    ${summaryRowsHtml}
+                  </tbody>
+                </table>
+                <div class="grand-total-red">${formatGBP(finalDisplayAmount)}</div>
+              </div>
             </div>
 
-            ${inv.notes ? `<div class="inv-notes">Notes: ${escHtml(inv.notes)}</div>` : ''}
+            ${inv.notes ? `<div class="notes-line">Notes: ${escHtml(inv.notes)}</div>` : ''}
           </div>
         </body>
         </html>
