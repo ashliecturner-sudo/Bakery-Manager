@@ -11255,7 +11255,74 @@ Cool completely before slicing.</textarea>
       inv.loggedIncomeTotal = (Number(inv.loggedIncomeTotal) || 0) + Number(amountToCredit);
     }
 
-    function saveNewInvoice() {
+        let editingInvoiceId = null;
+
+    function openEditInvoice(invoiceId) {
+      ensureInvoicesData();
+      const inv = invoicesData.invoices.find(i => i.id === invoiceId);
+      if (!inv) return;
+
+      editingInvoiceId = inv.id;
+      setInvoicingSubtab('create');
+
+      const numEl = document.getElementById('invNumberInput');
+      const issueEl = document.getElementById('invIssueDateInput');
+      const dueEl = document.getElementById('invDueDateInput');
+      const custEl = document.getElementById('invCustomerSelect');
+      const addrEl = document.getElementById('invDeliveryAddressInput');
+      const feeEl = document.getElementById('invDeliveryFeeInput');
+      const depEl = document.getElementById('invDepositPaidInput');
+      const notesEl = document.getElementById('invNotesInput');
+
+      if (numEl) numEl.value = inv.invoiceNum || '';
+      if (issueEl) issueEl.value = inv.issueDate || '';
+      if (dueEl) dueEl.value = inv.dueDate || '';
+      if (custEl) {
+        custEl.value = inv.customerId || '';
+        onInvoiceCustomerChanged();
+      }
+      if (addrEl) addrEl.value = inv.customerAddress || '';
+      if (feeEl) {
+        manualDeliveryFeeOverride = true;
+        feeEl.value = (Number(inv.deliveryFee) || 0).toFixed(2);
+      }
+      if (depEl) depEl.value = (Number(inv.depositPaid) || 0).toFixed(2);
+      if (notesEl) notesEl.value = inv.notes || '';
+
+      draftInvoiceLines = (inv.items || []).map((it, idx) => ({
+        id: 'line_edit_' + Date.now() + '_' + idx,
+        recipeKey: '',
+        bakedStockId: it.bakedStockId || '',
+        deductTarget: it.deductTarget || 'none',
+        desc: it.desc || '',
+        qty: Math.max(1, Number(it.qty) || 1),
+        unitPrice: Math.max(0, Number(it.unitPrice) || 0)
+      }));
+      if (!draftInvoiceLines.length) {
+        draftInvoiceLines = [{ id: 'line_edit_' + Date.now(), recipeKey: '', bakedStockId: '', deductTarget: 'none', desc: '', qty: 1, unitPrice: 0 }];
+      }
+
+      renderInvoiceLinesTable();
+      recalcInvoiceDraftTotals();
+    }
+
+    function cancelEditingInvoice() {
+      editingInvoiceId = null;
+      manualDeliveryFeeOverride = false;
+      draftInvoiceLines = [{ id: 'line_' + Date.now(), recipeKey: '', bakedStockId: '', deductTarget: 'none', desc: '', qty: 1, unitPrice: 0 }];
+      const numEl = document.getElementById('invNumberInput');
+      const feeEl = document.getElementById('invDeliveryFeeInput');
+      const depEl = document.getElementById('invDepositPaidInput');
+      const notesEl = document.getElementById('invNotesInput');
+      if (numEl) numEl.value = formatNextInvoiceNumber();
+      if (feeEl) feeEl.value = '0.00';
+      if (depEl) depEl.value = '0.00';
+      if (notesEl) notesEl.value = '';
+      renderInvoiceLinesTable();
+      setInvoicingSubtab('outstanding');
+    }
+
+function saveNewInvoice() {
       ensureInvoicesData();
       const inv = buildInvoiceObjectFromDraft();
       if (!inv.items.length) return alert('Please add at least one invoice item.');
@@ -11268,8 +11335,26 @@ Cool completely before slicing.</textarea>
         logInvoiceAmountToAccountsIncome(inv, inv.depositPaid, `Deposit Paid for ${inv.invoiceNum}`);
       }
 
-      invoicesData.invoices.unshift(inv);
-      invoicesData.nextNumber = (Number(invoicesData.nextNumber) || 1) + 1;
+      if (editingInvoiceId) {
+        const idx = invoicesData.invoices.findIndex(i => i.id === editingInvoiceId);
+        if (idx !== -1) {
+          const prev = invoicesData.invoices[idx];
+          inv.id = prev.id;
+          inv.isAmended = true;
+          if (!String(inv.invoiceNum || '').includes('(Amended)')) {
+            inv.invoiceNum = `${inv.invoiceNum || ''} (Amended)`.trim();
+          }
+          inv.paidDate = inv.status === 'paid' ? (prev.paidDate || new Date().toISOString().split('T')[0]) : '';
+          inv.loggedIncomeTotal = prev.loggedIncomeTotal || 0;
+          invoicesData.invoices[idx] = inv;
+        } else {
+          invoicesData.invoices.unshift(inv);
+        }
+        editingInvoiceId = null;
+      } else {
+        invoicesData.invoices.unshift(inv);
+        invoicesData.nextNumber = (Number(invoicesData.nextNumber) || 1) + 1;
+      }
 
       // Reset draft
       draftInvoiceLines = [{ id: 'line_' + Date.now(), recipeKey: '', bakedStockId: '', deductTarget: 'none', desc: '', qty: 1, unitPrice: 0 }];
@@ -11677,8 +11762,10 @@ Click OK to confirm.`;
 
       if (existing) {
         setInvoicingSubtab(existing.status === 'paid' ? 'paid' : 'outstanding');
-        // Flash / scroll to invoice if possible
-        alert(`Found Invoice ${existing.invoiceNum} for ${existing.customerName}! Status: ${existing.status.toUpperCase()}`);
+        setTimeout(() => {
+          const targetSection = document.getElementById(existing.status === 'paid' ? 'invView-paid' : 'invView-outstanding');
+          if (targetSection) targetSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
       } else {
         // Generate it now
         convertPreorderToInvoice(poId);
@@ -12018,6 +12105,9 @@ Click OK to confirm.`;
         const statusBadge = isPart
           ? `<span class="bg-amber-100 text-amber-950 border border-amber-300 px-2 py-0.5 rounded font-extrabold text-[10px]">PART-PAID (Deposit: ${formatGBP(inv.depositPaid)})</span>`
           : (inv.status === 'paid' ? '<span class="bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded font-extrabold text-[10px]">PAID</span>' : '<span class="bg-rose-100 text-rose-900 border border-rose-300 px-2 py-0.5 rounded font-extrabold text-[10px]">UNPAID</span>');
+        const amendedBadge = (inv.isAmended || String(inv.invoiceNum || '').includes('(Amended)'))
+          ? '<span class="bg-amber-100 text-amber-950 border border-amber-300 px-2 py-0.5 rounded font-extrabold text-[10px]">AMENDED</span>'
+          : '';
 
         return `
           <div class="p-4 rounded-xl border border-stone-200 bg-white flex flex-wrap justify-between items-center gap-3 shadow-2xs">
@@ -12026,6 +12116,7 @@ Click OK to confirm.`;
                 <span class="font-extrabold text-stone-900 text-sm">${escHtml(inv.invoiceNum)}</span>
                 <span class="font-bold text-amber-900">${escHtml(inv.customerName)}</span>
                 ${statusBadge}
+                ${amendedBadge}
                 <span class="text-[11px] text-stone-500">Issued: ${escHtml(formatDateUK(inv.issueDate))}${inv.paidDate ? ' • Paid: ' + escHtml(formatDateUK(inv.paidDate)) : ''}</span>
               </div>
               <p class="text-stone-600 text-xs">${escHtml(itemsText)}${inv.deliveryFee > 0 ? ' + Delivery ' + formatGBP(inv.deliveryFee) : ''}</p>
@@ -12037,6 +12128,7 @@ Click OK to confirm.`;
                 ${isPart ? `<span class="text-[11px] font-bold text-emerald-700 block">Due: ${formatGBP(inv.balanceDue)}</span>` : ''}
               </div>
               <button type="button" onclick="printSavedInvoiceById('${escAttr(inv.id)}')" class="bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 px-3 py-1.5 rounded-lg font-bold">🖨️ PDF</button>
+              <button type="button" onclick="openEditInvoice('${escAttr(inv.id)}')" class="bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 px-3 py-1.5 rounded-lg font-bold">✏️ Edit</button>
               ${status === 'outstanding'
                 ? `
                   ${!isPart ? `<button type="button" onclick="recordInvoiceDepositPayment('${escAttr(inv.id)}')" class="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 px-2.5 py-1.5 rounded-lg font-bold">💳 Deposit</button>` : ''}
