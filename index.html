@@ -942,13 +942,15 @@
               <table class="w-full text-left text-xs border-collapse">
                 <thead class="bg-stone-100 text-stone-700 uppercase font-semibold">
                   <tr>
-                    <th class="p-2.5">Recipe / Baked Item</th>
+                    <th class="p-2.5">1. Item / Recipe</th>
+                    <th class="p-2.5">2. Flavour</th>
+                    <th class="p-2.5">3. Tray / Tin Size</th>
                     <th class="p-2.5">Description</th>
                     <th class="p-2.5 w-20">Qty</th>
                     <th class="p-2.5 w-28">Invoice Price (£)</th>
-                    <th class="p-2.5 w-40">Deduct Baked Stock</th>
+                    <th class="p-2.5 w-36">Deduct Stock</th>
                     <th class="p-2.5 text-right w-24">Line Total</th>
-                    <th class="p-2.5 text-right w-12"></th>
+                    <th class="p-2.5 text-right w-10"></th>
                   </tr>
                 </thead>
                 <tbody id="invLineItemsBody" class="divide-y divide-stone-100"></tbody>
@@ -10766,59 +10768,174 @@ Cool completely before slicing.</textarea>
       else renderInvoiceLinesTable();
     }
 
-    function onInvoiceLineItemPicked(lineId, val) {
-      const line = draftInvoiceLines.find(l => l.id === lineId);
+    function syncInvoiceLineStageSelection(line) {
       if (!line) return;
-      line.recipeKey = val;
+      const src = line.itemSourceType || '';
 
-      if (val.startsWith('baked:')) {
-        const bId = val.replace('baked:', '');
-        const bItem = (bakedStock || []).find(b => b.id === bId);
+      if (src === 'baked') {
+        const bItem = (bakedStock || []).find(b => b.id === line.bakedStockId);
         if (bItem) {
-          line.bakedStockId = bId;
+          line.flavourIdx = '';
+          line.tinIdx = '';
+          line.recipeKey = '';
           line.desc = bItem.name;
-          // default deduct to fresh if available, else frozen
           line.deductTarget = (bItem.fresh > 0) ? 'fresh' : ((bItem.frozen > 0) ? 'frozen' : 'fresh');
         }
-      } else if (val.startsWith('rec:')) {
-        const presets = getRecipePresetOptions();
-        const found = presets.find(p => p.key === val);
-        if (found) {
-          line.desc = found.label;
-          line.unitPrice = found.price || 0;
-          // check if there's a matching bakedStock item
-          const matchB = (bakedStock || []).find(b => b.name.toLowerCase().includes(found.label.toLowerCase()) || found.label.toLowerCase().includes(b.name.toLowerCase()));
-          if (matchB) {
-            line.bakedStockId = matchB.id;
-            line.deductTarget = (matchB.fresh > 0) ? 'fresh' : ((matchB.frozen > 0) ? 'frozen' : 'fresh');
-          }
+        return;
+      }
+
+      if (src === 'recipe') {
+        const rIdx = parseInt(line.recipeIdx);
+        const rec = (recipes || [])[rIdx];
+        if (!rec) return;
+
+        const flavours = Array.isArray(rec.flavours) && rec.flavours.length > 0 ? rec.flavours : [{ name: 'Plain / Base' }];
+        const tins = Array.isArray(rec.tinSizes) && rec.tinSizes.length > 0 ? rec.tinSizes : [{ name: 'Standard', ingredients: [] }];
+
+        const fIdx = (line.flavourIdx !== '' && line.flavourIdx !== undefined && flavours[parseInt(line.flavourIdx)])
+          ? parseInt(line.flavourIdx)
+          : 0;
+        const tIdx = (line.tinIdx !== '' && line.tinIdx !== undefined && tins[parseInt(line.tinIdx)])
+          ? parseInt(line.tinIdx)
+          : 0;
+
+        line.flavourIdx = String(fIdx);
+        line.tinIdx = String(tIdx);
+        line.recipeKey = `rec:${rIdx}|${fIdx}|${tIdx}`;
+
+        const flavObj = flavours[fIdx] || { name: 'Plain / Base' };
+        const tinObj = tins[tIdx] || { name: 'Standard' };
+
+        line.desc = `${rec.name} — ${flavObj.name} (${tinObj.name})`;
+        const calcPrice = computeRecipeSuggestedSellPrice(rec, tIdx, fIdx);
+        const flavPrice = Number(flavObj.actualSalePrice) > 0
+          ? Number(flavObj.actualSalePrice)
+          : (Number(rec.actualSalePrice) > 0 ? Number(rec.actualSalePrice) : calcPrice);
+        line.unitPrice = flavPrice || 0;
+
+        const matchB = (bakedStock || []).find(b =>
+          b.name.toLowerCase().includes(line.desc.toLowerCase()) ||
+          line.desc.toLowerCase().includes(b.name.toLowerCase())
+        );
+        if (matchB) {
+          line.bakedStockId = matchB.id;
+          line.deductTarget = (matchB.fresh > 0) ? 'fresh' : ((matchB.frozen > 0) ? 'frozen' : 'fresh');
+        }
+      }
+    }
+
+    function onInvoiceStage1Changed(lineId, val) {
+      const line = draftInvoiceLines.find(l => l.id === lineId);
+      if (!line) return;
+
+      if (!val) {
+        line.itemSourceType = '';
+        line.recipeIdx = '';
+        line.flavourIdx = '';
+        line.tinIdx = '';
+        line.bakedStockId = '';
+        line.recipeKey = '';
+      } else if (val.startsWith('baked:')) {
+        line.itemSourceType = 'baked';
+        line.bakedStockId = val.replace('baked:', '');
+        line.recipeIdx = '';
+        line.flavourIdx = '';
+        line.tinIdx = '';
+        syncInvoiceLineStageSelection(line);
+      } else if (val.startsWith('rec_idx:')) {
+        const rIdx = parseInt(val.replace('rec_idx:', ''));
+        const rec = (recipes || [])[rIdx];
+        if (rec) {
+          line.itemSourceType = 'recipe';
+          line.recipeIdx = String(rIdx);
+          line.flavourIdx = '0';
+          line.tinIdx = '0';
+          line.bakedStockId = '';
+          syncInvoiceLineStageSelection(line);
         }
       }
       renderInvoiceLinesTable();
+    }
+
+    function onInvoiceStage2FlavourChanged(lineId, val) {
+      const line = draftInvoiceLines.find(l => l.id === lineId);
+      if (!line || line.itemSourceType !== 'recipe') return;
+      line.flavourIdx = String(parseInt(val) || 0);
+      syncInvoiceLineStageSelection(line);
+      renderInvoiceLinesTable();
+    }
+
+    function onInvoiceStage3TinChanged(lineId, val) {
+      const line = draftInvoiceLines.find(l => l.id === lineId);
+      if (!line || line.itemSourceType !== 'recipe') return;
+      line.tinIdx = String(parseInt(val) || 0);
+      syncInvoiceLineStageSelection(line);
+      renderInvoiceLinesTable();
+    }
+
+    function onInvoiceLineItemPicked(lineId, val) {
+      onInvoiceStage1Changed(lineId, val);
     }
 
     function renderInvoiceLinesTable() {
       const tbody = document.getElementById('invLineItemsBody');
       if (!tbody) return;
 
-      const presets = getRecipePresetOptions();
-
       tbody.innerHTML = draftInvoiceLines.map(line => {
-        const currentPickedVal = line.recipeKey || (line.bakedStockId ? ('baked:' + line.bakedStockId) : '');
+        // Hydrate staged properties if line came from saved/edited invoice or older state
+        if (!line.itemSourceType && line.bakedStockId && !line.recipeKey) {
+          line.itemSourceType = 'baked';
+        } else if (!line.itemSourceType && line.recipeKey && line.recipeKey.startsWith('rec:')) {
+          const parts = line.recipeKey.replace('rec:', '').split('|');
+          line.itemSourceType = 'recipe';
+          line.recipeIdx = parts[0] ?? '0';
+          line.flavourIdx = parts[1] ?? '0';
+          line.tinIdx = parts[2] ?? '0';
+        }
+
+        const stage1Val = line.itemSourceType === 'baked'
+          ? ('baked:' + (line.bakedStockId || ''))
+          : (line.itemSourceType === 'recipe' && line.recipeIdx !== '' ? ('rec_idx:' + line.recipeIdx) : '');
+
         const bakedOpts = (bakedStock || []).map(b => {
           const valStr = 'baked:' + b.id;
-          const isSel = currentPickedVal === valStr ? ' selected' : '';
-          return `<option value="${escAttr(valStr)}"${isSel}>🍰 [Baked Stock] ${escHtml(b.name)} (☀️${b.fresh} | ❄️${b.frozen})</option>`;
+          const isSel = stage1Val === valStr ? ' selected' : '';
+          return `<option value="${escAttr(valStr)}"${isSel}>🍰 ${escHtml(b.name)} (☀️${b.fresh} | ❄️${b.frozen})</option>`;
         }).join('');
 
-        const recipeOpts = presets.map(p => {
-          const isSel = currentPickedVal === p.key ? ' selected' : '';
-          return `<option value="${escAttr(p.key)}"${isSel}>📖 [Recipe] ${escHtml(p.label)}</option>`;
+        const recipeOpts = (recipes || []).map((r, rIdx) => {
+          const valStr = 'rec_idx:' + rIdx;
+          const isSel = stage1Val === valStr ? ' selected' : '';
+          return `<option value="${escAttr(valStr)}"${isSel}>📖 ${escHtml(r.name)}</option>`;
         }).join('');
+
+        let flavourSelectHtml = `<select disabled class="w-full border border-stone-200 rounded-lg p-1.5 bg-stone-100 text-stone-400 font-semibold text-xs"><option>${line.itemSourceType === 'baked' ? 'Baked Stock Item' : 'Select item first...'}</option></select>`;
+        let tinSelectHtml = `<select disabled class="w-full border border-stone-200 rounded-lg p-1.5 bg-stone-100 text-stone-400 font-semibold text-xs"><option>${line.itemSourceType === 'baked' ? 'N/A (Ready Stock)' : 'Select flavour first...'}</option></select>`;
+
+        if (line.itemSourceType === 'recipe') {
+          const rec = (recipes || [])[parseInt(line.recipeIdx)];
+          if (rec) {
+            const flavours = Array.isArray(rec.flavours) && rec.flavours.length > 0 ? rec.flavours : [{ name: 'Plain / Base' }];
+            const tins = Array.isArray(rec.tinSizes) && rec.tinSizes.length > 0 ? rec.tinSizes : [{ name: 'Standard' }];
+            const curF = String(parseInt(line.flavourIdx) || 0);
+            const curT = String(parseInt(line.tinIdx) || 0);
+
+            flavourSelectHtml = `
+              <select onchange="onInvoiceStage2FlavourChanged('${escAttr(line.id)}', this.value)" class="w-full border border-amber-300 rounded-lg p-1.5 bg-amber-50/80 font-bold text-xs text-amber-950">
+                ${flavours.map((f, fIdx) => `<option value="${fIdx}"${String(fIdx) === curF ? ' selected' : ''}>${escHtml(f.name)}</option>`).join('')}
+              </select>
+            `;
+
+            tinSelectHtml = `
+              <select onchange="onInvoiceStage3TinChanged('${escAttr(line.id)}', this.value)" class="w-full border border-stone-300 rounded-lg p-1.5 bg-stone-50 font-bold text-xs text-stone-900">
+                ${tins.map((t, tIdx) => `<option value="${tIdx}"${String(tIdx) === curT ? ' selected' : ''}>${escHtml(t.name)}</option>`).join('')}
+              </select>
+            `;
+          }
+        }
 
         const lineTotal = (Number(line.qty) || 0) * (Number(line.unitPrice) || 0);
 
-        // Deduct selector
         const deductSelector = `
           <select onchange="updateDraftLineField('${escAttr(line.id)}', 'deductTarget', this.value)" class="w-full border border-stone-300 rounded-lg p-1.5 bg-amber-50/60 font-bold text-xs text-amber-950">
             <option value="none" ${line.deductTarget === 'none' ? 'selected' : ''}>⛔ Do Not Deduct</option>
@@ -10829,14 +10946,20 @@ Cool completely before slicing.</textarea>
 
         return `
           <tr>
-            <td class="p-2">
-              <select onchange="onInvoiceLineItemPicked('${escAttr(line.id)}', this.value)" class="w-full border border-stone-300 rounded-lg p-1.5 bg-stone-50 font-bold text-xs">
-                <option value=""${!currentPickedVal ? ' selected' : ''}>-- Choose Item / Recipe --</option>
-                <optgroup label="🍰 Baked Stock (Live Hand)">${bakedOpts}</optgroup>
-                <optgroup label="📖 Recipes & Costings">${recipeOpts}</optgroup>
+            <td class="p-2 min-w-[175px]">
+              <select onchange="onInvoiceStage1Changed('${escAttr(line.id)}', this.value)" class="w-full border border-stone-300 rounded-lg p-1.5 bg-stone-50 font-bold text-xs">
+                <option value=""${!stage1Val ? ' selected' : ''}>1. Choose Recipe / Item...</option>
+                <optgroup label="📖 Recipes">${recipeOpts}</optgroup>
+                <optgroup label="🍰 Baked Stock">${bakedOpts}</optgroup>
               </select>
             </td>
-            <td class="p-2">
+            <td class="p-2 min-w-[140px]">
+              ${flavourSelectHtml}
+            </td>
+            <td class="p-2 min-w-[145px]">
+              ${tinSelectHtml}
+            </td>
+            <td class="p-2 min-w-[160px]">
               <input type="text" value="${escAttr(line.desc || '')}" oninput="updateDraftLineField('${escAttr(line.id)}', 'desc', this.value)" placeholder="Item description on invoice..." class="w-full border border-stone-300 rounded-lg p-1.5 bg-white font-semibold text-xs">
             </td>
             <td class="p-2">
