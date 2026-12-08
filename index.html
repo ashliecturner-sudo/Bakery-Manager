@@ -11278,6 +11278,8 @@ Cool completely before slicing.</textarea>
       const dueDate = document.getElementById('invDueDateInput')?.value || '';
       const custId = document.getElementById('invCustomerSelect')?.value || '';
       const cust = invoicesData.customers.find(c => c.id === custId);
+      const addrInputVal = (document.getElementById('invDeliveryAddressInput')?.value || '').trim();
+      const resolvedCustAddr = addrInputVal || (cust ? (cust.address || '') : '');
       const deliveryFee = Math.max(0, parseFloat(document.getElementById('invDeliveryFeeInput')?.value) || 0);
       const depositPaid = Math.max(0, parseFloat(document.getElementById('invDepositPaidInput')?.value) || 0);
       const notes = (document.getElementById('invNotesInput')?.value || '').trim();
