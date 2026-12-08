@@ -11584,37 +11584,84 @@ Click OK to confirm.`;
 
     function openInvoicePrintWindow(inv) {
       if (!inv) return alert('Invoice data is missing.');
-      const rowsHtml = (inv.items || []).map(it => {
-        const qty = Number(it.qty) || 0;
-        const unitPrice = Number(it.unitPrice) || 0;
-        return `
-        <tr>
-          <td style="padding:8px;border-bottom:1px solid #e7e5e4;">${escHtml(it.desc || 'Bakery Item')}</td>
-          <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:center;">${escHtml(String(qty))}</td>
-          <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:right;">${formatGBP(unitPrice)}</td>
-          <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:right;font-weight:700;">${formatGBP(qty * unitPrice)}</td>
-        </tr>
-      `;
-      }).join('');
 
-      const totalVal = Number(inv.total) || 0;
-      const subtotalVal = Number(inv.subtotal) || 0;
+      const rawItems = Array.isArray(inv.items) ? inv.items : [];
       const deliveryVal = Number(inv.deliveryFee) || 0;
+      const subtotalVal = rawItems.reduce((s, it) => s + ((Number(it.qty) || 0) * (Number(it.unitPrice) || 0)), 0) || (Number(inv.subtotal) || 0);
+      const totalVal = (Number(inv.total) > 0) ? Number(inv.total) : (subtotalVal + deliveryVal);
       const depositVal = Number(inv.depositPaid) || 0;
       const balanceVal = (inv.balanceDue !== undefined && inv.balanceDue !== null)
         ? Number(inv.balanceDue)
         : Math.max(0, totalVal - depositVal);
 
-      const depositHtml = depositVal > 0 ? `
-        <div style="color:#b45309;"><span>Deposit Paid:</span><span>-${formatGBP(depositVal)}</span></div>
-        <div style="font-size:16px;font-weight:800;color:#047857;border-top:1px dashed #d6d3d1;padding-top:6px;margin-top:4px;"><span>Balance Remaining:</span><span>${formatGBP(balanceVal)}</span></div>
-      ` : '';
+      const itemRowsHtml = rawItems.map(it => {
+        const qty = Number(it.qty) || 0;
+        const unitPrice = Number(it.unitPrice) || 0;
+        const lineTotal = qty * unitPrice;
+        return `
+        <tr>
+          <td class="col-desc">${escHtml(it.desc || 'Bakery Item')}</td>
+          <td class="col-qty">${escHtml(String(qty))}</td>
+          <td class="col-num">${formatGBP(unitPrice)}</td>
+          <td class="col-num">${formatGBP(lineTotal)}</td>
+        </tr>`;
+      }).join('');
+
+      const deliveryRowHtml = deliveryVal > 0 ? `
+        <tr>
+          <td class="col-desc">Delivery fee</td>
+          <td class="col-qty">1</td>
+          <td class="col-num">${formatGBP(deliveryVal)}</td>
+          <td class="col-num">${formatGBP(deliveryVal)}</td>
+        </tr>` : '';
+
+      const addrLines = String(inv.customerAddress || '')
+        .split(/\n|,/)
+        .map(s => s.trim())
+        .filter(Boolean)
+        .map(line => `<div>${escHtml(line)}</div>`)
+        .join('');
+
+      const custMetaExtra = [
+        inv.customerPhone ? `<div>${escHtml(inv.customerPhone)}</div>` : '',
+        inv.customerEmail ? `<div>${escHtml(inv.customerEmail)}</div>` : ''
+      ].join('');
+
+      const cleanInvNum = String(inv.invoiceNum || '').replace(/^Invoice\s+/i, '').trim() || escHtml(inv.invoiceNum || '');
+
+      const adjustmentsRowsHtml = depositVal > 0
+        ? `
+          <tr>
+            <td class="sum-label">Subtotal</td>
+            <td class="sum-val">${formatGBP(totalVal)}</td>
+          </tr>
+          <tr>
+            <td class="sum-label">Deposit paid</td>
+            <td class="sum-val">-${formatGBP(depositVal)}</td>
+          </tr>
+          <tr class="sum-final">
+            <td class="sum-label">Balance due</td>
+            <td class="sum-val">${formatGBP(balanceVal)}</td>
+          </tr>`
+        : `
+          <tr>
+            <td class="sum-label">Subtotal</td>
+            <td class="sum-val">${formatGBP(totalVal)}</td>
+          </tr>
+          <tr>
+            <td class="sum-label">Adjustments</td>
+            <td class="sum-val"></td>
+          </tr>
+          <tr class="sum-final">
+            <td class="sum-label"></td>
+            <td class="sum-val">${formatGBP(totalVal)}</td>
+          </tr>`;
 
       const baseHref = (window.location && window.location.href && window.location.href.startsWith('http'))
         ? window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1)
         : '';
 
-      const win = window.open('', '_blank', 'width=820,height=920');
+      const win = window.open('', '_blank', 'width=840,height=940');
       if (!win) return alert('Please allow pop-ups to export/print the PDF invoice.');
       win.document.open();
       win.document.write(`
@@ -11623,80 +11670,243 @@ Click OK to confirm.`;
         <head>
           <meta charset="UTF-8">
           ${baseHref ? `<base href="${escAttr(baseHref)}">` : ''}
-          <title>Invoice ${escHtml(inv.invoiceNum || '')} - Ashlie Bakes Cakes</title>
+          <title>Invoice ${escHtml(cleanInvNum)} - Ashlie Bakes Cakes</title>
           <style>
-            body { font-family: Arial, sans-serif; color: #1c1917; padding: 32px; max-width: 740px; margin: auto; background: #ffffff; }
-            .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 2px solid #7c2d12; padding-bottom: 16px; margin-bottom: 22px; }
-            .brand-wrap { display: flex; align-items: center; gap: 12px; }
-            .logo-img { width: 58px; height: 58px; object-fit: contain; border-radius: 9999px; border: 1px solid #e7e5e4; background: #faf7f2; }
-            .brand { font-size: 24px; font-weight: 800; color: #7c2d12; line-height: 1.15; }
-            .meta { text-align: right; font-size: 13px; line-height: 1.55; }
-            .bill { background: #faf7f2; border: 1px solid #e7e5e4; padding: 14px 16px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; line-height: 1.55; }
-            table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 20px; }
-            th { background: #f5f5f4; text-align: left; padding: 9px 8px; border-bottom: 2px solid #d6d3d1; color: #1c1917; }
-            .totals { width: 290px; margin-left: auto; font-size: 14px; }
-            .totals div { display: flex; justify-content: space-between; padding: 5px 0; }
-            .totals .grand { font-size: 17px; font-weight: 800; border-top: 2px solid #1c1917; padding-top: 8px; margin-top: 6px; }
-            .notes { font-size: 12px; color: #57534e; border-top: 1px solid #e7e5e4; padding-top: 14px; margin-top: 24px; }
-            .badge { display: inline-block; padding: 2px 8px; font-size: 11px; font-weight: 800; border-radius: 4px; text-transform: uppercase; }
-            .badge-paid { background: #d1fae5; color: #065f46; }
-            .badge-part { background: #fef3c7; color: #92400e; }
-            .badge-out { background: #fee2e2; color: #991b1b; }
-            @media print { .no-print { display: none !important; } body { padding: 12px; } }
+            * { box-sizing: border-box; }
+            body {
+              font-family: Arial, Helvetica, sans-serif;
+              color: #111827;
+              background: #ffffff;
+              margin: 0;
+              padding: 28px 36px;
+              font-size: 12px;
+              line-height: 1.35;
+            }
+            .sheet {
+              max-width: 760px;
+              margin: 0 auto;
+            }
+            .toolbar {
+              text-align: right;
+              margin-bottom: 14px;
+            }
+            .btn-print {
+              padding: 8px 16px;
+              background: #7c2d12;
+              color: #ffffff;
+              border: none;
+              border-radius: 6px;
+              font-weight: 700;
+              cursor: pointer;
+              font-size: 12px;
+            }
+            .biz-header {
+              display: flex;
+              align-items: flex-start;
+              gap: 12px;
+              margin-bottom: 14px;
+            }
+            .logo-img {
+              width: 48px;
+              height: 48px;
+              object-fit: contain;
+              flex-shrink: 0;
+            }
+            .biz-title {
+              font-size: 15px;
+              font-weight: 700;
+              color: #111827;
+              margin-bottom: 2px;
+            }
+            .biz-lines div {
+              color: #1f2937;
+              font-size: 11.5px;
+            }
+            .doc-heading-wrap {
+              margin: 12px 0 14px;
+            }
+            .doc-heading {
+              font-size: 18px;
+              font-weight: 700;
+              color: #111827;
+            }
+            .doc-date {
+              font-size: 12px;
+              color: #111827;
+              margin-top: 2px;
+            }
+            .meta-grid {
+              display: grid;
+              grid-template-columns: 1.35fr 1fr 0.9fr;
+              gap: 12px;
+              border-top: 1px solid #d1d5db;
+              border-bottom: 1px solid #d1d5db;
+              padding: 8px 0;
+              margin-bottom: 16px;
+              font-size: 11.5px;
+            }
+            .meta-lbl {
+              font-weight: 700;
+              color: #111827;
+              margin-bottom: 3px;
+            }
+            .meta-val-bold {
+              font-weight: 700;
+              color: #111827;
+            }
+            .meta-right {
+              text-align: right;
+            }
+            table.items-table {
+              width: 100%;
+              border-collapse: collapse;
+              margin-bottom: 14px;
+              font-size: 12px;
+            }
+            table.items-table thead th {
+              background: #e5e7eb;
+              color: #111827;
+              font-weight: 700;
+              padding: 7px 8px;
+              border-top: 1px solid #9ca3af;
+              border-bottom: 1px solid #9ca3af;
+              text-align: left;
+            }
+            table.items-table thead th.col-qty { text-align: center; width: 64px; }
+            table.items-table thead th.col-num { text-align: right; width: 105px; }
+            table.items-table tbody td {
+              padding: 7px 8px;
+              border-bottom: 1px solid #e5e7eb;
+              vertical-align: top;
+            }
+            table.items-table tbody td.col-qty { text-align: center; }
+            table.items-table tbody td.col-num { text-align: right; font-variant-numeric: tabular-nums; }
+            .footer-grid {
+              display: flex;
+              justify-content: space-between;
+              align-items: flex-start;
+              gap: 24px;
+              margin-top: 14px;
+            }
+            .bank-block {
+              font-size: 11.5px;
+              color: #111827;
+              line-height: 1.45;
+            }
+            .bank-line-bold {
+              font-weight: 700;
+            }
+            table.totals-table {
+              width: 240px;
+              border-collapse: collapse;
+              font-size: 12px;
+              margin-left: auto;
+            }
+            table.totals-table td {
+              padding: 5px 8px;
+            }
+            table.totals-table td.sum-label {
+              text-align: left;
+              color: #111827;
+            }
+            table.totals-table td.sum-val {
+              text-align: right;
+              font-variant-numeric: tabular-nums;
+              color: #111827;
+            }
+            table.totals-table tr.sum-final td {
+              font-weight: 700;
+              border-top: 1px solid #9ca3af;
+              border-bottom: 2px solid #111827;
+              padding-top: 6px;
+              padding-bottom: 6px;
+            }
+            .extra-notes {
+              margin-top: 18px;
+              padding-top: 10px;
+              border-top: 1px dashed #d1d5db;
+              font-size: 11px;
+              color: #4b5563;
+            }
+            @media print {
+              .no-print { display: none !important; }
+              body { padding: 12px 18px; }
+            }
           </style>
         </head>
         <body>
-          <div class="no-print" style="text-align:right;margin-bottom:14px;">
-            <button type="button" onclick="window.print()" style="padding:8px 16px;background:#7c2d12;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;">Save as PDF / Print</button>
-          </div>
-          <div class="top">
-            <div class="brand-wrap">
+          <div class="sheet">
+            <div class="toolbar no-print">
+              <button type="button" class="btn-print" onclick="window.print()">Save as PDF / Print</button>
+            </div>
+
+            <div class="biz-header">
               <img src="colored-logo.png" alt="Ashlie Bakes Cakes Logo" class="logo-img" onerror="this.style.display='none'">
-              <div>
-                <div class="brand">Ashlie Bakes Cakes</div>
-                <div style="font-size:12px;color:#57534e;margin-top:2px;">Commercial Bakery &amp; Bespoke Treats</div>
+              <div class="biz-lines">
+                <div class="biz-title">Ashlie Bakes Cakes</div>
+                <div>11 Sycamore Drive</div>
+                <div>Bembridge</div>
+                <div>Isle Of Wight</div>
+                <div>PO35 5AH</div>
+                <div>07540664747</div>
+                <div>ashliecturner@gmail.com</div>
               </div>
             </div>
-            <div class="meta">
-              <div><strong>Invoice:</strong> ${escHtml(inv.invoiceNum || '')}</div>
-              <div><strong>Date:</strong> ${escHtml(formatDateUK(inv.issueDate))}</div>
-              ${inv.dueDate ? `<div><strong>Due / Event:</strong> ${escHtml(formatDateUK(inv.dueDate))}</div>` : ''}
-              <div><strong>Status:</strong> <span class="badge ${inv.status === 'paid' ? 'badge-paid' : (inv.status === 'part-paid' ? 'badge-part' : 'badge-out')}">${escHtml(inv.status || 'outstanding')}</span></div>
+
+            <div class="doc-heading-wrap">
+              <div class="doc-heading">Invoice</div>
+              <div class="doc-date">${escHtml(formatDateUK(inv.issueDate))}</div>
             </div>
-          </div>
-          <div class="bill">
-            <strong>Bill To:</strong> ${escHtml(inv.customerName || 'Customer')}<br>
-            ${inv.customerEmail ? `Email: ${escHtml(inv.customerEmail)}<br>` : ''}
-            ${inv.customerPhone ? `Phone: ${escHtml(inv.customerPhone)}<br>` : ''}
-            ${inv.customerAddress ? `Address: ${escHtml(inv.customerAddress)}` : ''}
-          </div>
-          <table>
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th style="text-align:center;">Qty</th>
-                <th style="text-align:right;">Price</th>
-                <th style="text-align:right;">Total</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-          <div class="totals">
-            <div><span>Subtotal:</span><span>${formatGBP(subtotalVal)}</span></div>
-            <div><span>Delivery Fee:</span><span>${formatGBP(deliveryVal)}</span></div>
-            <div class="grand"><span>Invoice Total:</span><span>${formatGBP(totalVal)}</span></div>
-            ${depositHtml}
-          </div>
-          <div class="notes" style="color:#1c1917;">
-            <div style="margin-bottom:10px;"><strong>Payment Terms:</strong> Payment due within 7 days from delivery.</div>
-            ${inv.notes ? `<div style="margin-bottom:10px;color:#57534e;"><strong>Order Notes:</strong><br>${escHtml(inv.notes)}</div>` : ''}
-            <div style="background:#faf7f2;border:1px solid #e7e5e4;border-radius:6px;padding:10px 12px;font-size:12px;">
-              <strong>Bank Transfer Details:</strong><br>
-              Account holder name: Ashlie Turner<br>
-              Bank: Starling Bank<br>
-              Sort code: 60-83-71<br>
-              Account number: 31330324
+
+            <div class="meta-grid">
+              <div>
+                <div class="meta-lbl">Invoice for</div>
+                <div class="meta-val-bold">${escHtml(inv.customerName || '')}</div>
+                ${addrLines}
+                ${custMetaExtra}
+              </div>
+              <div>
+                <div class="meta-lbl">Payable to</div>
+                <div class="meta-val-bold">Ashlie Turner</div>
+              </div>
+              <div class="meta-right">
+                <div class="meta-lbl">Invoice #</div>
+                <div class="meta-val-bold">${escHtml(cleanInvNum)}</div>
+                ${inv.dueDate ? `<div class="meta-lbl" style="margin-top:8px;">Due date</div><div>${escHtml(formatDateUK(inv.dueDate))}</div>` : ''}
+              </div>
             </div>
+
+            <table class="items-table">
+              <thead>
+                <tr>
+                  <th>Description</th>
+                  <th class="col-qty">Qty</th>
+                  <th class="col-num">Unit price</th>
+                  <th class="col-num">Total price</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${itemRowsHtml}
+                ${deliveryRowHtml}
+              </tbody>
+            </table>
+
+            <div class="footer-grid">
+              <div class="bank-block">
+                <div>Account holder name: Ashlie Turner</div>
+                <div>Account number: 31330324</div>
+                <div>sort code: 60-83-71</div>
+                <div class="bank-line-bold">Starling Bank</div>
+              </div>
+
+              <table class="totals-table">
+                <tbody>
+                  ${adjustmentsRowsHtml}
+                </tbody>
+              </table>
+            </div>
+
+            ${inv.notes ? `<div class="extra-notes"><strong>Notes:</strong> ${escHtml(inv.notes)}</div>` : ''}
           </div>
         </body>
         </html>
