@@ -3433,7 +3433,7 @@ Cool completely before slicing.</textarea>
             <td class="p-3 font-bold text-stone-900">${ing.name}</td>
             <td class="p-3 font-semibold">${reqQty} ${reqUnit}</td>
             <td class="p-3">${stockStr}</td>
-            <td class="p-3 font-bold text-stone-800">£${cost.toFixed(2)}</td>
+            <td class="p-3 font-bold text-stone-800">£${cost.toFixed(4)}</td>
             <td class="p-3 text-right text-xs text-stone-400">—</td>
           `;
           tbody.appendChild(tr);
@@ -3458,7 +3458,7 @@ Cool completely before slicing.</textarea>
               <td class="p-3 font-extrabold text-yellow-950">${inc.name} <span class="ml-1.5 text-[10px] uppercase bg-yellow-300 text-yellow-950 px-2 py-0.5 rounded-full font-extrabold">Inclusion</span></td>
               <td class="p-3 font-bold text-yellow-950">${reqQty} ${reqUnit}</td>
               <td class="p-3 text-yellow-950">${stockStr}</td>
-              <td class="p-3 font-extrabold text-yellow-950">£${cost.toFixed(2)}</td>
+              <td class="p-3 font-extrabold text-yellow-950">£${cost.toFixed(4)}</td>
               <td class="p-3 text-right text-xs font-bold text-yellow-900">Inclusion</td>
             `;
             tbody.appendChild(incTr);
@@ -3491,8 +3491,10 @@ Cool completely before slicing.</textarea>
       const profitPct = profEl ? (parseFloat(profEl.value) || 0) : recProfVal;
       const slices = Math.max(1, slicesEl ? (parseInt(slicesEl.value, 10) || 1) : recSlicesVal);
 
+      const roundUpPenny = (val) => Math.ceil((Number(val) || 0) * 100 - 1e-9) / 100;
+      const roundedIngCost = roundUpPenny(totalIngCost);
       const labourOverheads = (rate * hours) + overheads;
-      const totalCost = totalIngCost + labourOverheads;
+      const totalCost = roundUpPenny(roundedIngCost + labourOverheads);
       const profitGBP = totalCost * (profitPct / 100);
       const sellPriceBake = totalCost + profitGBP;
       const sellPriceSlice = sellPriceBake / slices;
@@ -3506,9 +3508,9 @@ Cool completely before slicing.</textarea>
       const outSell = document.getElementById('outSellPrice');
       const outSellBoth = document.getElementById('outSellPriceBoth');
 
-      if (outIng) outIng.textContent = `£${(totalIngCost / divisor).toFixed(2)}`;
+      if (outIng) outIng.textContent = `£${roundUpPenny(roundedIngCost / divisor).toFixed(2)}`;
       if (outLO) outLO.textContent = `£${(labourOverheads / divisor).toFixed(2)}`;
-      if (outTot) outTot.textContent = `£${(totalCost / divisor).toFixed(2)}`;
+      if (outTot) outTot.textContent = `£${roundUpPenny(totalCost / divisor).toFixed(2)}`;
       if (outProfLbl) outProfLbl.textContent = `${profitPct}% Profit`;
       if (outProfVal) outProfVal.textContent = `£${(profitGBP / divisor).toFixed(2)}`;
       if (outSell) outSell.textContent = `£${(sellPriceBake / divisor).toFixed(2)}`;
