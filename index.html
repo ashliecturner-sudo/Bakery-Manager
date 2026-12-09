@@ -5471,9 +5471,9 @@ Cool completely before slicing.</textarea>
       const flavRaw = String((flav && flav.name) || '').trim();
       const isPlain = !flavRaw || /^plain(?:\s*\/\s*base)?$/i.test(flavRaw) || /^base$/i.test(flavRaw);
 
-      // Strip leading "Gluten Free" or "GF" so we can construct a clean title with GF if gluten-free
       let cleanBase = baseRaw
         .replace(/^(?:gluten[\s\-]*free|gf)\s+/i, '')
+        .replace(/\s*\((?:gluten[\s\-]*free|gf)\)\s*/gi, ' ')
         .replace(/^(?:plain|classic|traditional|standard)\s+(?=(?:chocolate|vanilla|lemon|coconut|victoria|sponge|brownie|flapjack|cookie|cake|pie|tart|muffin)s?\b)/i, '')
         .trim();
       if (!cleanBase) cleanBase = baseRaw.replace(/^(?:gluten[\s\-]*free|gf)\s+/i, '').trim() || 'Bake';
@@ -5485,7 +5485,6 @@ Cool completely before slicing.</textarea>
         const lowerFlav = cleanFlav.toLowerCase();
 
         if (lowerFlav && !lowerBase.includes(lowerFlav)) {
-          // If base ends with a product type like "Brownie" / "Cookie Bar" / "Flapjack", place flavour before it
           const typeMatch = cleanBase.match(/^(.*?)\b(brownies?|cookie\s*bars?|flapjacks?|cookies?|cakes?|slices?|tarts?|pies?|muffins?|bakes?)$/i);
           if (typeMatch) {
             const prefix = typeMatch[1].trim();
@@ -5500,30 +5499,33 @@ Cool completely before slicing.</textarea>
         }
       }
 
-      const isGf = isRecipeOrFlavourGlutenFree(rec, flav);
-      if (isGf && !/^(?:gf|gluten[\s\-]*free)\b/i.test(combinedTitle)) {
-        combinedTitle = `GF ${combinedTitle}`.replace(/\s+/g, ' ').trim();
-      }
-      return combinedTitle;
+      return combinedTitle
+        .replace(/^(?:gluten[\s\-]*free|gf)\b[\s\-:]*/i, '')
+        .replace(/\b(?:gluten[\s\-]*free|gf)\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
     }
 
-    function getGlutenFreeOrangeSymbolSvg(sizePx = 56) {
-      return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-label="Gluten Free" style="display:block;flex-shrink:0;">
-        <circle cx="60" cy="60" r="52" fill="none" stroke="#f59e0b" stroke-width="9"/>
-        <line x1="22" y1="24" x2="98" y2="96" stroke="#f59e0b" stroke-width="9" stroke-linecap="round"/>
-        <g transform="translate(62,60) rotate(-32)">
-          <line x1="0" y1="-26" x2="0" y2="26" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
-          <ellipse cx="-6" cy="-16" rx="6" ry="3.5" transform="rotate(-25 -6 -16)" fill="#f59e0b"/>
-          <ellipse cx="6" cy="-16" rx="6" ry="3.5" transform="rotate(25 6 -16)" fill="#f59e0b"/>
-          <ellipse cx="-6" cy="-5" rx="6" ry="3.5" transform="rotate(-25 -6 -5)" fill="#f59e0b"/>
-          <ellipse cx="6" cy="-5" rx="6" ry="3.5" transform="rotate(25 6 -5)" fill="#f59e0b"/>
-          <ellipse cx="-6" cy="6" rx="6" ry="3.5" transform="rotate(-25 -6 6)" fill="#f59e0b"/>
-          <ellipse cx="6" cy="6" rx="6" ry="3.5" transform="rotate(25 6 6)" fill="#f59e0b"/>
-          <ellipse cx="-5" cy="17" rx="5.5" ry="3" transform="rotate(-25 -5 17)" fill="#f59e0b"/>
-          <ellipse cx="5" cy="17" rx="5.5" ry="3" transform="rotate(25 5 17)" fill="#f59e0b"/>
+    function getGlutenFreeOrangeSymbolSvg(sizePx = 68) {
+      // Matches the uploaded label's orange crossed-wheat icon with left orange tab reading GLUTEN FREE
+      return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg" aria-label="Gluten Free" style="display:block;flex-shrink:0;">
+        <circle cx="72" cy="70" r="53" fill="#ffffff" stroke="#e99620" stroke-width="10"/>
+        <path d="M 72 17 A 53 53 0 0 0 72 123 L 52 123 L 52 17 Z" fill="#e99620"/>
+        <path d="M 24 42 A 53 53 0 0 0 24 98 L 54 98 L 54 42 Z" fill="#e99620"/>
+        <line x1="34" y1="32" x2="110" y2="108" stroke="#e99620" stroke-width="10" stroke-linecap="round"/>
+        <g transform="translate(76,70) rotate(-32)">
+          <line x1="0" y1="-28" x2="0" y2="28" stroke="#e99620" stroke-width="4.5" stroke-linecap="round"/>
+          <ellipse cx="-7" cy="-18" rx="7.5" ry="4" transform="rotate(-24 -7 -18)" fill="#e99620"/>
+          <ellipse cx="7" cy="-18" rx="7.5" ry="4" transform="rotate(24 7 -18)" fill="#e99620"/>
+          <ellipse cx="-7" cy="-6" rx="7.5" ry="4" transform="rotate(-24 -7 -6)" fill="#e99620"/>
+          <ellipse cx="7" cy="-6" rx="7.5" ry="4" transform="rotate(24 7 -6)" fill="#e99620"/>
+          <ellipse cx="-7" cy="6" rx="7.5" ry="4" transform="rotate(-24 -7 6)" fill="#e99620"/>
+          <ellipse cx="7" cy="6" rx="7.5" ry="4" transform="rotate(24 7 6)" fill="#e99620"/>
+          <ellipse cx="-6" cy="18" rx="6.5" ry="3.5" transform="rotate(-24 -6 18)" fill="#e99620"/>
+          <ellipse cx="6" cy="18" rx="6.5" ry="3.5" transform="rotate(24 6 18)" fill="#e99620"/>
         </g>
-        <text x="27" y="45" fill="#f59e0b" font-size="11" font-weight="900" font-family="Arial,sans-serif" transform="rotate(-90 27 45)">GLUTEN</text>
-        <text x="38" y="45" fill="#f59e0b" font-size="11" font-weight="900" font-family="Arial,sans-serif" transform="rotate(-90 38 45)">FREE</text>
+        <text x="33" y="45" fill="#ffffff" font-size="11.5" font-weight="900" font-family="Arial,sans-serif" transform="rotate(90 33 45)">GLUTEN</text>
+        <text x="45" y="49" fill="#ffffff" font-size="11.5" font-weight="900" font-family="Arial,sans-serif" transform="rotate(90 45 49)">FREE</text>
       </svg>`;
     }
 
@@ -5548,23 +5550,22 @@ Cool completely before slicing.</textarea>
       const addrHtml = `<div style="font-weight:600;margin-top:${compact ? '4px' : '6px'};color:#111;text-align:center;">${escHtml(BAKERY_LABEL_ADDRESS)}</div>`;
       const bbeHtml = `<div style="font-weight:800;margin-top:${compact ? '2px' : '4px'};color:#111;">BBE: ${escHtml(bbeText)}</div>`;
 
-      // UK PPDS x-height / legibility safeguard: minimum 1.2mm font height on print (~11.5px-12px at 96dpi)
+      // Minimum 1.2mm font height on print (~12px)
       const borderW = compact ? '2px' : '3px';
-      const leftWidth = compact ? '68px' : '98px';
-      const titleFont = compact ? '12px' : '17px';
-      const bodyFont = compact ? '11.5px' : '12px';
+      const leftWidth = compact ? '72px' : '102px';
+      const titleFont = compact ? '12.5px' : '18px';
+      const bodyFont = compact ? '12px' : '12.5px';
       const padBox = compact ? '6px 8px' : '10px 14px';
-      const gfSize = compact ? 44 : 62;
-      const cornerLogoSize = compact ? 52 : 76;
+      const gfSize = compact ? 58 : 78;
+      const cornerLogoSize = compact ? 58 : 86;
 
       return `
         <div style="display:flex;width:100%;height:100%;box-sizing:border-box;border:${borderW} solid #111;background:#fff;color:#111;font-family:'Plus Jakarta Sans',Arial,sans-serif;overflow:hidden;">
           <div style="width:${leftWidth};min-width:${leftWidth};border-right:${borderW} solid #111;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:${compact ? '6px 3px' : '10px 4px'};box-sizing:border-box;background:#fff;">
-            <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:${gfSize}px;">
+            <div style="display:flex;align-items:center;justify-content:center;min-height:${gfSize}px;">
               ${isGf ? getGlutenFreeOrangeSymbolSvg(gfSize) : ''}
-              ${isGf ? `<span style="font-size:${compact ? '11.5px' : '12px'};font-weight:900;color:#d97706;letter-spacing:0.5px;">GF</span>` : ''}
             </div>
-            <div style="writing-mode:vertical-rl;font-weight:800;font-size:${titleFont};line-height:1.15;color:#111;text-align:center;max-height:70%;overflow:hidden;letter-spacing:0.2px;">${escHtml(displayTitle)}</div>
+            <div style="writing-mode:vertical-rl;font-weight:800;font-size:${titleFont};line-height:1.15;color:#111;text-align:center;max-height:72%;overflow:hidden;letter-spacing:0.2px;">${escHtml(displayTitle)}</div>
           </div>
           <div style="flex:1;padding:${padBox};box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;">
             <div style="font-size:${bodyFont};line-height:1.3;color:#111;">
