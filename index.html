@@ -10091,6 +10091,21 @@ ${mayLine}` : ingredientsLine;
       }
     }
 
+    function renderLowStockReorderBadges(item) {
+      if (!item) return '';
+      const brandHtml = item.brand
+        ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-950 border border-amber-200" title="Brand Name">🏷️ ${escHtml(item.brand)}</span>`
+        : '';
+      const supHtml = item.supplier
+        ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-900 border border-sky-200" title="Supplier">🚚 ${escHtml(item.supplier)}</span>`
+        : '';
+      const cleanUrl = normalizeSupplierUrl(item.supplierUrl);
+      const urlHtml = cleanUrl
+        ? `<a href="${escAttr(cleanUrl)}" target="_blank" rel="noopener noreferrer" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 transition inline-flex items-center gap-0.5" title="Open ${escAttr(item.supplier || 'supplier')} website (${escAttr(cleanUrl)})">🔗 Open Supplier ↗</a>`
+        : '';
+      return brandHtml + supHtml + urlHtml;
+    }
+
     function renderInventory() {
       const tbody = document.getElementById('inventoryBody');
       tbody.innerHTML = '';
@@ -10161,9 +10176,7 @@ ${mayLine}` : ingredientsLine;
             <div class="flex items-center gap-1.5 flex-wrap">
               <button type="button" onclick="openIngredientRecipesModal('${item.id}')" class="font-semibold text-stone-900 hover:text-amber-800 underline decoration-amber-400/70 underline-offset-2 text-left cursor-pointer" title="Click to see which recipes use ${item.name}">${isLow ? '⚠️ ' : ''}${item.name}</button>
               <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200">${item.category || 'Other'}</span>
-              ${item.brand ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-950 border border-amber-200" title="Brand Name">🏷️ ${escHtml(item.brand)}</span>` : ''}
-              ${item.supplier ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-900 border border-sky-200" title="Supplier">🚚 ${escHtml(item.supplier)}</span>` : ''}
-              ${normalizeSupplierUrl(item.supplierUrl) ? `<a href="${escAttr(normalizeSupplierUrl(item.supplierUrl))}" target="_blank" rel="noopener noreferrer" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 transition inline-flex items-center gap-0.5" title="Open ${escAttr(item.supplier || 'supplier')} website (${escAttr(normalizeSupplierUrl(item.supplierUrl))})">🔗 Open Supplier ↗</a>` : ''}
+              ${rawStockLowOnlyActive ? renderLowStockReorderBadges(item) : ''}
               ${item.packDeclaration ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200" title="Natasha's Law Pack Declaration Saved">🏷️ Label Spec</span>` : ''}
               ${packPrice <= 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300" title="Pack price is £0.00">£0.00 pack</span>` : ''}
             </div>
