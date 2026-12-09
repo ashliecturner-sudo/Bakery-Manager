@@ -5466,7 +5466,7 @@ Cool completely before slicing.</textarea>
         if (genWrap) genWrap.classList.remove('hidden');
         if (genTitle) genTitle.textContent = lbl.generatedProductTitle || `${rec.name} — ${flav.name || 'Plain / Base'}`;
 
-        const lines = genText.split(/
+        const lines = genText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 ?
 /).map(l => l.trim()).filter(Boolean);
         const mayLine = lines.find(l => /^may\s+contain\s*:/i.test(l)) || '';
