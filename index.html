@@ -5452,21 +5452,62 @@ Cool completely before slicing.</textarea>
       const recName = String((rec && rec.name) || '');
       const flavName = String((flav && flav.name) || '');
       const combined = `${recName} ${flavName}`;
-      if (/(gf|gluten[\s\-]*free)/i.test(combined)) return true;
+      if (/\b(gf|gluten[\s\-]*free)\b/i.test(combined)) return true;
 
       const scopeIngs = typeof getRecipeAllIngredientsForScope === 'function'
         ? getRecipeAllIngredientsForScope(rec, flav)
         : [];
-      const hasGfIng = scopeIngs.some(ing => /(gf|gluten[\s\-]*free)/i.test(String((ing && ing.name) || '')));
+      const hasGfIng = scopeIngs.some(ing => /\b(gf|gluten[\s\-]*free)\b/i.test(String((ing && ing.name) || '')));
       const hasGlutenWheat = scopeIngs.some(ing => {
         const n = String((ing && ing.name) || '').toLowerCase();
-        if (/(gf|gluten[\s\-]*free)/i.test(n)) return false;
+        if (/\b(gf|gluten[\s\-]*free)\b/i.test(n)) return false;
         return /wheat|barley|rye|spelt|kamut|gluten/.test(n);
       });
       return hasGfIng && !hasGlutenWheat;
     }
 
-    function getGlutenFreeOrangeSymbolSvg(sizePx = 42) {
+    function formatLabelProductTitle(rec, flav) {
+      const baseRaw = String((rec && rec.name) || '').trim();
+      const flavRaw = String((flav && flav.name) || '').trim();
+      const isPlain = !flavRaw || /^plain(?:\s*\/\s*base)?$/i.test(flavRaw) || /^base$/i.test(flavRaw);
+
+      // Strip leading "Gluten Free" or "GF" so we can construct a clean title with GF if gluten-free
+      let cleanBase = baseRaw
+        .replace(/^(?:gluten[\s\-]*free|gf)\s+/i, '')
+        .replace(/^(?:plain|classic|traditional|standard)\s+(?=(?:chocolate|vanilla|lemon|coconut|victoria|sponge|brownie|flapjack|cookie|cake|pie|tart|muffin)s?\b)/i, '')
+        .trim();
+      if (!cleanBase) cleanBase = baseRaw.replace(/^(?:gluten[\s\-]*free|gf)\s+/i, '').trim() || 'Bake';
+
+      let combinedTitle = cleanBase;
+      if (!isPlain) {
+        const cleanFlav = flavRaw.replace(/^(?:gluten[\s\-]*free|gf)\s+/i, '').trim();
+        const lowerBase = cleanBase.toLowerCase();
+        const lowerFlav = cleanFlav.toLowerCase();
+
+        if (lowerFlav && !lowerBase.includes(lowerFlav)) {
+          // If base ends with a product type like "Brownie" / "Cookie Bar" / "Flapjack", place flavour before it
+          const typeMatch = cleanBase.match(/^(.*?)\b(brownies?|cookie\s*bars?|flapjacks?|cookies?|cakes?|slices?|tarts?|pies?|muffins?|bakes?)$/i);
+          if (typeMatch) {
+            const prefix = typeMatch[1].trim();
+            const prodType = typeMatch[2].trim();
+            const flavNoType = cleanFlav.replace(new RegExp('\\b' + prodType.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'), '').trim();
+            combinedTitle = prefix
+              ? `${prefix} ${flavNoType || cleanFlav} ${prodType}`.replace(/\s+/g, ' ').trim()
+              : `${flavNoType || cleanFlav} ${prodType}`.replace(/\s+/g, ' ').trim();
+          } else {
+            combinedTitle = `${cleanFlav} ${cleanBase}`.replace(/\s+/g, ' ').trim();
+          }
+        }
+      }
+
+      const isGf = isRecipeOrFlavourGlutenFree(rec, flav);
+      if (isGf && !/^(?:gf|gluten[\s\-]*free)\b/i.test(combinedTitle)) {
+        combinedTitle = `GF ${combinedTitle}`.replace(/\s+/g, ' ').trim();
+      }
+      return combinedTitle;
+    }
+
+    function getGlutenFreeOrangeSymbolSvg(sizePx = 56) {
       return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-label="Gluten Free" style="display:block;flex-shrink:0;">
         <circle cx="60" cy="60" r="52" fill="none" stroke="#f59e0b" stroke-width="9"/>
         <line x1="22" y1="24" x2="98" y2="96" stroke="#f59e0b" stroke-width="9" stroke-linecap="round"/>
@@ -5488,8 +5529,7 @@ Cool completely before slicing.</textarea>
 
     function buildMatchedLabelCardHtml(rec, flav, lbl, options = {}) {
       const compact = Boolean(options.compact);
-      const rawTitle = String((lbl && lbl.generatedProductTitle) || `${rec.name}${flav && flav.name && flav.name !== 'Plain / Base' ? ' ' + flav.name : ''}`).trim();
-      const shortTitle = rawTitle.replace(/^Gluten[\s\-]*Free\s+/i, '').trim() || rawTitle;
+      const displayTitle = formatLabelProductTitle(rec, flav);
       const genText = String((lbl && lbl.generatedText) || '').trim();
       const isGf = isRecipeOrFlavourGlutenFree(rec, flav);
       const bbeText = String((lbl && lbl.bestBefore) || '').trim();
@@ -5508,23 +5548,26 @@ Cool completely before slicing.</textarea>
       const addrHtml = `<div style="font-weight:600;margin-top:${compact ? '4px' : '6px'};color:#111;text-align:center;">${escHtml(BAKERY_LABEL_ADDRESS)}</div>`;
       const bbeHtml = `<div style="font-weight:800;margin-top:${compact ? '2px' : '4px'};color:#111;">BBE: ${escHtml(bbeText)}</div>`;
 
+      // UK PPDS x-height / legibility safeguard: minimum 1.2mm font height on print (~11.5px-12px at 96dpi)
       const borderW = compact ? '2px' : '3px';
-      const leftWidth = compact ? '56px' : '84px';
-      const titleFont = compact ? '11px' : '16px';
-      const bodyFont = compact ? '8.5px' : '10.5px';
+      const leftWidth = compact ? '68px' : '98px';
+      const titleFont = compact ? '12px' : '17px';
+      const bodyFont = compact ? '11.5px' : '12px';
       const padBox = compact ? '6px 8px' : '10px 14px';
-      const gfSize = compact ? 34 : 54;
+      const gfSize = compact ? 44 : 62;
+      const cornerLogoSize = compact ? 52 : 76;
 
       return `
         <div style="display:flex;width:100%;height:100%;box-sizing:border-box;border:${borderW} solid #111;background:#fff;color:#111;font-family:'Plus Jakarta Sans',Arial,sans-serif;overflow:hidden;">
-          <div style="width:${leftWidth};min-width:${leftWidth};border-right:${borderW} solid #111;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:${compact ? '6px 2px' : '10px 4px'};box-sizing:border-box;background:#fff;">
-            <div style="display:flex;align-items:center;justify-content:center;min-height:${gfSize}px;">
+          <div style="width:${leftWidth};min-width:${leftWidth};border-right:${borderW} solid #111;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:${compact ? '6px 3px' : '10px 4px'};box-sizing:border-box;background:#fff;">
+            <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:${gfSize}px;">
               ${isGf ? getGlutenFreeOrangeSymbolSvg(gfSize) : ''}
+              ${isGf ? `<span style="font-size:${compact ? '11.5px' : '12px'};font-weight:900;color:#d97706;letter-spacing:0.5px;">GF</span>` : ''}
             </div>
-            <div style="writing-mode:vertical-rl;font-weight:800;font-size:${titleFont};line-height:1.15;color:#111;text-align:center;max-height:72%;overflow:hidden;letter-spacing:0.2px;">${escHtml(shortTitle)}</div>
+            <div style="writing-mode:vertical-rl;font-weight:800;font-size:${titleFont};line-height:1.15;color:#111;text-align:center;max-height:70%;overflow:hidden;letter-spacing:0.2px;">${escHtml(displayTitle)}</div>
           </div>
           <div style="flex:1;padding:${padBox};box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;">
-            <div style="font-size:${bodyFont};line-height:1.28;color:#111;">
+            <div style="font-size:${bodyFont};line-height:1.3;color:#111;">
               <div>${ingHtml}</div>
               <div style="margin-top:${compact ? '4px' : '6px'};">${adviceHtml}</div>
               ${mayHtml ? `<div style="margin-top:${compact ? '2px' : '3px'};">${mayHtml}</div>` : ''}
@@ -5535,7 +5578,7 @@ Cool completely before slicing.</textarea>
                 ${addrHtml}
                 ${bbeHtml}
               </div>
-              <img src="colored-logo.png" alt="Ashlie Bakes Cakes" style="width:${compact ? '34px' : '54px'};height:${compact ? '34px' : '54px'};object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'">
+              <img src="colored-logo.png" alt="Ashlie Bakes Cakes" style="width:${cornerLogoSize}px;height:${cornerLogoSize}px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'">
             </div>
           </div>
         </div>
@@ -6997,7 +7040,7 @@ ${mayLine}` : ingredientsLine;
         }
       }
       lbl.generatedText = fullLabelText;
-      lbl.generatedProductTitle = `${rec.name} — ${flav.name || 'Plain / Base'}`;
+      lbl.generatedProductTitle = formatLabelProductTitle(rec, flav);
       lbl.missingSpecNames = missingSpecs;
 
       // Sync detected allergens (including uploaded label allergens) into active recipe/matrix state
@@ -7041,7 +7084,7 @@ ${mayLine}` : ingredientsLine;
       const ta = document.getElementById('natashaGeneratedTextInput');
       const lbl = getActiveNatashaLabelObj(rec, true);
       lbl.generatedText = ta ? ta.value : '';
-      lbl.generatedProductTitle = `${rec.name} — ${flav.name || 'Plain / Base'}`;
+      lbl.generatedProductTitle = formatLabelProductTitle(rec, flav);
       refreshNatashaLabelPreview(rec);
       syncToFirebase();
     }
