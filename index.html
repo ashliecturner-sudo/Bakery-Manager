@@ -4194,6 +4194,22 @@ Cool completely before slicing.</textarea>
 
 
     let rawStockLowOnlyActive = false;
+    let rawStockReorderFirstActive = false;
+
+    function toggleRawStockReorderSort() {
+      rawStockReorderFirstActive = !rawStockReorderFirstActive;
+      const btn = document.getElementById('rawStockReorderSortBtn');
+      if (btn) {
+        if (rawStockReorderFirstActive) {
+          btn.className = 'bg-amber-700 text-white border border-amber-800 text-xs px-3 py-1.5 rounded-lg font-extrabold transition shadow-xs';
+          btn.innerHTML = '🚨 Reorder First: ON';
+        } else {
+          btn.className = 'bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs px-3 py-1.5 rounded-lg font-bold transition';
+          btn.innerHTML = '🚨 Reorder First';
+        }
+      }
+      renderInventory();
+    }
 
 
     let rawStockSubtab = 'all'; // 'all' or 'low'
@@ -9633,6 +9649,26 @@ Cool completely before slicing.</textarea>
         catSel.value = rawStockCategoryFilter;
       }
 
+      const zeroOrReorderItems = inventory.filter(i => (parseFloat(i.stock) || 0) <= 0 || (parseFloat(i.stock) || 0) <= (parseFloat(i.threshold) || 0));
+      const zeroPackPriceItems = inventory.filter(i => !((parseFloat(i.packPrice) || 0) > 0));
+      const reminderBox = document.getElementById('rawStockGentleReminder');
+      const reminderText = document.getElementById('rawStockGentleReminderText');
+      if (reminderBox && reminderText) {
+        if (zeroOrReorderItems.length > 0 || zeroPackPriceItems.length > 0) {
+          const parts = [];
+          if (zeroOrReorderItems.length > 0) {
+            parts.push(`<strong>${zeroOrReorderItems.length}</strong> ingredient(s) at zero or low threshold need reordering`);
+          }
+          if (zeroPackPriceItems.length > 0) {
+            parts.push(`<strong>${zeroPackPriceItems.length}</strong> item(s) still have a <strong>£0.00</strong> pack price (check recipe costs)`);
+          }
+          reminderText.innerHTML = `💡 Gentle reminder: ${parts.join(' • ')}.`;
+          reminderBox.classList.remove('hidden');
+        } else {
+          reminderBox.classList.add('hidden');
+        }
+      }
+
       sortAlphabetical(inventory, i => i.name);
       const filteredInv = inventory.filter(item => {
         if (rawStockLowOnlyActive && item.stock > item.threshold) return false;
@@ -9641,6 +9677,17 @@ Cool completely before slicing.</textarea>
         return true;
       });
       sortAlphabetical(filteredInv, i => i.name);
+      if (rawStockReorderFirstActive) {
+        filteredInv.sort((a, b) => {
+          const aZero = (parseFloat(a.stock) || 0) <= 0 ? 0 : 1;
+          const bZero = (parseFloat(b.stock) || 0) <= 0 ? 0 : 1;
+          if (aZero !== bZero) return aZero - bZero;
+          const aLow = (parseFloat(a.stock) || 0) <= (parseFloat(a.threshold) || 0) ? 0 : 1;
+          const bLow = (parseFloat(b.stock) || 0) <= (parseFloat(b.threshold) || 0) ? 0 : 1;
+          if (aLow !== bLow) return aLow - bLow;
+          return String(a.name || '').localeCompare(String(b.name || ''));
+        });
+      }
       filteredInv.forEach(item => {
         const isLow = item.stock <= item.threshold;
         const packPrice = parseFloat(item.packPrice) || 0;
@@ -9656,16 +9703,17 @@ Cool completely before slicing.</textarea>
             <div class="flex items-center gap-1.5 flex-wrap">
               <button type="button" onclick="openIngredientRecipesModal('${item.id}')" class="font-semibold text-stone-900 hover:text-amber-800 underline decoration-amber-400/70 underline-offset-2 text-left cursor-pointer" title="Click to see which recipes use ${item.name}">${isLow ? '⚠️ ' : ''}${item.name}</button>
               <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200">${item.category || 'Other'}</span>
+              ${packPrice <= 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300" title="Pack price is £0.00">£0.00 pack</span>` : ''}
             </div>
           </td>
-          <td class="p-3 text-xs font-extrabold text-stone-800 whitespace-nowrap">${stockVal} ${currentUnit}</td>
-          <td class="p-3 text-xs font-bold text-stone-800 whitespace-nowrap">${formatGBP(packPrice)}</td>
-          <td class="p-3 text-xs font-medium text-stone-600 whitespace-nowrap">${packSize} ${currentUnit}</td>
-          <td class="p-3 text-xs font-bold text-stone-700 whitespace-nowrap">${(unitCost > 0 && unitCost < 0.01) ? ('£' + unitCost.toFixed(4)) : formatGBP(unitCost)} / ${currentUnit}</td>
+          <td class="p-3 text-xs font-extrabold text-stone-800 whitespace-nowrap">${formatStockWithConversion(stockVal, currentUnit)}</td>
+          <td class="p-3 text-xs font-bold whitespace-nowrap ${packPrice <= 0 ? 'text-amber-800' : 'text-stone-700'}">£${packPrice.toFixed(2)}</td>
+          <td class="p-3 text-xs text-stone-600 whitespace-nowrap">${packSize} ${currentUnit}</td>
+          <td class="p-3 text-xs font-bold text-stone-700 whitespace-nowrap">£${unitCost.toFixed(4)} / ${currentUnit}</td>
           <td class="p-3 text-xs whitespace-nowrap">
-            <span class="px-2.5 py-0.5 rounded-full font-bold ${isLow ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}">
-              ${isLow ? 'Reorder Needed' : 'In Stock'}
-            </span>
+            ${isLow
+              ? '<span class="bg-red-100 text-red-800 px-2.5 py-0.5 rounded-full font-bold border border-red-200">Reorder Needed</span>'
+              : '<span class="bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full font-bold border border-emerald-200">In Stock</span>'}
           </td>
           <td class="p-3 text-right whitespace-nowrap">
             <button type="button" onclick="openIngredientActionModal('${item.id}')" class="text-xs bg-stone-800 hover:bg-stone-700 text-white px-3 py-1.5 rounded-lg font-bold shadow-xs transition">Manage ▾</button>
@@ -9675,7 +9723,6 @@ Cool completely before slicing.</textarea>
       });
       updateLowStockBadge();
     }
-
     function openIngredientActionModal(id) {
       const item = inventory.find(i => i.id === id);
       if (!item) return;
@@ -11460,11 +11507,41 @@ function saveNewInvoice() {
       const inv = buildInvoiceObjectFromDraft();
       if (!inv.items.length) return alert('Please add at least one invoice item.');
 
+      let amendmentSummaryMsg = '';
+      if (editingInvoiceId) {
+        const prev = invoicesData.invoices.find(i => i.id === editingInvoiceId);
+        if (prev) {
+          const prevTotal = Number(prev.total) || 0;
+          const newTotal = Number(inv.total) || 0;
+          const diffTotal = newTotal - prevTotal;
+          const prevDeposit = Number(prev.depositPaid) || 0;
+          const newDeposit = Number(inv.depositPaid) || 0;
+          const diffDeposit = Math.max(0, newDeposit - prevDeposit);
+          const summaryLines = [
+            `Amended Invoice: ${inv.invoiceNum.includes('(Amended)') ? inv.invoiceNum : inv.invoiceNum + ' (Amended)'}`,
+            `Customer: ${inv.customerName || '—'}`,
+            `Previous Total: ${formatGBP(prevTotal)} → New Total: ${formatGBP(newTotal)} (${diffTotal >= 0 ? '+' : ''}${formatGBP(diffTotal)})`,
+            `Deposit Paid: ${formatGBP(prevDeposit)} → ${formatGBP(newDeposit)}`
+          ];
+          if (diffDeposit > 0) {
+            summaryLines.push(`Additional Deposit Logged to Accounts Income: +${formatGBP(diffDeposit)}`);
+          }
+          amendmentSummaryMsg = summaryLines.join('\n');
+        }
+      }
+
       // 1. Auto-deduct Baked Stock (Fresh or Frozen)
       deductBakedStockForInvoice(inv);
 
-      // 2. If deposit paid upon creation, log deposit to accounts income
-      if (inv.depositPaid > 0) {
+      // 2. If deposit paid upon creation or increased on amendment, log delta to accounts income
+      if (editingInvoiceId) {
+        const prev = invoicesData.invoices.find(i => i.id === editingInvoiceId);
+        const prevDeposit = prev ? (Number(prev.depositPaid) || 0) : 0;
+        const deltaDeposit = Math.max(0, (Number(inv.depositPaid) || 0) - prevDeposit);
+        if (deltaDeposit > 0) {
+          logInvoiceAmountToAccountsIncome(inv, deltaDeposit, `Amended Deposit for ${inv.invoiceNum}`);
+        }
+      } else if (inv.depositPaid > 0) {
         logInvoiceAmountToAccountsIncome(inv, inv.depositPaid, `Deposit Paid for ${inv.invoiceNum}`);
       }
 
@@ -11497,9 +11574,11 @@ function saveNewInvoice() {
       document.getElementById('invNotesInput').value = '';
       renderInvoiceLinesTable();
       syncToFirebase();
+      if (amendmentSummaryMsg) {
+        alert(amendmentSummaryMsg);
+      }
       setInvoicingSubtab(inv.status === 'paid' ? 'paid' : 'outstanding');
     }
-
     function formatDateUK(isoStr) {
       if (!isoStr) return '—';
       const parts = String(isoStr).split('-');
@@ -12420,6 +12499,9 @@ Click OK to confirm.`;
                   🔄 Re-create
                 </button>
               ` : ''}
+              <button type="button" onclick="convertPreorderToInvoice('${escAttr(po.id)}')" class="bg-amber-600 hover:bg-amber-500 text-stone-950 px-3.5 py-1.5 rounded-lg font-extrabold shadow-xs text-xs transition">
+                🧾 Convert to Invoice
+              </button>
               <button type="button" onclick="deletePreorder('${escAttr(po.id)}')" class="text-rose-700 hover:text-rose-900 font-bold px-2 py-1 text-xs">
                 ✕ Delete
               </button>
@@ -12429,6 +12511,64 @@ Click OK to confirm.`;
       }).join('');
     }
 
+
+    function convertPreorderToInvoice(poId) {
+      ensureInvoicesData();
+      const po = (invoicesData.preorders || []).find(p => p.id === poId);
+      if (!po) return;
+
+      editingInvoiceId = null;
+      manualDeliveryFeeOverride = false;
+      setInvoicingSubtab('create');
+
+      const numEl = document.getElementById('invNumberInput');
+      const issueEl = document.getElementById('invIssueDateInput');
+      const dueEl = document.getElementById('invDueDateInput');
+      const custEl = document.getElementById('invCustomerSelect');
+      const depEl = document.getElementById('invDepositPaidInput');
+      const notesEl = document.getElementById('invNotesInput');
+
+      if (numEl) numEl.value = formatNextInvoiceNumber();
+      if (issueEl) issueEl.value = new Date().toISOString().split('T')[0];
+      if (dueEl && po.neededDate) dueEl.value = po.neededDate;
+
+      if (custEl) {
+        const matchedCust = (invoicesData.customers || []).find(c =>
+          (po.customerId && c.id === po.customerId) ||
+          (po.customerName && String(c.name || '').trim().toLowerCase() === String(po.customerName || '').trim().toLowerCase())
+        );
+        custEl.value = matchedCust ? matchedCust.id : '';
+        onInvoiceCustomerChanged();
+      }
+
+      const qty = Math.max(1, Number(po.qty) || 1);
+      const agreedTotal = Number(po.agreedPrice) || 0;
+      const unitPrice = qty > 0 ? Number((agreedTotal / qty).toFixed(2)) : 0;
+
+      draftInvoiceLines = [{
+        id: 'line_po_' + Date.now(),
+        recipeKey: '',
+        bakedStockId: '',
+        deductTarget: 'none',
+        desc: po.recipeLabel || 'Pre-Order Bake',
+        qty,
+        unitPrice
+      }];
+
+      if (depEl) depEl.value = (Number(po.depositPaid) || 0).toFixed(2);
+      if (notesEl) {
+        const noteBits = [];
+        if (po.bakeDate) noteBits.push(`Bake date: ${formatDateUK(po.bakeDate)}`);
+        if (po.neededDate) noteBits.push(`Needed date: ${formatDateUK(po.neededDate)}`);
+        if (po.notes) noteBits.push(po.notes);
+        notesEl.value = noteBits.join(' • ');
+      }
+
+      po.status = 'invoiced';
+      renderInvoiceLinesTable();
+      recalcInvoiceDraftTotals();
+      syncToFirebase();
+    }
     function addCustomerFromManager() {
       ensureInvoicesData();
       const name = (document.getElementById('custMgrName')?.value || '').trim();
