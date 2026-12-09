@@ -517,6 +517,9 @@
             <button type="button" id="rawStockLowOnlyBtn" onclick="toggleRawStockLowFilter()" class="bg-stone-100 hover:bg-red-50 border border-stone-300 text-stone-700 text-xs px-3 py-1.5 rounded-lg font-bold transition">
               Low Only (<span id="invLowCountText">0</span>)
             </button>
+            <select id="rawStockSupplierFilterSelect" onchange="setRawStockSupplierFilter(this.value)" title="Filter by supplier" class="border border-sky-300 bg-sky-50/70 rounded-lg px-2.5 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-sky-500 text-sky-950">
+              <option value="all">🚚 All Suppliers</option>
+            </select>
 
             <button type="button" onclick="openBulkCostingModal()" class="bg-amber-600 hover:bg-amber-500 text-stone-950 text-xs px-3.5 py-1.5 rounded-lg font-extrabold shadow transition">
               📋 Bulk Paste Ingredients
@@ -1797,9 +1800,19 @@
         </div>
         <div class="pt-2 border-t border-amber-200/80 space-y-2.5">
           <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-900 block">🏷️ Natasha's Law Label Spec (Optional)</span>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="newIngBrand" class="block font-bold text-stone-700 mb-1">Brand Name</label>
+              <input type="text" id="newIngBrand" class="w-full border border-stone-300 rounded-lg p-2 font-semibold outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Chefs Larder, Callebaut, Tate &amp; Lyle">
+            </div>
+            <div>
+              <label for="newIngSupplier" class="block font-bold text-stone-700 mb-1">Supplier</label>
+              <input type="text" id="newIngSupplier" class="w-full border border-stone-300 rounded-lg p-2 font-semibold outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Booker Wholesale, Nisbets, Amazon">
+            </div>
+          </div>
           <div>
-            <label for="newIngSupplier" class="block font-bold text-stone-700 mb-1">Supplier / Brand Name</label>
-            <input type="text" id="newIngSupplier" class="w-full border border-stone-300 rounded-lg p-2 font-semibold outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Callebaut 811, Booker, Tate &amp; Lyle">
+            <label for="newIngSupplierUrl" class="block font-bold text-stone-700 mb-1">Supplier URL (Optional)</label>
+            <input type="url" id="newIngSupplierUrl" class="w-full border border-stone-300 rounded-lg p-2 font-medium text-[11px] outline-none focus:ring-2 focus:ring-amber-500" placeholder="https://www.booker.co.uk/...">
           </div>
           <div>
             <label for="newIngPackDeclaration" class="block font-bold text-stone-700 mb-1">Full Packaging Ingredients Declaration</label>
@@ -1911,9 +1924,19 @@
         </div>
         <div class="pt-2 border-t border-amber-200/80 space-y-2.5">
           <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-900 block">🏷️ Natasha's Law Label Spec (Optional)</span>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="editIngBrand" class="block font-bold text-stone-700 mb-1">Brand Name</label>
+              <input type="text" id="editIngBrand" class="w-full border border-stone-300 rounded-lg p-2 font-semibold outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Chefs Larder, Callebaut, Tate &amp; Lyle">
+            </div>
+            <div>
+              <label for="editIngSupplier" class="block font-bold text-stone-700 mb-1">Supplier</label>
+              <input type="text" id="editIngSupplier" class="w-full border border-stone-300 rounded-lg p-2 font-semibold outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Booker Wholesale, Nisbets, Amazon">
+            </div>
+          </div>
           <div>
-            <label for="editIngSupplier" class="block font-bold text-stone-700 mb-1">Supplier / Brand Name</label>
-            <input type="text" id="editIngSupplier" class="w-full border border-stone-300 rounded-lg p-2 font-semibold outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. Callebaut 811, Booker, Tate &amp; Lyle">
+            <label for="editIngSupplierUrl" class="block font-bold text-stone-700 mb-1">Supplier URL (Optional)</label>
+            <input type="url" id="editIngSupplierUrl" class="w-full border border-stone-300 rounded-lg p-2 font-medium text-[11px] outline-none focus:ring-2 focus:ring-amber-500" placeholder="https://www.booker.co.uk/...">
           </div>
           <div>
             <label for="editIngPackDeclaration" class="block font-bold text-stone-700 mb-1">Full Packaging Ingredients Declaration</label>
@@ -3450,17 +3473,23 @@ Cool completely before slicing.</textarea>
       const profEl = document.getElementById('costProfitPercent');
       const slicesEl = document.getElementById('costSlices');
 
-      const rate = rateEl ? (parseFloat(rateEl.value) || 0) : (rec.ratePerHour || 12);
-      const hours = hoursEl ? (parseFloat(hoursEl.value) || 0) : (rec.hours || 1.5);
-      const overheads = ovhEl ? (parseFloat(ovhEl.value) || 0) : (rec.overheads || 2.5);
-      const profitPct = profEl ? (parseFloat(profEl.value) || 0) : (rec.profitPercent || 40);
-      const slices = Math.max(1, slicesEl ? (parseInt(slicesEl.value, 10) || 1) : (rec.slicesPerBake || 16));
+      const recRateVal = (typeof rec.ratePerHour === 'number' && !isNaN(rec.ratePerHour)) ? rec.ratePerHour : (parseFloat(rec.ratePerHour) || 0);
+      const recHoursVal = (typeof rec.hours === 'number' && !isNaN(rec.hours)) ? rec.hours : (parseFloat(rec.hours) || 0);
+      const recOvhVal = (typeof rec.overheads === 'number' && !isNaN(rec.overheads)) ? rec.overheads : (parseFloat(rec.overheads) || 0);
+      const recProfVal = (typeof rec.profitPercent === 'number' && !isNaN(rec.profitPercent)) ? rec.profitPercent : (parseFloat(rec.profitPercent) || 0);
+      const recSlicesVal = Math.max(1, parseInt(rec.slicesPerBake, 10) || 16);
 
-      if (rateEl && document.activeElement !== rateEl && !rateEl.value) rateEl.value = (rec.ratePerHour || 12).toFixed(2);
-      if (hoursEl && document.activeElement !== hoursEl && !hoursEl.value) hoursEl.value = rec.hours || 1.5;
-      if (ovhEl && document.activeElement !== ovhEl && !ovhEl.value) ovhEl.value = (rec.overheads || 2.5).toFixed(2);
-      if (profEl && document.activeElement !== profEl && !profEl.value) profEl.value = rec.profitPercent || 40;
-      if (slicesEl && document.activeElement !== slicesEl && !slicesEl.value) slicesEl.value = rec.slicesPerBake || 16;
+      if (rateEl && document.activeElement !== rateEl) rateEl.value = recRateVal.toFixed(2);
+      if (hoursEl && document.activeElement !== hoursEl) hoursEl.value = String(recHoursVal);
+      if (ovhEl && document.activeElement !== ovhEl) ovhEl.value = recOvhVal.toFixed(2);
+      if (profEl && document.activeElement !== profEl) profEl.value = String(recProfVal);
+      if (slicesEl && document.activeElement !== slicesEl) slicesEl.value = String(recSlicesVal);
+
+      const rate = rateEl ? (parseFloat(rateEl.value) || 0) : recRateVal;
+      const hours = hoursEl ? (parseFloat(hoursEl.value) || 0) : recHoursVal;
+      const overheads = ovhEl ? (parseFloat(ovhEl.value) || 0) : recOvhVal;
+      const profitPct = profEl ? (parseFloat(profEl.value) || 0) : recProfVal;
+      const slices = Math.max(1, slicesEl ? (parseInt(slicesEl.value, 10) || 1) : recSlicesVal);
 
       const labourOverheads = (rate * hours) + overheads;
       const totalCost = totalIngCost + labourOverheads;
@@ -4224,7 +4253,13 @@ Cool completely before slicing.</textarea>
       recipes.push(newRec);
       activeTinIdx = 0;
       initSelectors();
-      document.getElementById('recipeSelect').value = newRec.id;
+      const rSelEl = document.getElementById('recipeSelect');
+      if (rSelEl) rSelEl.value = newRec.id;
+      if (document.getElementById('costRatePerHour')) document.getElementById('costRatePerHour').value = '';
+      if (document.getElementById('costHours')) document.getElementById('costHours').value = '';
+      if (document.getElementById('costOverheads')) document.getElementById('costOverheads').value = '';
+      if (document.getElementById('costProfitPercent')) document.getElementById('costProfitPercent').value = '';
+      if (document.getElementById('costSlices')) document.getElementById('costSlices').value = '';
       renderActiveRecipe();
       populateBakeOptions();
       syncToFirebase();
@@ -4285,7 +4320,15 @@ Cool completely before slicing.</textarea>
 
     function openLowStockPage() {
       switchTab('inventory');
-      switchRawStockSubtab('low');
+      rawStockLowOnlyActive = true;
+      const lowBtn = document.getElementById('rawStockLowOnlyBtn');
+      if (lowBtn) {
+        lowBtn.className = 'bg-red-700 text-white border border-red-800 text-xs px-3 py-1.5 rounded-lg font-extrabold transition shadow-xs';
+      }
+      if (typeof switchRawStockSubtab === 'function') {
+        switchRawStockSubtab('low');
+      }
+      renderInventory();
     }
 
     function openBulkCostingModal() {
@@ -4441,6 +4484,10 @@ Cool completely before slicing.</textarea>
         existing.packSize = packSize;
         existing.stock = stockVal;
         existing.threshold = thresholdVal;
+        if (incoming.brand !== undefined) existing.brand = incoming.brand;
+        if (incoming.supplier !== undefined) existing.supplier = incoming.supplier;
+        if (incoming.supplierUrl !== undefined) existing.supplierUrl = incoming.supplierUrl;
+        if (incoming.packDeclaration !== undefined) existing.packDeclaration = incoming.packDeclaration;
         duplicateImportStats.updated++;
       } else if (choice === 'add_stock') {
         const prevStock = Number(existing.stock) || 0;
@@ -10000,6 +10047,50 @@ ${mayLine}` : ingredientsLine;
       return `${formattedNum} ${u}`;
     }
 
+    function normalizeSupplierUrl(rawUrl) {
+      const cleaned = String(rawUrl || '').trim();
+      if (!cleaned) return '';
+      const withScheme = /^https?:\/\//i.test(cleaned) ? cleaned : 'https://' + cleaned;
+      try {
+        const parsed = new URL(withScheme);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          return parsed.href;
+        }
+      } catch (e) {}
+      return '';
+    }
+
+    let rawStockSupplierFilter = 'all';
+
+    function setRawStockSupplierFilter(val) {
+      rawStockSupplierFilter = val || 'all';
+      renderInventory();
+    }
+
+    function syncRawStockSupplierDropdown() {
+      const sel = document.getElementById('rawStockSupplierFilterSelect');
+      if (!sel) return;
+      const sourceItems = rawStockLowOnlyActive
+        ? inventory.filter(i => (parseFloat(i.stock) || 0) <= (parseFloat(i.threshold) || 0))
+        : inventory;
+      const suppliers = Array.from(new Set(
+        sourceItems
+          .map(i => String(i.supplier || '').trim())
+          .filter(Boolean)
+      )).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+
+      const prev = rawStockSupplierFilter;
+      sel.innerHTML = '<option value="all">🚚 All Suppliers</option>' +
+        suppliers.map(sup => `<option value="${escAttr(sup)}">🚚 ${escHtml(sup)}</option>`).join('');
+
+      if (prev && prev !== 'all' && suppliers.includes(prev)) {
+        sel.value = prev;
+      } else {
+        rawStockSupplierFilter = 'all';
+        sel.value = 'all';
+      }
+    }
+
     function renderInventory() {
       const tbody = document.getElementById('inventoryBody');
       tbody.innerHTML = '';
@@ -10007,6 +10098,7 @@ ${mayLine}` : ingredientsLine;
       const query = qEl ? qEl.value.trim().toLowerCase() : '';
 
       inventory.forEach(i => ensureIngredientCategory(i));
+      syncRawStockSupplierDropdown();
       renderRawStockCategoryTabs();
 
       const catSel = document.getElementById('rawStockCategorySelect');
@@ -10038,6 +10130,7 @@ ${mayLine}` : ingredientsLine;
       const filteredInv = inventory.filter(item => {
         if (rawStockLowOnlyActive && item.stock > item.threshold) return false;
         if (rawStockCategoryFilter !== 'all' && (item.category || 'Other') !== rawStockCategoryFilter) return false;
+        if (rawStockSupplierFilter !== 'all' && String(item.supplier || '').trim() !== rawStockSupplierFilter) return false;
         if (query && !item.name.toLowerCase().includes(query)) return false;
         return true;
       });
@@ -10068,7 +10161,9 @@ ${mayLine}` : ingredientsLine;
             <div class="flex items-center gap-1.5 flex-wrap">
               <button type="button" onclick="openIngredientRecipesModal('${item.id}')" class="font-semibold text-stone-900 hover:text-amber-800 underline decoration-amber-400/70 underline-offset-2 text-left cursor-pointer" title="Click to see which recipes use ${item.name}">${isLow ? '⚠️ ' : ''}${item.name}</button>
               <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200">${item.category || 'Other'}</span>
-              ${item.supplier ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-900 border border-sky-200" title="Supplier / Brand">${escHtml(item.supplier)}</span>` : ''}
+              ${item.brand ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-950 border border-amber-200" title="Brand Name">🏷️ ${escHtml(item.brand)}</span>` : ''}
+              ${item.supplier ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-900 border border-sky-200" title="Supplier">🚚 ${escHtml(item.supplier)}</span>` : ''}
+              ${normalizeSupplierUrl(item.supplierUrl) ? `<a href="${escAttr(normalizeSupplierUrl(item.supplierUrl))}" target="_blank" rel="noopener noreferrer" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 transition inline-flex items-center gap-0.5" title="Open ${escAttr(item.supplier || 'supplier')} website (${escAttr(normalizeSupplierUrl(item.supplierUrl))})">🔗 Open Supplier ↗</a>` : ''}
               ${item.packDeclaration ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200" title="Natasha's Law Pack Declaration Saved">🏷️ Label Spec</span>` : ''}
               ${packPrice <= 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300" title="Pack price is £0.00">£0.00 pack</span>` : ''}
             </div>
@@ -10133,9 +10228,22 @@ ${mayLine}` : ingredientsLine;
       document.getElementById('editIngPackPrice').value = parseFloat(item.packPrice) || 0;
       document.getElementById('editIngPackSize').value = parseFloat(item.packSize) || 1;
       document.getElementById('editIngThreshold').value = parseFloat(item.threshold) || 0;
+      const editBrandEl = document.getElementById('editIngBrand');
       const editSupEl = document.getElementById('editIngSupplier');
+      const editUrlEl = document.getElementById('editIngSupplierUrl');
       const editDecEl = document.getElementById('editIngPackDeclaration');
-      if (editSupEl) editSupEl.value = item.supplier || '';
+      let brandVal = item.brand || '';
+      let supVal = item.supplier || '';
+      if (!brandVal && supVal) {
+        const parenMatch = supVal.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+        if (parenMatch) {
+          brandVal = parenMatch[1].trim();
+          supVal = parenMatch[2].trim();
+        }
+      }
+      if (editBrandEl) editBrandEl.value = brandVal;
+      if (editSupEl) editSupEl.value = supVal;
+      if (editUrlEl) editUrlEl.value = item.supplierUrl || '';
       if (editDecEl) editDecEl.value = item.packDeclaration || '';
       document.getElementById('editIngredientModal').classList.remove('hidden');
     }
@@ -10336,9 +10444,13 @@ ${mayLine}` : ingredientsLine;
       item.packPrice = Math.max(0, parseFloat(document.getElementById('editIngPackPrice').value) || 0);
       item.packSize = Math.max(0.001, parseFloat(document.getElementById('editIngPackSize').value) || 1);
       item.threshold = Math.max(0, parseFloat(document.getElementById('editIngThreshold').value) || 0);
+      const editBrandEl = document.getElementById('editIngBrand');
       const editSupEl = document.getElementById('editIngSupplier');
+      const editUrlEl = document.getElementById('editIngSupplierUrl');
       const editDecEl = document.getElementById('editIngPackDeclaration');
+      if (editBrandEl) item.brand = editBrandEl.value.trim();
       if (editSupEl) item.supplier = editSupEl.value.trim();
+      if (editUrlEl) item.supplierUrl = normalizeSupplierUrl(editUrlEl.value) || editUrlEl.value.trim();
       if (editDecEl) item.packDeclaration = editDecEl.value.trim();
       closeEditIngredientModal();
       syncToFirebase();
@@ -13336,9 +13448,13 @@ Click OK to confirm.`;
 
     function openNewItemModal() {
       document.getElementById('newIngName').value = '';
+      const brandEl = document.getElementById('newIngBrand');
       const supEl = document.getElementById('newIngSupplier');
+      const urlEl = document.getElementById('newIngSupplierUrl');
       const decEl = document.getElementById('newIngPackDeclaration');
+      if (brandEl) brandEl.value = '';
       if (supEl) supEl.value = '';
+      if (urlEl) urlEl.value = '';
       if (decEl) decEl.value = '';
       document.getElementById('newIngModal').classList.remove('hidden');
     }
@@ -13360,7 +13476,9 @@ Click OK to confirm.`;
         packPrice: parseFloat(document.getElementById('newIngPackPrice').value) || 0,
         packSize: Math.max(0.001, parseFloat(document.getElementById('newIngPackSize').value) || 100),
         threshold: parseFloat(document.getElementById('newIngThreshold').value) || 500,
+        brand: (document.getElementById('newIngBrand') ? document.getElementById('newIngBrand').value.trim() : ''),
         supplier: (document.getElementById('newIngSupplier') ? document.getElementById('newIngSupplier').value.trim() : ''),
+        supplierUrl: (document.getElementById('newIngSupplierUrl') ? (normalizeSupplierUrl(document.getElementById('newIngSupplierUrl').value) || document.getElementById('newIngSupplierUrl').value.trim()) : ''),
         packDeclaration: (document.getElementById('newIngPackDeclaration') ? document.getElementById('newIngPackDeclaration').value.trim() : ''),
         hasExplicitStock: true,
         hasExplicitThreshold: true
