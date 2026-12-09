@@ -9635,6 +9635,13 @@ Cool completely before slicing.</textarea>
       }
     }
 
+    function formatStockWithConversion(stockVal, unitToken) {
+      const n = Number(stockVal) || 0;
+      const u = (typeof normalizeUnitToken === 'function') ? normalizeUnitToken(unitToken || 'g') : (unitToken || 'g');
+      const formattedNum = Number.isInteger(n) ? String(n) : String(parseFloat(n.toFixed(3)));
+      return `${formattedNum} ${u}`;
+    }
+
     function renderInventory() {
       const tbody = document.getElementById('inventoryBody');
       tbody.innerHTML = '';
