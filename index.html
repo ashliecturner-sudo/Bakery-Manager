@@ -5422,24 +5422,7 @@ function initSelectors() {
     if (typeof BAKERY_LABEL_ADDRESS === 'undefined') {
       var BAKERY_LABEL_ADDRESS = 'Ashlie Bakes Cakes, Bembridge, Isle of Wight';
     }
-    if (typeof UK_14_ALLERGENS === 'undefined') {
-      var UK_14_ALLERGENS = [
-        'Cereals containing gluten',
-        'Crustaceans',
-        'Eggs',
-        'Fish',
-        'Peanuts',
-        'Soybeans',
-        'Milk',
-        'Nuts',
-        'Celery',
-        'Mustard',
-        'Sesame seeds',
-        'Sulphur dioxide / sulphites',
-        'Lupin',
-        'Molluscs'
-      ];
-    }
+
 
     function getActiveNatashaLabelObj(rec, createIfMissing = false) {
       if (!rec || typeof rec !== 'object') return {};
