@@ -6002,7 +6002,7 @@ Cool completely before slicing.</textarea>
     }
 
     if (typeof ehoData === 'undefined' || !ehoData || typeof ehoData !== 'object') {
-      var ehoData = {
+      window.ehoData = {
         taxYears: ['2025/26', '2026/27'],
         currentTaxYear: '2026/27',
         currentMonth: 'December',
