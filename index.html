@@ -5419,6 +5419,314 @@ function initSelectors() {
 
       refreshNatashaLabelPreview(rec);
     }
+    if (typeof BAKERY_LABEL_ADDRESS === 'undefined') {
+      var BAKERY_LABEL_ADDRESS = 'Ashlie Bakes Cakes, Bembridge, Isle of Wight';
+    }
+    if (typeof UK_14_ALLERGENS === 'undefined') {
+      var UK_14_ALLERGENS = [
+        'Cereals containing gluten',
+        'Crustaceans',
+        'Eggs',
+        'Fish',
+        'Peanuts',
+        'Soybeans',
+        'Milk',
+        'Nuts',
+        'Celery',
+        'Mustard',
+        'Sesame seeds',
+        'Sulphur dioxide / sulphites',
+        'Lupin',
+        'Molluscs'
+      ];
+    }
+
+    function getActiveNatashaLabelObj(rec, createIfMissing = false) {
+      if (!rec || typeof rec !== 'object') return {};
+      const flav = (typeof getActiveRecipeFlavour === 'function') ? getActiveRecipeFlavour(rec) : null;
+      if (flav && typeof flav === 'object') {
+        if (!flav.natashaLabel && createIfMissing) flav.natashaLabel = {};
+        if (flav.natashaLabel && (flav.natashaLabel.generatedText || flav.natashaLabel.uploadedDataUrl || flav.natashaLabel.bestBefore || flav.natashaLabel.sizeKey)) {
+          return flav.natashaLabel;
+        }
+      }
+      if (!rec.natashaLabel && createIfMissing) rec.natashaLabel = {};
+      return rec.natashaLabel || {};
+    }
+
+    function getAvailableLabelSizes() {
+      const defaults = [
+        { key: '4x2', label: '4" (101mm) x 2" (50mm)' },
+        { key: '4x6', label: '4" (101mm) x 6" (152mm)' },
+        { key: '2x1', label: '2" (50mm) x 1" (25mm)' }
+      ];
+      const custom = (typeof customLabelSizes !== 'undefined' && Array.isArray(customLabelSizes)) ? customLabelSizes : [];
+      return [...defaults, ...custom];
+    }
+
+    function generateNatashaLabelFromStockSpecs(showToast = false) {
+      const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
+      if (!rec) return;
+      const lbl = getActiveNatashaLabelObj(rec, true);
+      const flav = (typeof getActiveRecipeFlavour === 'function') ? getActiveRecipeFlavour(rec) : null;
+      const tin = (Array.isArray(rec.tinSizes) && rec.tinSizes[activeTinIdx]) ? rec.tinSizes[activeTinIdx] : (rec.tinSizes && rec.tinSizes[0]);
+
+      const rawIngs = [];
+      if (tin && Array.isArray(tin.ingredients)) {
+        tin.ingredients.forEach(ing => {
+          if (ing && ing.name) rawIngs.push({ name: ing.name, qty: Number(ing.qty) || 0, unit: ing.unit || 'g' });
+        });
+      }
+      if (flav && flav.incName && Number(flav.incQty) > 0) {
+        rawIngs.push({ name: flav.incName, qty: Number(flav.incQty) || 0, unit: 'g' });
+      }
+
+      // Sort descending by weight/quantity
+      rawIngs.sort((a, b) => (b.qty || 0) - (a.qty || 0));
+
+      const matchedParts = [];
+      const missingItems = [];
+      const allergenSet = new Set();
+
+      rawIngs.forEach(item => {
+        const cleanName = String(item.name || '').trim();
+        const stockMatch = (inventory || []).find(s => s && String(s.name || '').trim().toLowerCase() === cleanName.toLowerCase());
+        if (stockMatch && stockMatch.packDeclaration && String(stockMatch.packDeclaration).trim()) {
+          matchedParts.push(`${cleanName} (${String(stockMatch.packDeclaration).trim()})`);
+        } else {
+          matchedParts.push(cleanName);
+          missingItems.push(cleanName);
+        }
+
+        // Check declared recipe allergens
+        const state = (typeof getFlavourAllergenState === 'function') ? getFlavourAllergenState(rec, flav || {}) : {};
+        UK_14_ALLERGENS.forEach(a => {
+          if (state[a] === 'contains' || state[a] === 'may') {
+            const lowName = cleanName.toLowerCase();
+            if (
+              (a.toLowerCase().includes('egg') && lowName.includes('egg')) ||
+              (a.toLowerCase().includes('milk') && (lowName.includes('butter') || lowName.includes('milk') || lowName.includes('cream') || lowName.includes('chocolate') || lowName.includes('fudge'))) ||
+              (a.toLowerCase().includes('gluten') && lowName.includes('flour') && !lowName.includes('gf'))
+            ) {
+              allergenSet.add(a.toUpperCase());
+            }
+          }
+        });
+      });
+
+      const ingLine = matchedParts.length > 0
+        ? `Ingredients: ${matchedParts.join(', ')}.`
+        : `Ingredients: ${rec.name || 'Baked goods'}.`;
+      const adviceLine = `Allergy Advice: For allergens, see ingredients in bold.`;
+      lbl.generatedText = `${ingLine}\n${adviceLine}`;
+
+      const ta = document.getElementById('natashaGeneratedTextInput');
+      if (ta) ta.value = lbl.generatedText;
+
+      const warnBox = document.getElementById('natashaMissingSpecsWarning');
+      if (warnBox) {
+        if (missingItems.length > 0) {
+          warnBox.classList.remove('hidden');
+          warnBox.innerHTML = `<strong>⚠️ Ingredients without full pack declaration in Raw Stock:</strong> ${escHtml([...new Set(missingItems)].join(', '))}`;
+        } else {
+          warnBox.classList.add('hidden');
+          warnBox.innerHTML = '';
+        }
+      }
+
+      refreshNatashaLabelPreview();
+      if (typeof syncToFirebase === 'function') syncToFirebase();
+      if (showToast) {
+        alert('PPDS label text generated from recipe & Raw Stock specifications.');
+      }
+    }
+
+    function updateGeneratedLabelTextInput() {
+      const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
+      if (!rec) return;
+      const lbl = getActiveNatashaLabelObj(rec, true);
+      const ta = document.getElementById('natashaGeneratedTextInput');
+      if (ta) lbl.generatedText = ta.value;
+      refreshNatashaLabelPreview();
+      if (typeof syncToFirebase === 'function') syncToFirebase();
+    }
+
+    function updateMunbynSizeChoice() {
+      const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
+      if (!rec) return;
+      const lbl = getActiveNatashaLabelObj(rec, true);
+      const sizeSel = document.getElementById('munbynLabelSizeSelect');
+      const bbInp = document.getElementById('natashaBatchBestBeforeInput');
+      if (sizeSel && sizeSel.value) lbl.sizeKey = sizeSel.value;
+      if (bbInp) lbl.bestBefore = bbInp.value;
+      refreshNatashaLabelPreview();
+      if (typeof syncToFirebase === 'function') syncToFirebase();
+    }
+
+    function addCustomMunbynLabelSize() {
+      const label = prompt('Enter Munbyn label size (e.g. 50mm x 30mm or 4" x 3"):', '50mm x 30mm');
+      if (!label || !label.trim()) return;
+      const clean = label.trim();
+      const key = 'custom_' + Date.now();
+      if (typeof customLabelSizes === 'undefined') window.customLabelSizes = [];
+      customLabelSizes.push({ key, label: clean });
+      const sizeSel = document.getElementById('munbynLabelSizeSelect');
+      if (sizeSel) {
+        const opt = document.createElement('option');
+        opt.value = key;
+        opt.textContent = clean;
+        sizeSel.appendChild(opt);
+        sizeSel.value = key;
+      }
+      updateMunbynSizeChoice();
+    }
+
+    function handleNatashaLabelUpload(event) {
+      const file = event && event.target && event.target.files && event.target.files[0];
+      if (!file) return;
+      const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
+      if (!rec) return;
+      const lbl = getActiveNatashaLabelObj(rec, true);
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        lbl.uploadedDataUrl = e.target.result;
+        lbl.uploadedFileName = file.name;
+        lbl.uploadedIsPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+        refreshNatashaLabelPreview();
+        if (typeof syncToFirebase === 'function') syncToFirebase();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearNatashaUploadedAsset() {
+      const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
+      if (!rec) return;
+      const lbl = getActiveNatashaLabelObj(rec, true);
+      delete lbl.uploadedDataUrl;
+      delete lbl.uploadedFileName;
+      delete lbl.uploadedIsPdf;
+      const inp = document.getElementById('natashaLabelFileInput');
+      if (inp) inp.value = '';
+      refreshNatashaLabelPreview();
+      if (typeof syncToFirebase === 'function') syncToFirebase();
+    }
+
+    function scanExistingUploadedLabelIfNeeded(rec) {
+      refreshNatashaLabelPreview();
+    }
+
+    function refreshNatashaLabelPreview() {
+      const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
+      if (!rec) return;
+      const lbl = getActiveNatashaLabelObj(rec, false);
+      const flav = (typeof getActiveRecipeFlavour === 'function') ? getActiveRecipeFlavour(rec) : null;
+      const titleText = flav && flav.name && flav.name !== 'Plain / Base' ? `${rec.name} — ${flav.name}` : (rec.name || 'Label');
+
+      const sizeSel = document.getElementById('munbynLabelSizeSelect');
+      const sizes = getAvailableLabelSizes();
+      if (sizeSel && sizeSel.options.length === 0) {
+        sizeSel.innerHTML = sizes.map(s => `<option value="${escHtml(s.key)}">${escHtml(s.label)}</option>`).join('');
+      }
+      if (sizeSel && lbl.sizeKey) {
+        if (![...sizeSel.options].some(o => o.value === lbl.sizeKey)) {
+          const opt = document.createElement('option');
+          opt.value = lbl.sizeKey;
+          opt.textContent = lbl.sizeKey;
+          sizeSel.appendChild(opt);
+        }
+        sizeSel.value = lbl.sizeKey;
+      }
+
+      const activeSizeObj = sizes.find(s => s.key === (lbl.sizeKey || (sizeSel && sizeSel.value) || '4x2'));
+      const sizeTag = document.getElementById('previewLabelSizeTag');
+      if (sizeTag) sizeTag.textContent = activeSizeObj ? activeSizeObj.label : '4" (101mm) x 2" (50mm)';
+
+      const bbInp = document.getElementById('natashaBatchBestBeforeInput');
+      if (bbInp && typeof lbl.bestBefore === 'string' && document.activeElement !== bbInp) {
+        bbInp.value = lbl.bestBefore;
+      }
+      const bbPrev = document.getElementById('previewLabelBestBefore');
+      if (bbPrev) bbPrev.textContent = lbl.bestBefore ? `Best Before / Batch: ${lbl.bestBefore}` : 'Best Before / Batch: —';
+
+      const ta = document.getElementById('natashaGeneratedTextInput');
+      if (ta && typeof lbl.generatedText === 'string' && document.activeElement !== ta) {
+        ta.value = lbl.generatedText;
+      }
+
+      const imgWrap = document.getElementById('previewLabelUploadedImgWrap');
+      const imgEl = document.getElementById('previewLabelUploadedImg');
+      const pdfBox = document.getElementById('previewLabelPdfPlaceholder');
+      const pdfName = document.getElementById('previewLabelPdfName');
+      const genWrap = document.getElementById('previewLabelGeneratedWrap');
+      const genTitle = document.getElementById('previewGenProductTitle');
+      const genIngs = document.getElementById('previewGenIngredientsHtml');
+      const emptyEl = document.getElementById('previewLabelEmptyState');
+      const barEl = document.getElementById('natashaUploadedAssetBar');
+      const barName = document.getElementById('natashaUploadedAssetName');
+      const hintEl = document.getElementById('natashaNoLabelHint');
+
+      if (imgWrap) imgWrap.classList.add('hidden');
+      if (pdfBox) pdfBox.classList.add('hidden');
+      if (genWrap) genWrap.classList.add('hidden');
+      if (emptyEl) emptyEl.classList.add('hidden');
+
+      if (lbl.uploadedDataUrl) {
+        if (barEl) barEl.classList.remove('hidden');
+        if (barName) barName.textContent = lbl.uploadedFileName || 'Uploaded Label';
+        if (hintEl) hintEl.classList.add('hidden');
+        if (lbl.uploadedIsPdf) {
+          if (pdfBox) pdfBox.classList.remove('hidden');
+          if (pdfName) pdfName.textContent = lbl.uploadedFileName || 'Uploaded PDF Label';
+        } else {
+          if (imgWrap) imgWrap.classList.remove('hidden');
+          if (imgEl) imgEl.src = lbl.uploadedDataUrl;
+        }
+      } else {
+        if (barEl) barEl.classList.add('hidden');
+        if (hintEl) hintEl.classList.remove('hidden');
+        if (lbl.generatedText && lbl.generatedText.trim()) {
+          if (genWrap) genWrap.classList.remove('hidden');
+          if (genTitle) genTitle.textContent = titleText;
+          if (genIngs) genIngs.innerHTML = escHtml(lbl.generatedText).replace(/\n/g, '<br>');
+        } else {
+          if (emptyEl) emptyEl.classList.remove('hidden');
+        }
+      }
+    }
+
+    function printNatashaLabelForMunbyn() {
+      const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
+      if (!rec) return;
+      const lbl = getActiveNatashaLabelObj(rec, false);
+      const flav = (typeof getActiveRecipeFlavour === 'function') ? getActiveRecipeFlavour(rec) : null;
+      const titleText = flav && flav.name && flav.name !== 'Plain / Base' ? `${rec.name} — ${flav.name}` : (rec.name || 'Label');
+      const textToPrint = (lbl.generatedText || '').trim();
+      const bbText = (lbl.bestBefore || '').trim();
+
+      let contentHtml = '';
+      if (lbl.uploadedDataUrl && !lbl.uploadedIsPdf) {
+        contentHtml = `<img src="${lbl.uploadedDataUrl}" style="max-width:100%;max-height:90mm;object-fit:contain;">`;
+      } else {
+        contentHtml = `
+          <div style="font-family:Arial,sans-serif;color:#111;padding:6px;">
+            <div style="font-weight:800;font-size:14px;border-bottom:1.5px solid #111;padding-bottom:4px;margin-bottom:6px;">${escHtml(titleText)}</div>
+            <div style="font-size:11px;line-height:1.35;white-space:pre-line;">${escHtml(textToPrint || 'PPDS Label')}</div>
+            ${bbText ? `<div style="font-weight:700;font-size:11px;margin-top:6px;">${escHtml(bbText)}</div>` : ''}
+            <div style="font-size:9.5px;color:#444;margin-top:6px;">${escHtml(BAKERY_LABEL_ADDRESS)}</div>
+          </div>
+        `;
+      }
+
+      const win = window.open('', '_blank', 'width=520,height=420');
+      if (!win) {
+        alert('Please allow pop-ups to print the Munbyn label.');
+        return;
+      }
+      win.document.write(`<!DOCTYPE html><html><head><title>Print Label - ${escHtml(titleText)}</title></head><body style="margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;">${contentHtml}<script>window.onload=function(){setTimeout(function(){window.print();},200);};<\/script></body></html>`);
+      win.document.close();
+    }
+
+
 
     function setRecipeAllergen(allergenName, mode) {
       const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
