@@ -5596,7 +5596,78 @@ function initSelectors() {
       refreshNatashaLabelPreview();
     }
 
-    function refreshNatashaLabelPreview() {
+        function getRecipeAllIngredientsForScope(rec, flav) {
+      if (!rec || typeof rec !== 'object') return [];
+      const list = [];
+      const tins = Array.isArray(rec.tinSizes) ? rec.tinSizes : [];
+      const activeTin = tins[activeTinIdx] || tins[0] || null;
+      if (activeTin && Array.isArray(activeTin.ingredients)) {
+        activeTin.ingredients.forEach(ing => {
+          if (ing && ing.name) {
+            list.push({
+              name: String(ing.name).trim(),
+              qty: Number(ing.qty) || 0,
+              unit: ing.unit || 'g'
+            });
+          }
+        });
+      }
+      if (flav && typeof flav === 'object') {
+        if (flav.incName && Number(flav.incQty) > 0) {
+          list.push({
+            name: String(flav.incName).trim(),
+            qty: Number(flav.incQty) || 0,
+            unit: 'g'
+          });
+        }
+        if (Array.isArray(flav.inclusions)) {
+          flav.inclusions.forEach(inc => {
+            if (inc && (inc.name || inc.incName)) {
+              list.push({
+                name: String(inc.name || inc.incName).trim(),
+                qty: Number(inc.qty ?? inc.incQty) || 0,
+                unit: inc.unit || 'g'
+              });
+            }
+          });
+        }
+      }
+      return list;
+    }
+
+    function computeSupplierSpecAllergensForIngredients(scopeIngs) {
+      const missing = [];
+      const detected = new Set();
+      (scopeIngs || []).forEach(item => {
+        const cleanName = String(item && item.name ? item.name : '').trim();
+        if (!cleanName) return;
+        const stockMatch = (inventory || []).find(s => s && String(s.name || '').trim().toLowerCase() === cleanName.toLowerCase());
+        if (!stockMatch || !String(stockMatch.packDeclaration || '').trim()) {
+          missing.push(cleanName);
+        } else {
+          const decl = String(stockMatch.packDeclaration).toLowerCase();
+          (typeof UK_14_ALLERGENS !== 'undefined' ? UK_14_ALLERGENS : []).forEach(allName => {
+            const lowAll = allName.toLowerCase();
+            if (
+              (lowAll.includes('gluten') && /\b(wheat|barley|rye|oats|gluten)\b/.test(decl)) ||
+              (lowAll.includes('egg') && /\b(egg|eggs|albumen)\b/.test(decl)) ||
+              (lowAll.includes('milk') && /\b(milk|butter|cream|whey|lactose|casein)\b/.test(decl)) ||
+              (lowAll.includes('soy') && /\b(soya|soy|lecithin)\b/.test(decl)) ||
+              (lowAll.includes('peanut') && /\b(peanut|peanuts|groundnut)\b/.test(decl)) ||
+              (lowAll.includes('nut') && !lowAll.includes('peanut') && /\b(almond|hazelnut|walnut|cashew|pecan|pistachio|macadamia|brazil nut|tree nut)\b/.test(decl))
+            ) {
+              detected.add(allName);
+            }
+          });
+        }
+      });
+      return {
+        missing: [...new Set(missing)],
+        detected: [...detected]
+      };
+    }
+
+function refreshNatashaLabelPreview() {
       const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
       if (!rec) return;
       const lbl = getActiveNatashaLabelObj(rec, false);
