@@ -5636,14 +5636,14 @@ function initSelectors() {
     }
 
     function computeSupplierSpecAllergensForIngredients(scopeIngs) {
-      const missing = [];
+      const missingSpecItems = [];
       const detected = new Set();
       (scopeIngs || []).forEach(item => {
         const cleanName = String(item && item.name ? item.name : '').trim();
         if (!cleanName) return;
         const stockMatch = (inventory || []).find(s => s && String(s.name || '').trim().toLowerCase() === cleanName.toLowerCase());
         if (!stockMatch || !String(stockMatch.packDeclaration || '').trim()) {
-          missing.push(cleanName);
+          missingSpecItems.push(cleanName);
         } else {
           const decl = String(stockMatch.packDeclaration).toLowerCase();
           (typeof UK_14_ALLERGENS !== 'undefined' ? UK_14_ALLERGENS : []).forEach(allName => {
@@ -5661,8 +5661,10 @@ function initSelectors() {
           });
         }
       });
+      const uniqueMissing = [...new Set(missingSpecItems)];
       return {
-        missing: [...new Set(missing)],
+        missingSpecItems: uniqueMissing,
+        missing: uniqueMissing,
         detected: [...detected]
       };
     }
