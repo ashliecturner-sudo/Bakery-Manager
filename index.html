@@ -6608,14 +6608,12 @@ Cool completely before slicing.</textarea>
       const text = String(rawText || '').trim();
       if (!text) return { mainText: '', mayContainText: '' };
 
-      // Split out explicit "May contain..." / cross-contact sections from the main ingredients declaration
-      const splitMatch = text.match(/(?:^|[.;
-])\s*(?:may\s+contain(?:\s+traces\s+of)?|produced\s+in\s+(?:a\s+)?(?:factory|bakery|kitchen)\s+(?:that\s+)?(?:also\s+)?(?:handles?|uses?|processes?)|not\s+suitable\s+for\s+(?:people\s+with\s+)?(?:an?\s+)?(?:allergy\s+to\s+)?)([\s\S]*)$/i);
+      const splitMatch = text.match(/(?:^|[.;\r\n])\s*(?:may\s+contain(?:\s+traces\s+of)?|produced\s+in\s+(?:a\s+)?(?:factory|bakery|kitchen)\s+(?:that\s+)?(?:also\s+)?(?:handles?|uses?|processes?)|not\s+suitable\s+for\s+(?:people\s+with\s+)?(?:an?\s+)?(?:allergy\s+to\s+)?)([\s\S]*)$/i);
       if (splitMatch && typeof splitMatch.index === 'number') {
-        const prefixBoundary = text.slice(0, splitMatch.index + (splitMatch[0].startsWith('.') || splitMatch[0].startsWith(';') || splitMatch[0].startsWith('
-') ? 1 : 0));
-        const mayPhrase = text.slice(splitMatch.index + (splitMatch[0].startsWith('.') || splitMatch[0].startsWith(';') || splitMatch[0].startsWith('
-') ? 1 : 0)).trim();
+        const hasLeadDelim = /^[.;\r\n]/.test(splitMatch[0]);
+        const cutIdx = splitMatch.index + (hasLeadDelim ? 1 : 0);
+        const prefixBoundary = text.slice(0, cutIdx);
+        const mayPhrase = text.slice(cutIdx).trim();
         return {
           mainText: prefixBoundary.replace(/[.;,\s]+$/, '').trim(),
           mayContainText: mayPhrase
@@ -6623,7 +6621,6 @@ Cool completely before slicing.</textarea>
       }
       return { mainText: text, mayContainText: '' };
     }
-
     function findStockItemForRecipeIngredient(ingName) {
       const cleanName = String(ingName || '').trim().toLowerCase();
       if (!cleanName || !Array.isArray(inventory)) return null;
@@ -6766,8 +6763,8 @@ Cool completely before slicing.</textarea>
       ];
       terms.sort((a, b) => b.length - a.length);
       terms.forEach(term => {
-        const escaped = term.replace(/[.*+?^${}()|[\]\]/g, '\$&');
-        const re = new RegExp(`(?<!gluten[\s\-]+free[\s]+)\b${escaped}\b`, 'gi');
+        const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp('(?<!gluten[\s\-]+free[\s]+)\b' + escaped + '\b', 'gi');
         out = out.replace(re, match => match.toUpperCase());
       });
       return out;
@@ -6789,10 +6786,9 @@ Cool completely before slicing.</textarea>
         'CASHEWS', 'CASHEW', 'PECANS', 'PECAN', 'BRAZIL NUTS', 'BRAZIL NUT', 'PISTACHIOS', 'PISTACHIO', 'MACADAMIAS', 'MACADAMIA'
       ];
       upperTokens.sort((a, b) => b.length - a.length);
-      const re = new RegExp(`\b(${upperTokens.map(t => t.replace(/[.*+?^${}()|[\]\]/g, '\$&')).join('|')})\b`, 'g');
+      const re = new RegExp('\b(' + upperTokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\b', 'g');
       return escaped.replace(re, '<strong>$1</strong>');
     }
-
     function convertQuantityToComparableGrams(qty, unit) {
       const q = Number(qty) || 0;
       const u = String(unit || 'g').toLowerCase().trim();
