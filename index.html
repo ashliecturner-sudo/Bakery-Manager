@@ -6001,6 +6001,165 @@ Cool completely before slicing.</textarea>
       syncToFirebase();
     }
 
+    if (typeof ehoData === 'undefined' || !ehoData || typeof ehoData !== 'object') {
+      var ehoData = {
+        taxYears: ['2025/26', '2026/27'],
+        currentTaxYear: '2026/27',
+        currentMonth: 'December',
+        diary: [],
+        reviews: [],
+        temps: [],
+        cleaning: []
+      };
+    }
+
+    function ensureCleaningPreloadedForTaxYear(taxYear) {
+      const yr = String(taxYear || ehoData.currentTaxYear || '2026/27').trim();
+      if (!Array.isArray(ehoData.cleaning)) ehoData.cleaning = [];
+      const existing = ehoData.cleaning.filter(r => r && r.taxYear === yr);
+      if (existing.length > 0) return;
+      const defaultAreas = [
+        { area: 'Worktops & Prep Counters', freq: 'Before & after every batch' },
+        { area: 'Baking Trays & Tins', freq: 'After every use' },
+        { area: 'Mixers & Utensils', freq: 'After every use' },
+        { area: 'Sinks, Taps & Floors', freq: 'Daily' },
+        { area: 'Fridge & Freezer Seals/Handles', freq: 'Weekly' }
+      ];
+      const months = typeof UK_MONTH_NAMES !== 'undefined' && Array.isArray(UK_MONTH_NAMES)
+        ? UK_MONTH_NAMES
+        : ['April','May','June','July','August','September','October','November','December','January','February','March'];
+      months.forEach((mo, mIdx) => {
+        defaultAreas.forEach((item, iIdx) => {
+          ehoData.cleaning.push({
+            id: `cln_${yr.replace(/[^a-zA-Z0-9]/g, '')}_${mIdx}_${iIdx}`,
+            taxYear: yr,
+            month: mo,
+            weekCommencing: '',
+            area: item.area,
+            frequency: item.freq,
+            mon: false, tue: false, wed: false, thu: false, fri: false, sat: false, sun: false
+          });
+        });
+      });
+    }
+
+    function ensureSfbbDiaryPreloadedForTaxYear(taxYear) {
+      const yr = String(taxYear || ehoData.currentTaxYear || '2026/27').trim();
+      if (!Array.isArray(ehoData.diary)) ehoData.diary = [];
+      const existing = ehoData.diary.filter(r => r && r.taxYear === yr);
+      if (existing.length > 0) return;
+      const months = typeof UK_MONTH_NAMES !== 'undefined' && Array.isArray(UK_MONTH_NAMES)
+        ? UK_MONTH_NAMES
+        : ['April','May','June','July','August','September','October','November','December','January','February','March'];
+      months.forEach((mo, mIdx) => {
+        ehoData.diary.push({
+          id: `sfbb_${yr.replace(/[^a-zA-Z0-9]/g, '')}_${mIdx}`,
+          taxYear: yr,
+          month: mo,
+          weekCommencing: '',
+          notes: '',
+          checkedBy: 'AT'
+        });
+      });
+    }
+
+    function hydrateSfbbDiaryStore() {
+      if (!ehoData || typeof ehoData !== 'object') return;
+      if (!Array.isArray(ehoData.taxYears) || ehoData.taxYears.length === 0) {
+        ehoData.taxYears = ['2025/26', '2026/27'];
+      }
+      if (!ehoData.currentTaxYear) ehoData.currentTaxYear = ehoData.taxYears[ehoData.taxYears.length - 1];
+      if (!ehoData.currentMonth) ehoData.currentMonth = 'December';
+      if (!Array.isArray(ehoData.diary)) ehoData.diary = [];
+      if (!Array.isArray(ehoData.temps)) ehoData.temps = [];
+      if (!Array.isArray(ehoData.cleaning)) ehoData.cleaning = [];
+    }
+
+    function renderEhoDiaryTable() {
+      const container = document.getElementById('ehoDiarySheetsContainer');
+      if (!container) return;
+      const rows = (ehoData.diary || []).filter(r =>
+        r && r.taxYear === ehoData.currentTaxYear &&
+        String(r.month || '').toLowerCase() === String(ehoData.currentMonth || '').toLowerCase()
+      );
+      if (rows.length === 0) {
+        container.innerHTML = '<div class="bg-stone-50 border border-stone-200 rounded-xl p-4 text-xs text-stone-500">No weekly SFBB diary sheets logged for this month yet. Click <strong>+ Add Weekly Sheet</strong> to add one.</div>';
+        return;
+      }
+      container.innerHTML = rows.map(w => `
+        <div class="bg-stone-50 border border-stone-200 rounded-xl p-4 text-xs space-y-2">
+          <div class="flex justify-between items-center">
+            <span class="font-extrabold text-stone-900">Week Commencing: ${escHtml(w.weekCommencing || '—')}</span>
+            <span class="text-[11px] text-stone-500">Checked by: ${escHtml(w.checkedBy || 'AT')}</span>
+          </div>
+          <p class="text-stone-700">${escHtml(w.notes || 'Safe methods checked — no issues observed.')}</p>
+        </div>
+      `).join('');
+    }
+
+    function renderEhoTempsTable() {
+      const tbody = document.getElementById('ehoTempsTableBody');
+      if (!tbody) return;
+      const rows = (ehoData.temps || []).filter(r =>
+        r && r.taxYear === ehoData.currentTaxYear &&
+        String(r.month || '').toLowerCase() === String(ehoData.currentMonth || '').toLowerCase()
+      );
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-stone-400 italic">No temperature logs for this month yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(r => `
+        <tr>
+          <td class="p-2.5 font-semibold">${escHtml(r.date || '')}</td>
+          <td class="p-2.5">${escHtml(String(r.fridgeAM ?? ''))}</td>
+          <td class="p-2.5">${escHtml(String(r.fridgePM ?? ''))}</td>
+          <td class="p-2.5">${escHtml(String(r.freezerAM ?? ''))}</td>
+          <td class="p-2.5">${escHtml(String(r.freezerPM ?? ''))}</td>
+          <td class="p-2.5">${escHtml(String(r.checkedBy ?? 'AT'))}</td>
+          <td class="p-2.5 text-right text-stone-400">—</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderEhoCleaningTable() {
+      const tbody = document.getElementById('ehoCleaningTableBody');
+      if (!tbody) return;
+      const rows = (ehoData.cleaning || []).filter(r =>
+        r && r.taxYear === ehoData.currentTaxYear &&
+        String(r.month || '').toLowerCase() === String(ehoData.currentMonth || '').toLowerCase()
+      );
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="10" class="p-4 text-center text-stone-400 italic">No cleaning tasks for this month yet.</td></tr>';
+        return;
+      }
+      const days = ['mon','tue','wed','thu','fri','sat','sun'];
+      tbody.innerHTML = rows.map(r => `
+        <tr>
+          <td class="p-2.5 font-semibold">${escHtml(r.area || '')}</td>
+          <td class="p-2.5 text-stone-600">${escHtml(r.frequency || '')}</td>
+          ${days.map(d => `<td class="p-2.5 text-center"><input type="checkbox" ${r[d] ? 'checked' : ''} onchange="if(typeof toggleEhoCleaningDay==='function')toggleEhoCleaningDay('${r.id}','${d}')"></td>`).join('')}
+          <td class="p-2.5 text-right text-stone-400">—</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderEhoAllergenMatrix() {
+      const head = document.getElementById('ehoAllergenMatrixHead');
+      const body = document.getElementById('ehoAllergenMatrixBody');
+      if (!head || !body) return;
+      const allergens = (typeof UK_ALLERGENS !== 'undefined' && Array.isArray(UK_ALLERGENS))
+        ? UK_ALLERGENS
+        : ['Gluten','Crustaceans','Eggs','Fish','Peanuts','Soybeans','Milk','Tree Nuts','Celery','Mustard','Sesame','Sulphites','Lupin','Molluscs'];
+      head.innerHTML = `<tr><th class="p-2">Market</th><th class="p-2">Recipe / Flavour</th>${allergens.map(a => `<th class="p-2 text-center">${escHtml(a)}</th>`).join('')}</tr>`;
+      body.innerHTML = (recipes || []).map(rec => `
+        <tr>
+          <td class="p-2 text-center"><input type="checkbox" checked></td>
+          <td class="p-2 font-bold text-stone-900">${escHtml(rec.name || '')}</td>
+          ${allergens.map(() => `<td class="p-2 text-center text-stone-400">—</td>`).join('')}
+        </tr>
+      `).join('');
+    }
+
     function renderEhoCompliance() {
       renderEhoTaxYearAndMonthSelectors();
       renderEhoDiaryTable();
