@@ -3557,7 +3557,166 @@ Cool completely before slicing.</textarea>
       if (outSellBoth) outSellBoth.textContent = `Bake: £${sellPriceBake.toFixed(2)} • Slice: £${sellPriceSlice.toFixed(2)}`;
     }
 
-    function initSelectors() {
+        function escHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function renderInventory() {
+      const tbody = document.getElementById('inventoryBody');
+      const searchEl = document.getElementById('rawStockSearchInput');
+      const catEl = document.getElementById('rawStockCategorySelect');
+      const supEl = document.getElementById('rawStockSupplierFilterSelect');
+      if (!tbody) return;
+
+      const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
+      const catFilter = catEl ? catEl.value : 'all';
+      const supFilter = supEl ? supEl.value : 'all';
+      const lowOnly = (typeof rawStockSubtab !== 'undefined' && rawStockSubtab === 'low');
+
+      const filtered = (inventory || []).filter(item => {
+        if (!item) return false;
+        if (q && !String(item.name || '').toLowerCase().includes(q)) return false;
+        if (catFilter && catFilter !== 'all' && (item.category || 'Other') !== catFilter) return false;
+        if (supFilter && supFilter !== 'all' && (item.supplier || '') !== supFilter) return false;
+        const stock = Number(item.stock ?? 0);
+        const thresh = Number(item.threshold ?? 0);
+        if (lowOnly && !(stock <= thresh)) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-stone-400 italic">No matching raw stock items found.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(item => {
+        const stock = Number(item.stock ?? 0);
+        const thresh = Number(item.threshold ?? 0);
+        const packPrice = Number(item.packPrice ?? 0);
+        const packSize = Number(item.packSize ?? 1) || 1;
+        const unitRate = packPrice / packSize;
+        const isLow = stock <= thresh;
+        const statusBadge = isLow
+          ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200">⚠️ Low</span>'
+          : '<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">✅ OK</span>';
+
+        return `
+          <tr class="hover:bg-stone-50/80">
+            <td class="p-3 font-bold text-stone-900">
+              ${escHtml(item.name || '')}
+              <span class="block text-[11px] font-normal text-stone-500">${escHtml(item.category || 'Other')}</span>
+            </td>
+            <td class="p-3 font-extrabold text-stone-800">${stock} ${escHtml(item.unit || '')}</td>
+            <td class="p-3 font-semibold text-stone-700">£${packPrice.toFixed(2)}</td>
+            <td class="p-3 text-stone-600">${packSize} ${escHtml(item.unit || '')}</td>
+            <td class="p-3 font-semibold text-amber-900">£${unitRate.toFixed(4)} / ${escHtml(item.unit || '')}</td>
+            <td class="p-3">${statusBadge}</td>
+            <td class="p-3 text-right">
+              <button type="button" onclick="if(typeof openIngredientActionMenu==='function')openIngredientActionMenu('${item.id}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 text-xs font-bold">•••</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderLowStockOnly() {
+      const lowItems = (inventory || []).filter(item => item && Number(item.stock ?? 0) <= Number(item.threshold ?? 0));
+      const badge = document.getElementById('lowStockBadge');
+      const countEl = document.getElementById('lowStockCount');
+      const invLowEl = document.getElementById('invLowCountText');
+      if (countEl) countEl.textContent = `${lowItems.length} low`;
+      if (invLowEl) invLowEl.textContent = String(lowItems.length);
+      if (badge) {
+        if (lowItems.length > 0) badge.classList.remove('hidden');
+        else badge.classList.add('hidden');
+      }
+      if (typeof rawStockSubtab !== 'undefined' && rawStockSubtab === 'low') {
+        renderInventory();
+      }
+    }
+
+    function renderBakedStock() {
+      const tbody = document.getElementById('bakedStockBody');
+      const freshTotalEl = document.getElementById('totalFreshCount');
+      const frozenTotalEl = document.getElementById('totalFrozenCount');
+      const combinedTotalEl = document.getElementById('totalCombinedBakedCount');
+
+      const list = Array.isArray(bakedStock) ? bakedStock : [];
+      const sumFresh = list.reduce((acc, b) => acc + Number(b.fresh ?? 0), 0);
+      const sumFrozen = list.reduce((acc, b) => acc + Number(b.frozen ?? 0), 0);
+      if (freshTotalEl) freshTotalEl.textContent = String(sumFresh);
+      if (frozenTotalEl) frozenTotalEl.textContent = String(sumFrozen);
+      if (combinedTotalEl) combinedTotalEl.textContent = String(sumFresh + sumFrozen);
+
+      if (!tbody) return;
+      const filtered = list.filter(b => {
+        if (!b) return false;
+        if (bakedFilter === 'fresh') return Number(b.fresh ?? 0) > 0;
+        if (bakedFilter === 'frozen') return Number(b.frozen ?? 0) > 0;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-stone-400 italic">No baked stock items to display.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(b => `
+        <tr class="hover:bg-stone-50/80">
+          <td class="p-3 font-bold text-stone-900">${escHtml(b.name || '')}</td>
+          <td class="p-3 font-extrabold text-emerald-700">${Number(b.fresh ?? 0)}</td>
+          <td class="p-3 font-extrabold text-sky-700">${Number(b.frozen ?? 0)}</td>
+          <td class="p-3 text-right">
+            <button type="button" onclick="if(typeof openBakedStockManageModal==='function')openBakedStockManageModal('${b.id}')" class="px-3 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 text-xs font-bold">Manage</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderAccounts() {
+      const incBody = document.getElementById('monthIncomeTableBody');
+      const expBody = document.getElementById('monthExpenseTableBody');
+      if (incBody) incBody.innerHTML = '<tr><td colspan="6" class="p-3 text-center text-stone-400 italic">No income entries logged for this month yet.</td></tr>';
+      if (expBody) expBody.innerHTML = '<tr><td colspan="5" class="p-3 text-center text-stone-400 italic">No expense entries logged for this month yet.</td></tr>';
+    }
+
+    function standardiseAllIngredientCasing(silent = false) {
+      if (!Array.isArray(inventory)) return;
+      inventory.forEach(item => {
+        if (item && typeof item.name === 'string') {
+          item.name = item.name.trim().replace(/\b\w+/g, w => w.charAt(0).toUpperCase() + w.slice(1));
+        }
+      });
+      if (!silent) renderInventory();
+    }
+
+    function populateBakeOptions() {
+      const rSel = document.getElementById('bakeRecipeSelect');
+      const fSel = document.getElementById('bakeFlavourSelect');
+      const tSel = document.getElementById('bakeTinSelect');
+      if (!rSel || !Array.isArray(recipes) || recipes.length === 0) return;
+
+      const curRecId = rSel.value || (recipes[0] && recipes[0].id);
+      rSel.innerHTML = recipes.map(r => `<option value="${escHtml(r.id)}">${escHtml(r.name)}</option>`).join('');
+      if (curRecId) rSel.value = curRecId;
+
+      const rec = recipes.find(r => r.id === rSel.value) || recipes[0];
+      if (fSel && rec) {
+        const flavs = Array.isArray(rec.flavours) && rec.flavours.length > 0 ? rec.flavours : [{ name: 'Plain / Base' }];
+        fSel.innerHTML = flavs.map((fl, i) => `<option value="${i}">${escHtml(fl.name)}</option>`).join('');
+      }
+      if (tSel && rec) {
+        const tins = Array.isArray(rec.tinSizes) && rec.tinSizes.length > 0 ? rec.tinSizes : [{ name: 'Standard Tin' }];
+        tSel.innerHTML = tins.map((t, i) => `<option value="${i}">${escHtml(t.name)}</option>`).join('');
+      }
+    }
+
+function initSelectors() {
       sortAlphabetical(recipes, r => r.name);
       const rSel = document.getElementById('recipeSelect');
       if (!rSel) return;
