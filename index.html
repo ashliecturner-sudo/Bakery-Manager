@@ -336,16 +336,19 @@
           </div>
 
           <!-- 6. NATASHA'S LAW (PPDS) LABEL VAULT & MUNBYN PRINT - NOW UNDERNEATH METHOD & NOTES -->
-          <!-- NATASHA'S LAW (PPDS) UPLOAD-ONLY LABEL VAULT & MUNBYN LABEL PRINTER -->
+          <!-- NATASHA'S LAW (PPDS) AUTO-GENERATOR, UPLOAD VAULT & MUNBYN LABEL PRINTER -->
           <div class="bg-stone-50 border-2 border-stone-300 rounded-2xl p-5 space-y-4">
             <div class="flex flex-wrap justify-between items-center gap-3 border-b border-stone-200 pb-3">
               <div>
-                <span class="text-[11px] uppercase tracking-wider font-extrabold text-amber-800">Uploaded PPDS Label Vault & Munbyn Print</span>
+                <span class="text-[11px] uppercase tracking-wider font-extrabold text-amber-800">Auto-Generated PPDS Label Builder, Upload Vault &amp; Munbyn Print</span>
                 <h3 class="text-lg font-bold text-stone-900 font-serif-title">Natasha's Law Compliant Labels</h3>
-                <p class="text-xs text-stone-600">Upload your pre-made Natasha's Law label file or image to store on this recipe and print via your Munbyn label printer.</p>
+                <p class="text-xs text-stone-600">Auto-generate a PPDS ingredients &amp; allergen label from your Raw Stock label specs (sorted in descending weight order), or upload and print an existing label file.</p>
               </div>
               <div class="flex flex-wrap items-center gap-2 text-xs">
-                <label for="natashaLabelFileInput" class="cursor-pointer bg-amber-700 hover:bg-amber-600 text-white px-3.5 py-2 rounded-lg font-bold shadow transition flex items-center gap-1.5">
+                <button type="button" onclick="generateNatashaLabelFromStockSpecs(true)" class="bg-amber-600 hover:bg-amber-500 text-stone-950 px-3.5 py-2 rounded-lg font-extrabold shadow transition flex items-center gap-1.5">
+                  <span>✨</span> Auto-Generate PPDS Label
+                </button>
+                <label for="natashaLabelFileInput" class="cursor-pointer bg-stone-800 hover:bg-stone-700 text-white px-3.5 py-2 rounded-lg font-bold shadow transition flex items-center gap-1.5">
                   <span>📤</span> Upload Label File
                 </label>
                 <input type="file" id="natashaLabelFileInput" accept="image/*,.pdf" class="hidden" onchange="handleNatashaLabelUpload(event)">
@@ -367,20 +370,29 @@
 
                 <div>
                   <label for="natashaBatchBestBeforeInput" class="block font-bold text-stone-700 mb-1">Best Before / Batch Reference (Optional)</label>
-                  <input type="text" id="natashaBatchBestBeforeInput" oninput="updateMunbynSizeChoice()" class="w-full border border-stone-300 rounded-lg p-2 bg-stone-50 font-bold" placeholder="e.g. Best Before: 05/12/2026 • Batch #01">
+                  <input type="text" id="natashaBatchBestBeforeInput" oninput="updateMunbynSizeChoice()" class="w-full border border-stone-300 rounded-lg p-2 bg-stone-50 font-bold" placeholder="e.g. Best Before: 14/12/2026 • Batch #01">
+                </div>
+
+                <div class="space-y-1.5 pt-1 border-t border-stone-100">
+                  <div class="flex items-center justify-between gap-2">
+                    <label for="natashaGeneratedTextInput" class="font-bold text-stone-800">Generated PPDS Label Text (Editable)</label>
+                    <button type="button" onclick="generateNatashaLabelFromStockSpecs(false)" class="text-[11px] font-bold text-amber-800 hover:underline">↻ Refresh from Stock</button>
+                  </div>
+                  <textarea id="natashaGeneratedTextInput" rows="5" oninput="updateGeneratedLabelTextInput()" class="w-full border border-amber-300 rounded-lg p-2.5 bg-amber-50/30 font-medium text-[11px] text-stone-900 outline-none focus:ring-2 focus:ring-amber-500" placeholder="Click Auto-Generate PPDS Label to build descending-weight ingredients &amp; allergens from your Raw Stock label specs..."></textarea>
+                  <div id="natashaMissingSpecsWarning" class="hidden bg-amber-50 border border-amber-300 rounded-lg p-2.5 text-[11px] text-amber-950 space-y-1"></div>
                 </div>
 
                 <div id="natashaUploadedAssetBar" class="hidden flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
                   <span id="natashaUploadedAssetName" class="font-bold text-amber-950 truncate">No label uploaded yet</span>
                   <button type="button" onclick="clearNatashaUploadedAsset()" class="text-rose-700 hover:text-rose-900 font-bold text-[11px]">Remove</button>
                 </div>
-                <p id="natashaNoLabelHint" class="text-[11px] text-stone-500">No label uploaded for this recipe yet. Use <strong>Upload Label File</strong> above to attach your label.</p>
+                <p id="natashaNoLabelHint" class="text-[11px] text-stone-500">Tip: Auto-generate a PPDS label from your Raw Stock label specs or upload a label image/PDF to print on Munbyn.</p>
               </div>
 
-              <!-- STORED UPLOADED LABEL PREVIEW -->
-              <div class="bg-white border-2 border-dashed border-stone-400 rounded-xl p-4 flex flex-col justify-between min-h-[190px]">
+              <!-- LIVE PPDS / STORED LABEL PREVIEW -->
+              <div class="bg-white border-2 border-dashed border-stone-400 rounded-xl p-4 flex flex-col justify-between min-h-[220px]">
                 <div class="flex justify-between items-center border-b border-stone-200 pb-1.5 mb-2">
-                  <span class="text-[10px] font-extrabold uppercase tracking-wider text-stone-600">Stored Label Preview</span>
+                  <span id="previewLabelModeBadge" class="text-[10px] font-extrabold uppercase tracking-wider text-stone-600">PPDS Label Preview</span>
                   <span id="previewLabelSizeTag" class="text-[10px] font-bold bg-stone-100 border border-stone-300 px-2 py-0.5 rounded">4" (101mm) x 2" (50mm)</span>
                 </div>
                 <div id="previewLabelUploadedImgWrap" class="hidden flex-1 flex items-center justify-center py-2">
@@ -390,12 +402,17 @@
                   <span class="text-2xl mb-1">📄</span>
                   <span id="previewLabelPdfName" class="font-bold text-xs">Uploaded Label Document</span>
                 </div>
+                <div id="previewLabelGeneratedWrap" class="hidden flex-1 space-y-1.5 py-1 text-stone-900">
+                  <div id="previewGenProductTitle" class="font-extrabold text-xs text-stone-950 border-b border-stone-200 pb-1"></div>
+                  <div id="previewGenIngredientsHtml" class="text-[11px] leading-snug text-stone-800"></div>
+                  <div id="previewGenMayContainHtml" class="hidden text-[11px] leading-snug text-amber-950 bg-amber-50 border border-amber-200 rounded px-2 py-1"></div>
+                </div>
                 <div id="previewLabelEmptyState" class="flex-1 flex items-center justify-center text-center text-xs text-stone-400 italic py-4">
-                  Upload a label image or PDF to preview and print.
+                  Click Auto-Generate PPDS Label or upload a label image/PDF to preview and print.
                 </div>
                 <div class="pt-2 border-t border-stone-100 flex justify-between items-center text-[11px] text-stone-500 mt-2">
                   <span id="previewLabelBestBefore">Best Before / Batch: —</span>
-                  <span>Upload & Print Only</span>
+                  <span id="previewLabelSourceNote">PPDS &amp; Upload Ready</span>
                 </div>
               </div>
             </div>
@@ -5174,7 +5191,7 @@ Cool completely before slicing.</textarea>
       if (typeof ehoSubtab !== 'undefined' && ehoSubtab === 'matrix') {
         renderEhoAllergenMatrix();
       }
-      persistAllState();
+      syncToFirebase();
     }
 
     function copyBaseAllergensToFlavour() {
@@ -5188,7 +5205,7 @@ Cool completely before slicing.</textarea>
       if (typeof ehoSubtab !== 'undefined' && ehoSubtab === 'matrix') {
         renderEhoAllergenMatrix();
       }
-      persistAllState();
+      syncToFirebase();
     }
 
     function updateMunbynSizeChoice() {
@@ -5380,8 +5397,11 @@ Cool completely before slicing.</textarea>
 
     function refreshNatashaLabelPreview(rec) {
       const lbl = getActiveNatashaLabelObj(rec, false);
+      const flav = getActiveRecipeFlavour(rec);
       const sizeText = lbl.munbynSize || '4" (101mm) x 2" (50mm)';
       const sizeTag = document.getElementById('previewLabelSizeTag');
+      const modeBadge = document.getElementById('previewLabelModeBadge');
+      const srcNote = document.getElementById('previewLabelSourceNote');
       const bbEl = document.getElementById('previewLabelBestBefore');
       const assetBar = document.getElementById('natashaUploadedAssetBar');
       const assetNameEl = document.getElementById('natashaUploadedAssetName');
@@ -5390,30 +5410,84 @@ Cool completely before slicing.</textarea>
       const imgEl = document.getElementById('previewLabelUploadedImg');
       const pdfBox = document.getElementById('previewLabelPdfPlaceholder');
       const pdfName = document.getElementById('previewLabelPdfName');
+      const genWrap = document.getElementById('previewLabelGeneratedWrap');
+      const genTitle = document.getElementById('previewGenProductTitle');
+      const genIngHtml = document.getElementById('previewGenIngredientsHtml');
+      const genMayHtml = document.getElementById('previewGenMayContainHtml');
+      const genTa = document.getElementById('natashaGeneratedTextInput');
+      const missingBox = document.getElementById('natashaMissingSpecsWarning');
       const emptyEl = document.getElementById('previewLabelEmptyState');
 
       if (sizeTag) sizeTag.textContent = sizeText;
       if (bbEl) bbEl.textContent = lbl.bestBefore ? `Best Before / Batch: ${lbl.bestBefore}` : 'Best Before / Batch: —';
 
+      if (genTa && document.activeElement !== genTa) {
+        genTa.value = lbl.generatedText || '';
+      }
+
+      const scopeIngs = getRecipeAllIngredientsForScope(rec, flav);
+      const specCheck = computeSupplierSpecAllergensForIngredients(scopeIngs);
+      if (missingBox) {
+        if (specCheck.missingSpecItems.length > 0) {
+          missingBox.classList.remove('hidden');
+          missingBox.innerHTML = `<span class="font-extrabold">⚠️ Missing Stock Label Spec (${specCheck.missingSpecItems.length}):</span> ${escHtml(specCheck.missingSpecItems.join(', '))} — add its packaging ingredients in <strong>All Raw Stock → Manage → Edit</strong>.`;
+        } else {
+          missingBox.classList.add('hidden');
+          missingBox.innerHTML = '';
+        }
+      }
+
       const hasAsset = Boolean(lbl.uploadedDataUrl);
+      const genText = String(lbl.generatedText || '').trim();
+      const hasGenerated = Boolean(genText);
+
       if (assetBar) assetBar.classList.toggle('hidden', !hasAsset);
-      if (noLabelHint) noLabelHint.classList.toggle('hidden', hasAsset);
-      if (emptyEl) emptyEl.classList.toggle('hidden', hasAsset);
+      if (noLabelHint) noLabelHint.classList.toggle('hidden', hasAsset || hasGenerated);
+
+      if (imgWrap) imgWrap.classList.add('hidden');
+      if (pdfBox) pdfBox.classList.add('hidden');
+      if (genWrap) genWrap.classList.add('hidden');
+      if (emptyEl) emptyEl.classList.add('hidden');
 
       if (hasAsset) {
+        if (modeBadge) modeBadge.textContent = 'Stored Uploaded Label Preview';
+        if (srcNote) srcNote.textContent = 'Uploaded Label File';
         if (assetNameEl) assetNameEl.textContent = lbl.uploadedFileName || 'Uploaded label';
         if (lbl.uploadedDataUrl.startsWith('data:image/')) {
           if (imgEl) imgEl.src = lbl.uploadedDataUrl;
           if (imgWrap) imgWrap.classList.remove('hidden');
-          if (pdfBox) pdfBox.classList.add('hidden');
         } else {
           if (pdfName) pdfName.textContent = lbl.uploadedFileName || 'Uploaded Label File';
           if (pdfBox) pdfBox.classList.remove('hidden');
-          if (imgWrap) imgWrap.classList.add('hidden');
+        }
+      } else if (hasGenerated) {
+        if (modeBadge) modeBadge.textContent = 'Auto-Generated PPDS Label Preview';
+        if (srcNote) srcNote.textContent = 'Descending Weight Order';
+        if (genWrap) genWrap.classList.remove('hidden');
+        if (genTitle) genTitle.textContent = lbl.generatedProductTitle || `${rec.name} — ${flav.name || 'Plain / Base'}`;
+
+        const lines = genText.split(/
+?
+/).map(l => l.trim()).filter(Boolean);
+        const mayLine = lines.find(l => /^may\s+contain\s*:/i.test(l)) || '';
+        const ingLines = lines.filter(l => l !== mayLine);
+
+        if (genIngHtml) {
+          genIngHtml.innerHTML = emphasizeUkAllergensHtml(ingLines.join(' '));
+        }
+        if (genMayHtml) {
+          if (mayLine) {
+            genMayHtml.classList.remove('hidden');
+            genMayHtml.innerHTML = emphasizeUkAllergensHtml(mayLine);
+          } else {
+            genMayHtml.classList.add('hidden');
+            genMayHtml.innerHTML = '';
+          }
         }
       } else {
-        if (imgWrap) imgWrap.classList.add('hidden');
-        if (pdfBox) pdfBox.classList.add('hidden');
+        if (modeBadge) modeBadge.textContent = 'PPDS Label Preview';
+        if (srcNote) srcNote.textContent = 'PPDS & Upload Ready';
+        if (emptyEl) emptyEl.classList.remove('hidden');
       }
     }
 
@@ -5433,16 +5507,34 @@ Cool completely before slicing.</textarea>
     function printNatashaLabelForMunbyn() {
       const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
       if (!rec) return;
+      const flav = getActiveRecipeFlavour(rec);
       const lbl = getActiveNatashaLabelObj(rec, false);
-      if (!lbl.uploadedDataUrl) {
-        return alert('Please upload a label file first before printing to your Munbyn label printer.');
-      }
-
       const sizeText = lbl.munbynSize || '4" (101mm) x 2" (50mm)';
       const dims = parseMunbynPageDimensions(sizeText);
-      const bodyContent = lbl.uploadedDataUrl.startsWith('data:image/')
-        ? `<img src="${lbl.uploadedDataUrl}" alt="Label" style="display:block;width:100%;height:100%;object-fit:contain;page-break-inside:avoid;break-inside:avoid;">`
-        : `<div style="font-family:Arial,sans-serif;font-size:12px;"><strong>Uploaded Label File:</strong> ${lbl.uploadedFileName || 'Label'}<br><a href="${lbl.uploadedDataUrl}" target="_blank">Open uploaded label document</a></div>`;
+
+      let bodyContent = '';
+      if (lbl.uploadedDataUrl) {
+        bodyContent = lbl.uploadedDataUrl.startsWith('data:image/')
+          ? `<img src="${lbl.uploadedDataUrl}" alt="Label" style="display:block;width:100%;height:100%;object-fit:contain;page-break-inside:avoid;break-inside:avoid;">`
+          : `<div style="font-family:Arial,sans-serif;font-size:12px;"><strong>Uploaded Label File:</strong> ${escHtml(lbl.uploadedFileName || 'Label')}<br><a href="${lbl.uploadedDataUrl}" target="_blank">Open uploaded label document</a></div>`;
+      } else {
+        const genText = String(lbl.generatedText || '').trim();
+        if (!genText) {
+          return alert('Click Auto-Generate PPDS Label or upload a label file first before printing to your Munbyn label printer.');
+        }
+        const titleStr = lbl.generatedProductTitle || `${rec.name} — ${flav.name || 'Plain / Base'}`;
+        const lines = genText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const mayLine = lines.find(l => /^may\s+contain\s*:/i.test(l)) || '';
+        const ingLines = lines.filter(l => l !== mayLine);
+        const metaLine = lbl.bestBefore ? `<div style="font-size:9px;margin-top:4px;color:#222;">${escHtml(lbl.bestBefore)}</div>` : '';
+        bodyContent = `
+          <div style="font-family:Arial,sans-serif;padding:6px 8px;box-sizing:border-box;width:100%;height:100%;color:#111;">
+            <div style="font-weight:800;font-size:11px;border-bottom:1px solid #333;padding-bottom:2px;margin-bottom:4px;">${escHtml(titleStr)}</div>
+            <div style="font-size:9.5px;line-height:1.25;">${emphasizeUkAllergensHtml(ingLines.join(' '))}</div>
+            ${mayLine ? `<div style="font-size:9.5px;line-height:1.25;margin-top:3px;">${emphasizeUkAllergensHtml(mayLine)}</div>` : ''}
+            ${metaLine}
+          </div>`;
+      }
 
       const win = window.open('', '_blank', 'width=480,height=440');
       if (!win) return alert('Please allow pop-ups to open the Munbyn label print window.');
@@ -6512,6 +6604,109 @@ Cool completely before slicing.</textarea>
       a.click();
     }
 
+    function splitDeclarationIntoMainAndMayContain(rawText) {
+      const text = String(rawText || '').trim();
+      if (!text) return { mainText: '', mayContainText: '' };
+
+      // Split out explicit "May contain..." / cross-contact sections from the main ingredients declaration
+      const splitMatch = text.match(/(?:^|[.;
+])\s*(?:may\s+contain(?:\s+traces\s+of)?|produced\s+in\s+(?:a\s+)?(?:factory|bakery|kitchen)\s+(?:that\s+)?(?:also\s+)?(?:handles?|uses?|processes?)|not\s+suitable\s+for\s+(?:people\s+with\s+)?(?:an?\s+)?(?:allergy\s+to\s+)?)([\s\S]*)$/i);
+      if (splitMatch && typeof splitMatch.index === 'number') {
+        const prefixBoundary = text.slice(0, splitMatch.index + (splitMatch[0].startsWith('.') || splitMatch[0].startsWith(';') || splitMatch[0].startsWith('
+') ? 1 : 0));
+        const mayPhrase = text.slice(splitMatch.index + (splitMatch[0].startsWith('.') || splitMatch[0].startsWith(';') || splitMatch[0].startsWith('
+') ? 1 : 0)).trim();
+        return {
+          mainText: prefixBoundary.replace(/[.;,\s]+$/, '').trim(),
+          mayContainText: mayPhrase
+        };
+      }
+      return { mainText: text, mayContainText: '' };
+    }
+
+    function findStockItemForRecipeIngredient(ingName) {
+      const cleanName = String(ingName || '').trim().toLowerCase();
+      if (!cleanName || !Array.isArray(inventory)) return null;
+      const exact = inventory.find(i => i && String(i.name || '').trim().toLowerCase() === cleanName);
+      if (exact) return exact;
+      return inventory.find(i => {
+        if (!i || !i.name) return false;
+        const invLower = String(i.name).trim().toLowerCase();
+        return invLower.includes(cleanName) || cleanName.includes(invLower);
+      }) || null;
+    }
+
+    function getRecipeAllIngredientsForScope(rec, flav) {
+      if (!rec) return [];
+      const tins = Array.isArray(rec.tinSizes) && rec.tinSizes.length > 0 ? rec.tinSizes : [{ name: 'Standard Batch', ingredients: [] }];
+      const tin = tins[activeTinIdx] || tins[0];
+      let baseIngs = Array.isArray(tin && tin.ingredients) ? tin.ingredients.map(i => ({ ...i })) : [];
+
+      if (flav && flav.tinBaseIngredients && typeof flav.tinBaseIngredients === 'object') {
+        const tinKey = String((tin && tin.name) || '').trim().toLowerCase();
+        const matchedKey = Object.keys(flav.tinBaseIngredients).find(k => k.trim().toLowerCase() === tinKey);
+        if (matchedKey && Array.isArray(flav.tinBaseIngredients[matchedKey]) && flav.tinBaseIngredients[matchedKey].length > 0) {
+          baseIngs = flav.tinBaseIngredients[matchedKey].map(ing => ({ ...ing }));
+        }
+      }
+
+      const flavIncs = (typeof getFlavourInclusions === 'function')
+        ? getFlavourInclusions(flav, rec, tin)
+        : (Array.isArray(flav && flav.inclusions) ? flav.inclusions : []);
+
+      const combined = baseIngs.map(ing => ({
+        name: String(ing.name || '').trim(),
+        qty: Number(ing.qty) || 0,
+        unit: normalizeUnitToken(ing.unit || 'g'),
+        isInclusion: false
+      }));
+
+      flavIncs.forEach(inc => {
+        if (inc && inc.name && Number(inc.qty) > 0) {
+          combined.push({
+            name: String(inc.name).trim(),
+            qty: Number(inc.qty) || 0,
+            unit: normalizeUnitToken(inc.unit || 'g'),
+            isInclusion: true
+          });
+        }
+      });
+
+      return combined.filter(x => x.name);
+    }
+
+    function computeSupplierSpecAllergensForIngredients(ingList) {
+      const containsSet = new Set();
+      const mayContainSet = new Set();
+      const missingSpecItems = [];
+
+      (ingList || []).forEach(ing => {
+        const stockItem = findStockItemForRecipeIngredient(ing.name);
+        const decl = stockItem && stockItem.packDeclaration ? String(stockItem.packDeclaration).trim() : '';
+        if (!decl) {
+          missingSpecItems.push(ing.name);
+        }
+
+        const { mainText, mayContainText } = splitDeclarationIntoMainAndMayContain(decl);
+        const mainSource = `${ing.name || ''} ${mainText}`.trim();
+        const mainDetected = detectAllergensFromLabelText(mainSource);
+        mainDetected.forEach(a => containsSet.add(a));
+
+        if (mayContainText) {
+          const mayDetected = detectAllergensFromLabelText(mayContainText);
+          mayDetected.forEach(a => {
+            if (!containsSet.has(a)) mayContainSet.add(a);
+          });
+        }
+      });
+
+      return {
+        contains: Array.from(containsSet),
+        mayContain: Array.from(mayContainSet),
+        missingSpecItems
+      };
+    }
+
     function getFlavourAllergenState(rec, flav) {
       const baseState = getRecipeAllergenState(rec);
       const merged = Object.assign({}, baseState);
@@ -6521,20 +6716,31 @@ Cool completely before slicing.</textarea>
         flav.allergens = {};
       }
 
-      // Smart automatic allergen hints from inclusion ingredient name if not manually set
+      // 1. Derive allergens directly from supplier label ingredients & "May contain" specs on raw stock items
+      const scopeIngs = getRecipeAllIngredientsForScope(rec, flav);
+      const specResult = computeSupplierSpecAllergensForIngredients(scopeIngs);
+      specResult.mayContain.forEach(aName => {
+        if (!merged[aName]) merged[aName] = 'may';
+      });
+      specResult.contains.forEach(aName => {
+        merged[aName] = 'contains';
+      });
+
+      // 2. Smart automatic allergen hints from inclusion ingredient name if not manually set
       const incLower = String(flav.incName || '').toLowerCase();
       if (incLower) {
         if ((incLower.includes('peanut') || incLower.includes("reese's")) && !flav.allergens['Peanuts']) {
           merged['Peanuts'] = 'contains';
         }
-        if ((incLower.includes('chocolate') || incLower.includes('fudge') || incLower.includes('biscoff') || incLower.includes('kinder') || incLower.includes('cadbury') || incLower.includes('nutella') || incLower.includes('butter') || incLower.includes('milk')) && !flav.allergens['Milk']) {
-          if (!merged['Milk']) merged['Milk'] = 'contains';
+        if ((incLower.includes('chocolate') || incLower.includes('fudge') || incLower.includes('biscoff') || incLower.includes('kinder') || incLower.includes('cadbury') || incLower.includes('nutella') || incLower.includes('butter') || incLower.includes('milk')) && !merged['Milk']) {
+          merged['Milk'] = 'contains';
         }
-        if ((incLower.includes('chocolate') || incLower.includes('fudge') || incLower.includes("reese's")) && !flav.allergens['Soya']) {
-          if (!merged['Soya']) merged['Soya'] = 'may';
+        if ((incLower.includes('chocolate') || incLower.includes('fudge') || incLower.includes("reese's")) && !merged['Soya']) {
+          merged['Soya'] = 'may';
         }
       }
 
+      // 3. Explicit manual overrides on the flavour take precedence
       UK_14_ALLERGENS.forEach(aName => {
         if (flav.allergens[aName]) {
           merged[aName] = flav.allergens[aName];
@@ -6542,6 +6748,145 @@ Cool completely before slicing.</textarea>
       });
 
       return merged;
+    }
+
+    function emphasizeUkAllergensPlainText(text) {
+      let out = String(text || '');
+      const terms = [
+        'celery', 'celeriac', 'gluten', 'wheat', 'barley', 'rye', 'oats', 'oaten', 'spelt', 'kamut',
+        'crustaceans', 'crustacean', 'prawns', 'prawn', 'shrimp', 'crab', 'lobster', 'crayfish',
+        'eggs', 'egg', 'albumen', 'fish', 'salmon', 'cod', 'tuna', 'haddock', 'mackerel', 'anchovy', 'anchovies',
+        'lupin', 'lupine', 'milk', 'butter', 'cream', 'whey', 'lactose', 'cheese', 'buttermilk', 'casein', 'ghee',
+        'molluscs', 'mollusc', 'mussels', 'mussel', 'oysters', 'oyster', 'squid', 'scallops', 'scallop', 'clams', 'clam', 'snails', 'snail',
+        'mustard', 'peanuts', 'peanut', 'groundnuts', 'groundnut', 'sesame', 'tahini',
+        'soybeans', 'soybean', 'soya', 'soy', 'lecithin', 'tofu',
+        'sulphur dioxide', 'sulfur dioxide', 'sulphites', 'sulfites',
+        'tree nuts', 'tree nut', 'almonds', 'almond', 'hazelnuts', 'hazelnut', 'walnuts', 'walnut',
+        'cashews', 'cashew', 'pecans', 'pecan', 'brazil nuts', 'brazil nut', 'pistachios', 'pistachio', 'macadamias', 'macadamia'
+      ];
+      terms.sort((a, b) => b.length - a.length);
+      terms.forEach(term => {
+        const escaped = term.replace(/[.*+?^${}()|[\]\]/g, '\$&');
+        const re = new RegExp(`(?<!gluten[\s\-]+free[\s]+)\b${escaped}\b`, 'gi');
+        out = out.replace(re, match => match.toUpperCase());
+      });
+      return out;
+    }
+
+    function emphasizeUkAllergensHtml(text) {
+      const upperPlain = emphasizeUkAllergensPlainText(text);
+      const escaped = escHtml(upperPlain);
+      const upperTokens = [
+        'CELERY', 'CELERIAC', 'GLUTEN', 'WHEAT', 'BARLEY', 'RYE', 'OATS', 'OATEN', 'SPELT', 'KAMUT',
+        'CRUSTACEANS', 'CRUSTACEAN', 'PRAWNS', 'PRAWN', 'SHRIMP', 'CRAB', 'LOBSTER', 'CRAYFISH',
+        'EGGS', 'EGG', 'ALBUMEN', 'FISH', 'SALMON', 'COD', 'TUNA', 'HADDOCK', 'MACKEREL', 'ANCHOVY', 'ANCHOVIES',
+        'LUPIN', 'LUPINE', 'MILK', 'BUTTER', 'CREAM', 'WHEY', 'LACTOSE', 'CHEESE', 'BUTTERMILK', 'CASEIN', 'GHEE',
+        'MOLLUSCS', 'MOLLUSC', 'MUSSELS', 'MUSSEL', 'OYSTERS', 'OYSTER', 'SQUID', 'SCALLOPS', 'SCALLOP', 'CLAMS', 'CLAM', 'SNAILS', 'SNAIL',
+        'MUSTARD', 'PEANUTS', 'PEANUT', 'GROUNDNUTS', 'GROUNDNUT', 'SESAME', 'TAHINI',
+        'SOYBEANS', 'SOYBEAN', 'SOYA', 'SOY', 'LECITHIN', 'TOFU',
+        'SULPHUR DIOXIDE', 'SULFUR DIOXIDE', 'SULPHITES', 'SULFITES',
+        'TREE NUTS', 'TREE NUT', 'ALMONDS', 'ALMOND', 'HAZELNUTS', 'HAZELNUT', 'WALNUTS', 'WALNUT',
+        'CASHEWS', 'CASHEW', 'PECANS', 'PECAN', 'BRAZIL NUTS', 'BRAZIL NUT', 'PISTACHIOS', 'PISTACHIO', 'MACADAMIAS', 'MACADAMIA'
+      ];
+      upperTokens.sort((a, b) => b.length - a.length);
+      const re = new RegExp(`\b(${upperTokens.map(t => t.replace(/[.*+?^${}()|[\]\]/g, '\$&')).join('|')})\b`, 'g');
+      return escaped.replace(re, '<strong>$1</strong>');
+    }
+
+    function convertQuantityToComparableGrams(qty, unit) {
+      const q = Number(qty) || 0;
+      const u = String(unit || 'g').toLowerCase().trim();
+      if (u === 'kg' || u === 'l') return q * 1000;
+      if (u === 'g' || u === 'ml') return q;
+      if (u === 'units') return q * 50;
+      return q;
+    }
+
+    function generateNatashaLabelFromStockSpecs(showFeedback = true) {
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (!rec) return;
+      const flav = getActiveRecipeFlavour(rec);
+      const scopeIngs = getRecipeAllIngredientsForScope(rec, flav);
+
+      // Sort ingredients by descending weight as required by UK PPDS / Natasha's Law
+      const sorted = scopeIngs.slice().sort((a, b) =>
+        convertQuantityToComparableGrams(b.qty, b.unit) - convertQuantityToComparableGrams(a.qty, a.unit)
+      );
+
+      const mayContainAllergens = new Set();
+      const missingSpecs = [];
+
+      const formattedParts = sorted.map(ing => {
+        const stockItem = findStockItemForRecipeIngredient(ing.name);
+        const rawDecl = stockItem && stockItem.packDeclaration ? String(stockItem.packDeclaration).trim() : '';
+        if (!rawDecl) {
+          missingSpecs.push(ing.name);
+          return emphasizeUkAllergensPlainText(ing.name);
+        }
+        const { mainText, mayContainText } = splitDeclarationIntoMainAndMayContain(rawDecl);
+        if (mayContainText) {
+          detectAllergensFromLabelText(mayContainText).forEach(a => mayContainAllergens.add(a));
+        }
+        const cleanSub = (mainText || rawDecl).trim();
+        if (!cleanSub) return emphasizeUkAllergensPlainText(ing.name);
+        return `${emphasizeUkAllergensPlainText(ing.name)} (${emphasizeUkAllergensPlainText(cleanSub)})`;
+      });
+
+      const ingredientsLine = formattedParts.length > 0
+        ? `Ingredients: ${formattedParts.join(', ')}.`
+        : 'Ingredients: No ingredients listed.';
+
+      const mayLine = mayContainAllergens.size > 0
+        ? `May contain: ${Array.from(mayContainAllergens).map(a => a.toUpperCase()).join(', ')}.`
+        : '';
+
+      const fullLabelText = mayLine ? `${ingredientsLine}
+${mayLine}` : ingredientsLine;
+
+      const lbl = getActiveNatashaLabelObj(rec, true);
+      lbl.generatedText = fullLabelText;
+      lbl.generatedProductTitle = `${rec.name} — ${flav.name || 'Plain / Base'}`;
+      lbl.missingSpecNames = missingSpecs;
+
+      // Sync detected allergens into active recipe/matrix state
+      const specAllergens = computeSupplierSpecAllergensForIngredients(scopeIngs);
+      if (specAllergens.contains.length > 0 || specAllergens.mayContain.length > 0) {
+        const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
+        if (isBase) {
+          if (!rec.allergens || typeof rec.allergens !== 'object') rec.allergens = {};
+          specAllergens.mayContain.forEach(a => { if (!rec.allergens[a]) rec.allergens[a] = 'may'; });
+          specAllergens.contains.forEach(a => { rec.allergens[a] = 'contains'; });
+        } else {
+          if (!flav.allergens || typeof flav.allergens !== 'object') flav.allergens = {};
+          specAllergens.mayContain.forEach(a => { if (!flav.allergens[a]) flav.allergens[a] = 'may'; });
+          specAllergens.contains.forEach(a => { flav.allergens[a] = 'contains'; });
+        }
+      }
+
+      const ta = document.getElementById('natashaGeneratedTextInput');
+      if (ta) ta.value = fullLabelText;
+
+      renderRecipeAllergensAndLabel(rec);
+      if (typeof renderEhoAllergenMatrix === 'function') {
+        renderEhoAllergenMatrix();
+      }
+      syncToFirebase();
+
+      if (showFeedback && missingSpecs.length > 0) {
+        alert(`PPDS label generated in descending weight order, but ${missingSpecs.length} ingredient(s) still have no packaging declaration saved in All Raw Stock: ${missingSpecs.join(', ')}.`);
+      }
+    }
+
+    function updateGeneratedLabelTextInput() {
+      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
+      if (!rec) return;
+      const flav = getActiveRecipeFlavour(rec);
+      const ta = document.getElementById('natashaGeneratedTextInput');
+      const lbl = getActiveNatashaLabelObj(rec, true);
+      lbl.generatedText = ta ? ta.value : '';
+      lbl.generatedProductTitle = `${rec.name} — ${flav.name || 'Plain / Base'}`;
+      refreshNatashaLabelPreview(rec);
+      syncToFirebase();
     }
 
     function getAllMatrixRows() {
@@ -6671,10 +7016,7 @@ Cool completely before slicing.</textarea>
             <thead><tr><th>Baked Item</th>${shortCols.map(c => `<th>${c}</th>`).join('')}</tr></thead>
             <tbody>${rowsHtml}</tbody>
           </table>
-          
-  
-
-  <script>window.onload = function(){ window.print(); };<\/script>
+          <script>window.onload = function(){ window.print(); };<\/script>
         </body></html>
       `);
       win.document.close();
@@ -7324,7 +7666,7 @@ Cool completely before slicing.</textarea>
       renderActiveRecipe();
       if (typeof renderActiveScopeMethodAndNotes === 'function') renderActiveScopeMethodAndNotes();
       populateBakeOptions();
-      if (typeof persistAllState === 'function') persistAllState();
+      if (typeof persistAllState === 'function') syncToFirebase();
       else syncToFirebase();
     }
 
@@ -7418,7 +7760,7 @@ Cool completely before slicing.</textarea>
       }
       renderActiveRecipe();
       populateBakeOptions();
-      persistAllState();
+      syncToFirebase();
     }
 
     function deleteCurrentFlavour() {
