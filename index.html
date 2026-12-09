@@ -5507,13 +5507,13 @@ Cool completely before slicing.</textarea>
     }
 
     function getGlutenFreeOrangeSymbolSvg(sizePx = 68) {
-      // Matches the uploaded label's orange crossed-wheat icon with left orange tab reading GLUTEN FREE
+      // Upright crossed-wheat Gluten Free icon matching your existing brand label
       return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg" aria-label="Gluten Free" style="display:block;flex-shrink:0;">
-        <circle cx="72" cy="70" r="53" fill="#ffffff" stroke="#e99620" stroke-width="10"/>
-        <path d="M 72 17 A 53 53 0 0 0 72 123 L 52 123 L 52 17 Z" fill="#e99620"/>
-        <path d="M 24 42 A 53 53 0 0 0 24 98 L 54 98 L 54 42 Z" fill="#e99620"/>
-        <line x1="34" y1="32" x2="110" y2="108" stroke="#e99620" stroke-width="10" stroke-linecap="round"/>
-        <g transform="translate(76,70) rotate(-32)">
+        <circle cx="74" cy="70" r="52" fill="#ffffff" stroke="#e99620" stroke-width="10"/>
+        <path d="M 74 18 A 52 52 0 0 0 74 122 L 50 122 L 50 18 Z" fill="#e99620"/>
+        <path d="M 24 44 A 52 52 0 0 0 24 96 L 52 96 L 52 44 Z" fill="#e99620"/>
+        <line x1="34" y1="30" x2="112" y2="110" stroke="#e99620" stroke-width="10" stroke-linecap="round"/>
+        <g transform="translate(80,70)">
           <line x1="0" y1="-28" x2="0" y2="28" stroke="#e99620" stroke-width="4.5" stroke-linecap="round"/>
           <ellipse cx="-7" cy="-18" rx="7.5" ry="4" transform="rotate(-24 -7 -18)" fill="#e99620"/>
           <ellipse cx="7" cy="-18" rx="7.5" ry="4" transform="rotate(24 7 -18)" fill="#e99620"/>
@@ -5524,15 +5524,15 @@ Cool completely before slicing.</textarea>
           <ellipse cx="-6" cy="18" rx="6.5" ry="3.5" transform="rotate(-24 -6 18)" fill="#e99620"/>
           <ellipse cx="6" cy="18" rx="6.5" ry="3.5" transform="rotate(24 6 18)" fill="#e99620"/>
         </g>
-        <text x="33" y="45" fill="#ffffff" font-size="11.5" font-weight="900" font-family="Arial,sans-serif" transform="rotate(90 33 45)">GLUTEN</text>
-        <text x="45" y="49" fill="#ffffff" font-size="11.5" font-weight="900" font-family="Arial,sans-serif" transform="rotate(90 45 49)">FREE</text>
+        <text x="31" y="44" fill="#ffffff" font-size="11.5" font-weight="900" font-family="Arial,sans-serif" transform="rotate(90 31 44)">GLUTEN</text>
+        <text x="44" y="48" fill="#ffffff" font-size="11.5" font-weight="900" font-family="Arial,sans-serif" transform="rotate(90 44 48)">FREE</text>
       </svg>`;
     }
 
     function buildMatchedLabelCardHtml(rec, flav, lbl, options = {}) {
       const compact = Boolean(options.compact);
       const displayTitle = formatLabelProductTitle(rec, flav);
-      const genText = String((lbl && lbl.generatedText) || '').trim();
+      const genText = stripItemPercentages(String((lbl && lbl.generatedText) || '').trim());
       const isGf = isRecipeOrFlavourGlutenFree(rec, flav);
       const bbeText = String((lbl && lbl.bestBefore) || '').trim();
 
@@ -5550,25 +5550,31 @@ Cool completely before slicing.</textarea>
       const addrHtml = `<div style="font-weight:600;margin-top:${compact ? '4px' : '6px'};color:#111;text-align:center;">${escHtml(BAKERY_LABEL_ADDRESS)}</div>`;
       const bbeHtml = `<div style="font-weight:800;margin-top:${compact ? '2px' : '4px'};color:#111;">BBE: ${escHtml(bbeText)}</div>`;
 
-      // Minimum 1.2mm font height on print (~12px)
       const borderW = compact ? '2px' : '3px';
-      const leftWidth = compact ? '72px' : '102px';
-      const titleFont = compact ? '12.5px' : '18px';
-      const bodyFont = compact ? '12px' : '12.5px';
-      const padBox = compact ? '6px 8px' : '10px 14px';
-      const gfSize = compact ? 58 : 78;
-      const cornerLogoSize = compact ? 58 : 86;
+      const leftWidth = compact ? '70px' : '96px';
+      const titleLen = displayTitle.length;
+      const titleFont = compact
+        ? (titleLen > 24 ? '12px' : titleLen > 16 ? '13.5px' : '15px')
+        : (titleLen > 24 ? '15.5px' : titleLen > 16 ? '17.5px' : '19px');
+      const bodyFont = compact ? '11.5px' : '12px';
+      const padBox = compact ? '6px 8px' : '9px 12px';
+      const gfSize = compact ? 52 : 70;
+      const cornerLogoSize = compact ? 54 : 80;
+
+      const gfTopBlock = isGf
+        ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:${compact ? '4px' : '6px'};flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(gfSize)}</div>`
+        : '';
 
       return `
-        <div style="display:flex;width:100%;height:100%;box-sizing:border-box;border:${borderW} solid #111;background:#fff;color:#111;font-family:'Plus Jakarta Sans',Arial,sans-serif;overflow:hidden;">
-          <div style="width:${leftWidth};min-width:${leftWidth};border-right:${borderW} solid #111;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:${compact ? '6px 3px' : '10px 4px'};box-sizing:border-box;background:#fff;">
-            <div style="display:flex;align-items:center;justify-content:center;min-height:${gfSize}px;">
-              ${isGf ? getGlutenFreeOrangeSymbolSvg(gfSize) : ''}
+        <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:${borderW} solid #111;background:#fff;color:#111;font-family:'Plus Jakarta Sans',Arial,sans-serif;overflow:hidden;">
+          <div style="width:${leftWidth};min-width:${leftWidth};border-right:${borderW} solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:${compact ? '6px 3px' : '9px 4px'};box-sizing:border-box;background:#fff;align-self:stretch;">
+            ${gfTopBlock}
+            <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
+              <span style="writing-mode:vertical-rl;font-weight:800;font-size:${titleFont};line-height:1.15;color:#111;text-align:center;letter-spacing:0.2px;">${escHtml(displayTitle)}</span>
             </div>
-            <div style="writing-mode:vertical-rl;font-weight:800;font-size:${titleFont};line-height:1.15;color:#111;text-align:center;max-height:72%;overflow:hidden;letter-spacing:0.2px;">${escHtml(displayTitle)}</div>
           </div>
           <div style="flex:1;padding:${padBox};box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;">
-            <div style="font-size:${bodyFont};line-height:1.3;color:#111;">
+            <div style="font-size:${bodyFont};line-height:1.28;color:#111;">
               <div>${ingHtml}</div>
               <div style="margin-top:${compact ? '4px' : '6px'};">${adviceHtml}</div>
               ${mayHtml ? `<div style="margin-top:${compact ? '2px' : '3px'};">${mayHtml}</div>` : ''}
@@ -6916,24 +6922,36 @@ Cool completely before slicing.</textarea>
       return merged;
     }
 
+    function stripItemPercentages(str) {
+      return String(str || '')
+        .replace(/\(\s*\d+(?:\.\d+)?\s*%\s*\)/g, '')
+        .replace(/(?:^|\s)\d+(?:\.\d+)?\s*%(?=\s*[,;.)\]]|$)/g, ' ')
+        .replace(/\(\s*,\s*/g, '(')
+        .replace(/\s*,\s*\)/g, ')')
+        .replace(/\s{2,}/g, ' ')
+        .replace(/\s+([,.;:])/g, '$1')
+        .trim();
+    }
+
+    const UK_ALLERGEN_WORDS = [
+      'celery', 'celeriac', 'gluten', 'wheat', 'barley', 'rye', 'oats', 'oaten', 'spelt', 'kamut',
+      'crustaceans', 'crustacean', 'prawns', 'prawn', 'shrimp', 'crab', 'lobster', 'crayfish',
+      'eggs', 'egg', 'albumen', 'fish', 'salmon', 'cod', 'tuna', 'haddock', 'mackerel', 'anchovy', 'anchovies',
+      'lupin', 'lupine', 'milk', 'butter', 'cream', 'whey', 'lactose', 'cheese', 'buttermilk', 'casein', 'ghee',
+      'molluscs', 'mollusc', 'mussels', 'mussel', 'oysters', 'oyster', 'squid', 'scallops', 'scallop', 'clams', 'clam', 'snails', 'snail',
+      'mustard', 'peanuts', 'peanut', 'groundnuts', 'groundnut', 'sesame', 'tahini',
+      'soybeans', 'soybean', 'soya', 'soy', 'lecithin', 'tofu',
+      'sulphur dioxide', 'sulfur dioxide', 'sulphites', 'sulfites',
+      'tree nuts', 'tree nut', 'almonds', 'almond', 'hazelnuts', 'hazelnut', 'walnuts', 'walnut',
+      'cashews', 'cashew', 'pecans', 'pecan', 'brazil nuts', 'brazil nut', 'pistachios', 'pistachio', 'macadamias', 'macadamia'
+    ];
+
     function emphasizeUkAllergensPlainText(text) {
-      let out = String(text || '');
-      const terms = [
-        'celery', 'celeriac', 'gluten', 'wheat', 'barley', 'rye', 'oats', 'oaten', 'spelt', 'kamut',
-        'crustaceans', 'crustacean', 'prawns', 'prawn', 'shrimp', 'crab', 'lobster', 'crayfish',
-        'eggs', 'egg', 'albumen', 'fish', 'salmon', 'cod', 'tuna', 'haddock', 'mackerel', 'anchovy', 'anchovies',
-        'lupin', 'lupine', 'milk', 'butter', 'cream', 'whey', 'lactose', 'cheese', 'buttermilk', 'casein', 'ghee',
-        'molluscs', 'mollusc', 'mussels', 'mussel', 'oysters', 'oyster', 'squid', 'scallops', 'scallop', 'clams', 'clam', 'snails', 'snail',
-        'mustard', 'peanuts', 'peanut', 'groundnuts', 'groundnut', 'sesame', 'tahini',
-        'soybeans', 'soybean', 'soya', 'soy', 'lecithin', 'tofu',
-        'sulphur dioxide', 'sulfur dioxide', 'sulphites', 'sulfites',
-        'tree nuts', 'tree nut', 'almonds', 'almond', 'hazelnuts', 'hazelnut', 'walnuts', 'walnut',
-        'cashews', 'cashew', 'pecans', 'pecan', 'brazil nuts', 'brazil nut', 'pistachios', 'pistachio', 'macadamias', 'macadamia'
-      ];
-      terms.sort((a, b) => b.length - a.length);
+      let out = stripItemPercentages(String(text || ''));
+      const terms = UK_ALLERGEN_WORDS.slice().sort((a, b) => b.length - a.length);
       terms.forEach(term => {
         const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const re = new RegExp('(?<!gluten[\s\-]+free[\s]+)\b' + escaped + '\b', 'gi');
+        const re = new RegExp('(?<!gluten[\\s\\-]+free[\\s]+)\\b' + escaped + '\\b', 'gi');
         out = out.replace(re, match => match.toUpperCase());
       });
       return out;
@@ -6942,22 +6960,11 @@ Cool completely before slicing.</textarea>
     function emphasizeUkAllergensHtml(text) {
       const upperPlain = emphasizeUkAllergensPlainText(text);
       const escaped = escHtml(upperPlain);
-      const upperTokens = [
-        'CELERY', 'CELERIAC', 'GLUTEN', 'WHEAT', 'BARLEY', 'RYE', 'OATS', 'OATEN', 'SPELT', 'KAMUT',
-        'CRUSTACEANS', 'CRUSTACEAN', 'PRAWNS', 'PRAWN', 'SHRIMP', 'CRAB', 'LOBSTER', 'CRAYFISH',
-        'EGGS', 'EGG', 'ALBUMEN', 'FISH', 'SALMON', 'COD', 'TUNA', 'HADDOCK', 'MACKEREL', 'ANCHOVY', 'ANCHOVIES',
-        'LUPIN', 'LUPINE', 'MILK', 'BUTTER', 'CREAM', 'WHEY', 'LACTOSE', 'CHEESE', 'BUTTERMILK', 'CASEIN', 'GHEE',
-        'MOLLUSCS', 'MOLLUSC', 'MUSSELS', 'MUSSEL', 'OYSTERS', 'OYSTER', 'SQUID', 'SCALLOPS', 'SCALLOP', 'CLAMS', 'CLAM', 'SNAILS', 'SNAIL',
-        'MUSTARD', 'PEANUTS', 'PEANUT', 'GROUNDNUTS', 'GROUNDNUT', 'SESAME', 'TAHINI',
-        'SOYBEANS', 'SOYBEAN', 'SOYA', 'SOY', 'LECITHIN', 'TOFU',
-        'SULPHUR DIOXIDE', 'SULFUR DIOXIDE', 'SULPHITES', 'SULFITES',
-        'TREE NUTS', 'TREE NUT', 'ALMONDS', 'ALMOND', 'HAZELNUTS', 'HAZELNUT', 'WALNUTS', 'WALNUT',
-        'CASHEWS', 'CASHEW', 'PECANS', 'PECAN', 'BRAZIL NUTS', 'BRAZIL NUT', 'PISTACHIOS', 'PISTACHIO', 'MACADAMIAS', 'MACADAMIA'
-      ];
-      upperTokens.sort((a, b) => b.length - a.length);
-      const re = new RegExp('\b(' + upperTokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\b', 'g');
+      const upperTokens = UK_ALLERGEN_WORDS.map(t => t.toUpperCase()).sort((a, b) => b.length - a.length);
+      const re = new RegExp('\\b(' + upperTokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b', 'g');
       return escaped.replace(re, '<strong>$1</strong>');
     }
+
     function convertQuantityToComparableGrams(qty, unit) {
       const q = Number(qty) || 0;
       const u = String(unit || 'g').toLowerCase().trim();
@@ -6983,98 +6990,6 @@ Cool completely before slicing.</textarea>
         }
       }
       return null;
-    }
-
-    function generateNatashaLabelFromStockSpecs(showFeedback = true) {
-      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec) return;
-      const flav = getActiveRecipeFlavour(rec);
-      const scopeIngs = getRecipeAllIngredientsForScope(rec, flav);
-      const refUploaded = findReferenceUploadedLabelObj(rec);
-
-      // Sort ingredients by descending weight as required by UK PPDS / Natasha's Law
-      const sorted = scopeIngs.slice().sort((a, b) =>
-        convertQuantityToComparableGrams(b.qty, b.unit) - convertQuantityToComparableGrams(a.qty, a.unit)
-      );
-
-      const mayContainAllergens = new Set();
-      const missingSpecs = [];
-
-      const formattedParts = sorted.map(ing => {
-        const stockItem = findStockItemForRecipeIngredient(ing.name);
-        const rawDecl = stockItem && stockItem.packDeclaration ? String(stockItem.packDeclaration).trim() : '';
-        if (!rawDecl) {
-          missingSpecs.push(ing.name);
-          return emphasizeUkAllergensPlainText(ing.name);
-        }
-        const { mainText, mayContainText } = splitDeclarationIntoMainAndMayContain(rawDecl);
-        if (mayContainText) {
-          detectAllergensFromLabelText(mayContainText).forEach(a => mayContainAllergens.add(a));
-        }
-        const cleanSub = (mainText || rawDecl).trim();
-        if (!cleanSub) return emphasizeUkAllergensPlainText(ing.name);
-        return `${emphasizeUkAllergensPlainText(ing.name)} (${emphasizeUkAllergensPlainText(cleanSub)})`;
-      });
-
-      const ingredientsLine = formattedParts.length > 0
-        ? `Ingredients: ${formattedParts.join(', ')}.`
-        : 'Ingredients: No ingredients listed.';
-
-      const mayLine = mayContainAllergens.size > 0
-        ? `May contain: ${Array.from(mayContainAllergens).map(a => a.toUpperCase()).join(', ')}.`
-        : '';
-
-      let fullLabelText = mayLine ? `${ingredientsLine}
-${mayLine}` : ingredientsLine;
-      if (refUploaded && refUploaded.uploadedExtractedText) {
-        fullLabelText = String(refUploaded.uploadedExtractedText).trim();
-      }
-
-      const lbl = getActiveNatashaLabelObj(rec, true);
-      if (refUploaded) {
-        if (refUploaded.munbynSize) lbl.munbynSize = refUploaded.munbynSize;
-        if (refUploaded.bestBefore) lbl.bestBefore = refUploaded.bestBefore;
-        if (refUploaded.uploadedDataUrl && !lbl.uploadedDataUrl) {
-          lbl.uploadedDataUrl = refUploaded.uploadedDataUrl;
-          lbl.uploadedFileName = refUploaded.uploadedFileName || lbl.uploadedFileName || '';
-        }
-      }
-      lbl.generatedText = fullLabelText;
-      lbl.generatedProductTitle = formatLabelProductTitle(rec, flav);
-      lbl.missingSpecNames = missingSpecs;
-
-      // Sync detected allergens (including uploaded label allergens) into active recipe/matrix state
-      const specAllergens = computeSupplierSpecAllergensForIngredients(scopeIngs);
-      const uploadedDetected = Array.isArray(refUploaded && refUploaded.uploadedDetectedAllergens)
-        ? refUploaded.uploadedDetectedAllergens
-        : [];
-      const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
-      const targetAllergenMap = isBase
-        ? (rec.allergens = (rec.allergens && typeof rec.allergens === 'object') ? rec.allergens : {})
-        : (flav.allergens = (flav.allergens && typeof flav.allergens === 'object') ? flav.allergens : {});
-
-      uploadedDetected.forEach(a => {
-        if (!targetAllergenMap[a] || targetAllergenMap[a] === 'none') {
-          targetAllergenMap[a] = 'contains';
-        }
-      });
-      if (specAllergens.contains.length > 0 || specAllergens.mayContain.length > 0) {
-        specAllergens.mayContain.forEach(a => { if (!targetAllergenMap[a]) targetAllergenMap[a] = 'may'; });
-        specAllergens.contains.forEach(a => { targetAllergenMap[a] = 'contains'; });
-      }
-
-      const ta = document.getElementById('natashaGeneratedTextInput');
-      if (ta) ta.value = fullLabelText;
-
-      renderRecipeAllergensAndLabel(rec);
-      if (typeof renderEhoAllergenMatrix === 'function') {
-        renderEhoAllergenMatrix();
-      }
-      syncToFirebase();
-
-      if (showFeedback && missingSpecs.length > 0) {
-        alert(`PPDS label generated in descending weight order, but ${missingSpecs.length} ingredient(s) still have no packaging declaration saved in All Raw Stock: ${missingSpecs.join(', ')}.`);
-      }
     }
 
     function updateGeneratedLabelTextInput() {
