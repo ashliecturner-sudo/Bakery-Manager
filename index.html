@@ -5446,6 +5446,102 @@ Cool completely before slicing.</textarea>
       syncToFirebase();
     }
 
+    const BAKERY_LABEL_ADDRESS = 'Ashlie Bakes Cakes 11 sycamore drive PO355AH';
+
+    function isRecipeOrFlavourGlutenFree(rec, flav) {
+      const recName = String((rec && rec.name) || '');
+      const flavName = String((flav && flav.name) || '');
+      const combined = `${recName} ${flavName}`;
+      if (/(gf|gluten[\s\-]*free)/i.test(combined)) return true;
+
+      const scopeIngs = typeof getRecipeAllIngredientsForScope === 'function'
+        ? getRecipeAllIngredientsForScope(rec, flav)
+        : [];
+      const hasGfIng = scopeIngs.some(ing => /(gf|gluten[\s\-]*free)/i.test(String((ing && ing.name) || '')));
+      const hasGlutenWheat = scopeIngs.some(ing => {
+        const n = String((ing && ing.name) || '').toLowerCase();
+        if (/(gf|gluten[\s\-]*free)/i.test(n)) return false;
+        return /wheat|barley|rye|spelt|kamut|gluten/.test(n);
+      });
+      return hasGfIng && !hasGlutenWheat;
+    }
+
+    function getGlutenFreeOrangeSymbolSvg(sizePx = 42) {
+      return `<svg width="${sizePx}" height="${sizePx}" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-label="Gluten Free" style="display:block;flex-shrink:0;">
+        <circle cx="60" cy="60" r="52" fill="none" stroke="#f59e0b" stroke-width="9"/>
+        <line x1="22" y1="24" x2="98" y2="96" stroke="#f59e0b" stroke-width="9" stroke-linecap="round"/>
+        <g transform="translate(62,60) rotate(-32)">
+          <line x1="0" y1="-26" x2="0" y2="26" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
+          <ellipse cx="-6" cy="-16" rx="6" ry="3.5" transform="rotate(-25 -6 -16)" fill="#f59e0b"/>
+          <ellipse cx="6" cy="-16" rx="6" ry="3.5" transform="rotate(25 6 -16)" fill="#f59e0b"/>
+          <ellipse cx="-6" cy="-5" rx="6" ry="3.5" transform="rotate(-25 -6 -5)" fill="#f59e0b"/>
+          <ellipse cx="6" cy="-5" rx="6" ry="3.5" transform="rotate(25 6 -5)" fill="#f59e0b"/>
+          <ellipse cx="-6" cy="6" rx="6" ry="3.5" transform="rotate(-25 -6 6)" fill="#f59e0b"/>
+          <ellipse cx="6" cy="6" rx="6" ry="3.5" transform="rotate(25 6 6)" fill="#f59e0b"/>
+          <ellipse cx="-5" cy="17" rx="5.5" ry="3" transform="rotate(-25 -5 17)" fill="#f59e0b"/>
+          <ellipse cx="5" cy="17" rx="5.5" ry="3" transform="rotate(25 5 17)" fill="#f59e0b"/>
+        </g>
+        <text x="27" y="45" fill="#f59e0b" font-size="11" font-weight="900" font-family="Arial,sans-serif" transform="rotate(-90 27 45)">GLUTEN</text>
+        <text x="38" y="45" fill="#f59e0b" font-size="11" font-weight="900" font-family="Arial,sans-serif" transform="rotate(-90 38 45)">FREE</text>
+      </svg>`;
+    }
+
+    function buildMatchedLabelCardHtml(rec, flav, lbl, options = {}) {
+      const compact = Boolean(options.compact);
+      const rawTitle = String((lbl && lbl.generatedProductTitle) || `${rec.name}${flav && flav.name && flav.name !== 'Plain / Base' ? ' ' + flav.name : ''}`).trim();
+      const shortTitle = rawTitle.replace(/^Gluten[\s\-]*Free\s+/i, '').trim() || rawTitle;
+      const genText = String((lbl && lbl.generatedText) || '').trim();
+      const isGf = isRecipeOrFlavourGlutenFree(rec, flav);
+      const bbeText = String((lbl && lbl.bestBefore) || '').trim();
+
+      const lines = genText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const mayLine = lines.find(l => /^may\s+(?:also\s+)?contain\s*:/i.test(l)) || '';
+      const allergyAdviceLine = lines.find(l => /^allergy\s+advice\s*:/i.test(l)) || '';
+      const ingLines = lines.filter(l => l !== mayLine && l !== allergyAdviceLine);
+
+      const ingHtml = emphasizeUkAllergensHtml(ingLines.join(' '));
+      const adviceHtml = allergyAdviceLine
+        ? emphasizeUkAllergensHtml(allergyAdviceLine)
+        : '<strong>Allergy Advice:</strong> For allergens, see ingredients in <strong>bold</strong>.';
+      const mayHtml = mayLine ? emphasizeUkAllergensHtml(mayLine) : '';
+      const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:${compact ? '4px' : '6px'};color:#111;">Made with Gluten Free products</div>` : '';
+      const addrHtml = `<div style="font-weight:600;margin-top:${compact ? '4px' : '6px'};color:#111;text-align:center;">${escHtml(BAKERY_LABEL_ADDRESS)}</div>`;
+      const bbeHtml = `<div style="font-weight:800;margin-top:${compact ? '2px' : '4px'};color:#111;">BBE: ${escHtml(bbeText)}</div>`;
+
+      const borderW = compact ? '2px' : '3px';
+      const leftWidth = compact ? '56px' : '84px';
+      const titleFont = compact ? '11px' : '16px';
+      const bodyFont = compact ? '8.5px' : '10.5px';
+      const padBox = compact ? '6px 8px' : '10px 14px';
+      const gfSize = compact ? 34 : 54;
+
+      return `
+        <div style="display:flex;width:100%;height:100%;box-sizing:border-box;border:${borderW} solid #111;background:#fff;color:#111;font-family:'Plus Jakarta Sans',Arial,sans-serif;overflow:hidden;">
+          <div style="width:${leftWidth};min-width:${leftWidth};border-right:${borderW} solid #111;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:${compact ? '6px 2px' : '10px 4px'};box-sizing:border-box;background:#fff;">
+            <div style="display:flex;align-items:center;justify-content:center;min-height:${gfSize}px;">
+              ${isGf ? getGlutenFreeOrangeSymbolSvg(gfSize) : ''}
+            </div>
+            <div style="writing-mode:vertical-rl;font-weight:800;font-size:${titleFont};line-height:1.15;color:#111;text-align:center;max-height:72%;overflow:hidden;letter-spacing:0.2px;">${escHtml(shortTitle)}</div>
+          </div>
+          <div style="flex:1;padding:${padBox};box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;">
+            <div style="font-size:${bodyFont};line-height:1.28;color:#111;">
+              <div>${ingHtml}</div>
+              <div style="margin-top:${compact ? '4px' : '6px'};">${adviceHtml}</div>
+              ${mayHtml ? `<div style="margin-top:${compact ? '2px' : '3px'};">${mayHtml}</div>` : ''}
+              ${gfNoteHtml}
+            </div>
+            <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:${compact ? '4px' : '6px'};">
+              <div style="flex:1;min-width:0;">
+                ${addrHtml}
+                ${bbeHtml}
+              </div>
+              <img src="colored-logo.png" alt="Ashlie Bakes Cakes" style="width:${compact ? '34px' : '54px'};height:${compact ? '34px' : '54px'};object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'">
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     function refreshNatashaLabelPreview(rec) {
       const lbl = getActiveNatashaLabelObj(rec, false);
       const flav = getActiveRecipeFlavour(rec);
@@ -5513,24 +5609,16 @@ Cool completely before slicing.</textarea>
         }
       } else if (hasGenerated) {
         if (modeBadge) modeBadge.textContent = 'Auto-Generated PPDS Label Preview';
-        if (srcNote) srcNote.textContent = 'Descending Weight Order';
-        if (genWrap) genWrap.classList.remove('hidden');
-        if (genTitle) genTitle.textContent = lbl.generatedProductTitle || `${rec.name} — ${flav.name || 'Plain / Base'}`;
-
-        const lines = genText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        const mayLine = lines.find(l => /^may\s+contain\s*:/i.test(l)) || '';
-        const ingLines = lines.filter(l => l !== mayLine);
-
-        if (genIngHtml) {
-          genIngHtml.innerHTML = emphasizeUkAllergensHtml(ingLines.join(' '));
-        }
-        if (genMayHtml) {
-          if (mayLine) {
-            genMayHtml.classList.remove('hidden');
-            genMayHtml.innerHTML = emphasizeUkAllergensHtml(mayLine);
-          } else {
+        if (srcNote) srcNote.textContent = isRecipeOrFlavourGlutenFree(rec, flav) ? 'GF Symbol + Address Spec' : 'Standard Spec (No GF Symbol)';
+        if (genWrap) {
+          genWrap.classList.remove('hidden');
+          if (genTitle) genTitle.textContent = '';
+          if (genMayHtml) {
             genMayHtml.classList.add('hidden');
             genMayHtml.innerHTML = '';
+          }
+          if (genIngHtml) {
+            genIngHtml.innerHTML = buildMatchedLabelCardHtml(rec, flav, lbl, { compact: true });
           }
         }
       } else {
@@ -5571,21 +5659,10 @@ Cool completely before slicing.</textarea>
         if (!genText) {
           return alert('Click Auto-Generate PPDS Label or upload a label file first before printing to your Munbyn label printer.');
         }
-        const titleStr = lbl.generatedProductTitle || `${rec.name} — ${flav.name || 'Plain / Base'}`;
-        const lines = genText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        const mayLine = lines.find(l => /^may\s+contain\s*:/i.test(l)) || '';
-        const ingLines = lines.filter(l => l !== mayLine);
-        const metaLine = lbl.bestBefore ? `<div style="font-size:9px;margin-top:4px;color:#222;">${escHtml(lbl.bestBefore)}</div>` : '';
-        bodyContent = `
-          <div style="font-family:Arial,sans-serif;padding:6px 8px;box-sizing:border-box;width:100%;height:100%;color:#111;">
-            <div style="font-weight:800;font-size:11px;border-bottom:1px solid #333;padding-bottom:2px;margin-bottom:4px;">${escHtml(titleStr)}</div>
-            <div style="font-size:9.5px;line-height:1.25;">${emphasizeUkAllergensHtml(ingLines.join(' '))}</div>
-            ${mayLine ? `<div style="font-size:9.5px;line-height:1.25;margin-top:3px;">${emphasizeUkAllergensHtml(mayLine)}</div>` : ''}
-            ${metaLine}
-          </div>`;
+        bodyContent = buildMatchedLabelCardHtml(rec, flav, lbl, { compact: false });
       }
 
-      const win = window.open('', '_blank', 'width=480,height=440');
+      const win = window.open('', '_blank', 'width=560,height=440');
       if (!win) return alert('Please allow pop-ups to open the Munbyn label print window.');
       win.document.write(`
         <!DOCTYPE html>
