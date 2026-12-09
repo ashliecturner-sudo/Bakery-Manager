@@ -5420,6 +5420,8 @@ Cool completely before slicing.</textarea>
 
         const extractedText = await extractTextFromUploadedLabelFile(file, evt.target.result);
         const detected = detectAllergensFromLabelText(extractedText);
+        lbl.uploadedExtractedText = String(extractedText || '').trim();
+        lbl.uploadedDetectedAllergens = detected.slice();
         if (detected.length > 0) {
           applyDetectedAllergensToRecipeScope(rec, detected);
         }
@@ -6845,11 +6847,30 @@ Cool completely before slicing.</textarea>
       return q;
     }
 
+    function findReferenceUploadedLabelObj(rec) {
+      const currentLbl = getActiveNatashaLabelObj(rec, false);
+      if (currentLbl && (currentLbl.uploadedDataUrl || currentLbl.uploadedExtractedText || currentLbl.munbynSize || currentLbl.bestBefore)) {
+        return currentLbl;
+      }
+      if (rec && rec.natashaLabels && typeof rec.natashaLabels === 'object') {
+        const match = Object.values(rec.natashaLabels).find(item => item && (item.uploadedDataUrl || item.uploadedExtractedText));
+        if (match) return match;
+      }
+      for (const r of (recipes || [])) {
+        if (r && r.natashaLabels && typeof r.natashaLabels === 'object') {
+          const anyMatch = Object.values(r.natashaLabels).find(item => item && (item.uploadedDataUrl || item.uploadedExtractedText));
+          if (anyMatch) return anyMatch;
+        }
+      }
+      return null;
+    }
+
     function generateNatashaLabelFromStockSpecs(showFeedback = true) {
       const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
       if (!rec) return;
       const flav = getActiveRecipeFlavour(rec);
       const scopeIngs = getRecipeAllIngredientsForScope(rec, flav);
+      const refUploaded = findReferenceUploadedLabelObj(rec);
 
       // Sort ingredients by descending weight as required by UK PPDS / Natasha's Law
       const sorted = scopeIngs.slice().sort((a, b) =>
@@ -6883,27 +6904,43 @@ Cool completely before slicing.</textarea>
         ? `May contain: ${Array.from(mayContainAllergens).map(a => a.toUpperCase()).join(', ')}.`
         : '';
 
-      const fullLabelText = mayLine ? `${ingredientsLine}
+      let fullLabelText = mayLine ? `${ingredientsLine}
 ${mayLine}` : ingredientsLine;
+      if (refUploaded && refUploaded.uploadedExtractedText) {
+        fullLabelText = String(refUploaded.uploadedExtractedText).trim();
+      }
 
       const lbl = getActiveNatashaLabelObj(rec, true);
+      if (refUploaded) {
+        if (refUploaded.munbynSize) lbl.munbynSize = refUploaded.munbynSize;
+        if (refUploaded.bestBefore) lbl.bestBefore = refUploaded.bestBefore;
+        if (refUploaded.uploadedDataUrl && !lbl.uploadedDataUrl) {
+          lbl.uploadedDataUrl = refUploaded.uploadedDataUrl;
+          lbl.uploadedFileName = refUploaded.uploadedFileName || lbl.uploadedFileName || '';
+        }
+      }
       lbl.generatedText = fullLabelText;
       lbl.generatedProductTitle = `${rec.name} — ${flav.name || 'Plain / Base'}`;
       lbl.missingSpecNames = missingSpecs;
 
-      // Sync detected allergens into active recipe/matrix state
+      // Sync detected allergens (including uploaded label allergens) into active recipe/matrix state
       const specAllergens = computeSupplierSpecAllergensForIngredients(scopeIngs);
-      if (specAllergens.contains.length > 0 || specAllergens.mayContain.length > 0) {
-        const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
-        if (isBase) {
-          if (!rec.allergens || typeof rec.allergens !== 'object') rec.allergens = {};
-          specAllergens.mayContain.forEach(a => { if (!rec.allergens[a]) rec.allergens[a] = 'may'; });
-          specAllergens.contains.forEach(a => { rec.allergens[a] = 'contains'; });
-        } else {
-          if (!flav.allergens || typeof flav.allergens !== 'object') flav.allergens = {};
-          specAllergens.mayContain.forEach(a => { if (!flav.allergens[a]) flav.allergens[a] = 'may'; });
-          specAllergens.contains.forEach(a => { flav.allergens[a] = 'contains'; });
+      const uploadedDetected = Array.isArray(refUploaded && refUploaded.uploadedDetectedAllergens)
+        ? refUploaded.uploadedDetectedAllergens
+        : [];
+      const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
+      const targetAllergenMap = isBase
+        ? (rec.allergens = (rec.allergens && typeof rec.allergens === 'object') ? rec.allergens : {})
+        : (flav.allergens = (flav.allergens && typeof flav.allergens === 'object') ? flav.allergens : {});
+
+      uploadedDetected.forEach(a => {
+        if (!targetAllergenMap[a] || targetAllergenMap[a] === 'none') {
+          targetAllergenMap[a] = 'contains';
         }
+      });
+      if (specAllergens.contains.length > 0 || specAllergens.mayContain.length > 0) {
+        specAllergens.mayContain.forEach(a => { if (!targetAllergenMap[a]) targetAllergenMap[a] = 'may'; });
+        specAllergens.contains.forEach(a => { targetAllergenMap[a] = 'contains'; });
       }
 
       const ta = document.getElementById('natashaGeneratedTextInput');
