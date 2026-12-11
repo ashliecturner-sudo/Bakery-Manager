@@ -5774,6 +5774,19 @@ function refreshNatashaLabelPreview() {
       return { width: '4in', height: '2in' };
     }
 
+    function parseMunbynPageDimensions(sizeText) {
+      const str = String(sizeText || '');
+      const inchMatch = str.match(/(\d+(?:\.\d+)?)\s*"?\s*(?:x|×)\s*(\d+(?:\.\d+)?)\s*"?/i);
+      if (inchMatch) {
+        return { width: `${inchMatch[1]}in`, height: `${inchMatch[2]}in` };
+      }
+      const mmMatch = str.match(/(\d+(?:\.\d+)?)\s*mm\s*(?:x|×)\s*(\d+(?:\.\d+)?)\s*mm/i);
+      if (mmMatch) {
+        return { width: `${mmMatch[1]}mm`, height: `${mmMatch[2]}mm` };
+      }
+      return { width: '4in', height: '2in' };
+    }
+
     function printNatashaLabelForMunbyn() {
       const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
       if (!rec) return;
@@ -5786,7 +5799,7 @@ function refreshNatashaLabelPreview() {
       const bbText = (lbl.bestBefore || '').trim();
       const isGf = (typeof isRecipeOrFlavourGlutenFree === 'function') ? isRecipeOrFlavourGlutenFree(rec, flav) : false;
       const gfBadge = isGf
-        ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:2px;flex-shrink:0;">${typeof getGlutenFreeOrangeSymbolSvg === 'function' ? getGlutenFreeOrangeSymbolSvg(24) : ''}</div>`
+        ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:1px;flex-shrink:0;">${typeof getGlutenFreeOrangeSymbolSvg === 'function' ? getGlutenFreeOrangeSymbolSvg(18) : ''}</div>`
         : '';
 
       let labelCardHtml = '';
@@ -5804,30 +5817,30 @@ function refreshNatashaLabelPreview() {
           ? emphFn(allergyAdviceLine)
           : '<strong>Allergy Advice:</strong> For allergens, see ingredients in <strong>BOLD</strong>.';
         const mayHtml = mayLine ? emphFn(mayLine) : '';
-        const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:1.5px;color:#111;">Made with Gluten Free products</div>` : '';
+        const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:1px;color:#111;">Made with Gluten Free products</div>` : '';
         const addrText = (typeof BAKERY_LABEL_ADDRESS !== 'undefined') ? BAKERY_LABEL_ADDRESS : '';
 
         labelCardHtml = `
-          <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:'Plus Jakarta Sans',Arial,sans-serif;overflow:hidden;">
-            <div style="width:42px;min-width:42px;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:3px 2px;box-sizing:border-box;background:#fff;overflow:hidden;">
+          <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:1px solid #111;background:#fff;color:#111;font-family:'Plus Jakarta Sans',Arial,sans-serif;overflow:hidden;">
+            <div style="width:28px;min-width:28px;border-right:1px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:2px 1px;box-sizing:border-box;background:#fff;overflow:hidden;">
               ${gfBadge}
               <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
-                <span style="writing-mode:vertical-rl;font-weight:800;font-size:10.5px;line-height:1.1;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
+                <span style="writing-mode:vertical-rl;font-weight:800;font-size:8px;line-height:1.05;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
               </div>
             </div>
-            <div style="flex:1;padding:3.5px 6px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
-              <div style="font-size:6.8px;line-height:1.18;color:#111;overflow:hidden;">
+            <div style="flex:1;padding:2.5px 5px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
+              <div style="font-size:5.4px;line-height:1.12;color:#111;overflow:hidden;">
                 <div>${ingHtml}</div>
-                <div style="margin-top:1.5px;">${adviceHtml}</div>
+                <div style="margin-top:1px;">${adviceHtml}</div>
                 ${mayHtml ? `<div style="margin-top:1px;">${mayHtml}</div>` : ''}
                 ${gfNoteHtml}
               </div>
-              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:4px;margin-top:2px;flex-shrink:0;">
-                <div style="flex:1;min-width:0;font-size:6.5px;line-height:1.15;color:#111;">
+              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:4px;margin-top:1.5px;flex-shrink:0;">
+                <div style="flex:1;min-width:0;font-size:5.2px;line-height:1.1;color:#111;">
                   <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(addrText)}</div>
                   ${bbText ? `<div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">BBE: ${escHtml(bbText)}</div>` : ''}
                 </div>
-                <img src="colored-logo.png" alt="Ashlie Bakes Cakes" style="width:28px;height:28px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'">
+                <img src="colored-logo.png" alt="Ashlie Bakes Cakes" style="width:20px;height:20px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'">
               </div>
             </div>
           </div>
