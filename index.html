@@ -5455,22 +5455,38 @@ function initSelectors() {
       const rawIngs = [];
       if (tin && Array.isArray(tin.ingredients)) {
         tin.ingredients.forEach(ing => {
-          if (ing && ing.name) rawIngs.push({ name: ing.name, qty: Number(ing.qty) || 0, unit: ing.unit || 'g' });
+          if (ing && ing.name) {
+            rawIngs.push({
+              name: String(ing.name).trim(),
+              qty: Number(ing.qty) || 0,
+              unit: ing.unit || 'g'
+            });
+          }
         });
       }
       if (flav && flav.incName && Number(flav.incQty) > 0) {
-        rawIngs.push({ name: flav.incName, qty: Number(flav.incQty) || 0, unit: 'g' });
+        rawIngs.push({ name: String(flav.incName).trim(), qty: Number(flav.incQty) || 0, unit: 'g' });
+      }
+      if (flav && Array.isArray(flav.inclusions)) {
+        flav.inclusions.forEach(inc => {
+          if (inc && (inc.name || inc.incName)) {
+            rawIngs.push({
+              name: String(inc.name || inc.incName).trim(),
+              qty: Number(inc.qty ?? inc.incQty) || 0,
+              unit: inc.unit || 'g'
+            });
+          }
+        });
       }
 
-      // Sort descending by weight/quantity
       rawIngs.sort((a, b) => (b.qty || 0) - (a.qty || 0));
 
       const matchedParts = [];
       const missingItems = [];
-      const allergenSet = new Set();
 
       rawIngs.forEach(item => {
         const cleanName = String(item.name || '').trim();
+        if (!cleanName) return;
         const stockMatch = (inventory || []).find(s => s && String(s.name || '').trim().toLowerCase() === cleanName.toLowerCase());
         if (stockMatch && stockMatch.packDeclaration && String(stockMatch.packDeclaration).trim()) {
           matchedParts.push(`${cleanName} (${String(stockMatch.packDeclaration).trim()})`);
@@ -5478,21 +5494,6 @@ function initSelectors() {
           matchedParts.push(cleanName);
           missingItems.push(cleanName);
         }
-
-        // Check declared recipe allergens
-        const state = (typeof getFlavourAllergenState === 'function') ? getFlavourAllergenState(rec, flav || {}) : {};
-        UK_14_ALLERGENS.forEach(a => {
-          if (state[a] === 'contains' || state[a] === 'may') {
-            const lowName = cleanName.toLowerCase();
-            if (
-              (a.toLowerCase().includes('egg') && lowName.includes('egg')) ||
-              (a.toLowerCase().includes('milk') && (lowName.includes('butter') || lowName.includes('milk') || lowName.includes('cream') || lowName.includes('chocolate') || lowName.includes('fudge'))) ||
-              (a.toLowerCase().includes('gluten') && lowName.includes('flour') && !lowName.includes('gf'))
-            ) {
-              allergenSet.add(a.toUpperCase());
-            }
-          }
-        });
       });
 
       const ingLine = matchedParts.length > 0
@@ -5515,13 +5516,12 @@ function initSelectors() {
         }
       }
 
-      refreshNatashaLabelPreview();
+      refreshNatashaLabelPreview(rec);
       if (typeof syncToFirebase === 'function') syncToFirebase();
       if (showToast) {
         alert('PPDS label text generated from recipe & Raw Stock specifications.');
       }
     }
-
     function updateGeneratedLabelTextInput() {
       const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
       if (!rec) return;
