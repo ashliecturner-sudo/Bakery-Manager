@@ -6150,7 +6150,7 @@ function refreshNatashaLabelPreview() {
       </svg>`;
     }
 
-function emphasizeUkAllergensHtml(rawText) {
+    function emphasizeUkAllergensHtml(rawText) {
       const safe = escHtml(String(rawText || ''));
       const terms = [
         'GLUTEN', 'CEREALS CONTAINING GLUTEN', 'WHEAT', 'BARLEY', 'RYE', 'OATS', 'SPELT', 'KHORASAN',
@@ -6173,6 +6173,18 @@ function emphasizeUkAllergensHtml(rawText) {
       const emphasized = safe.replace(pattern, m => `<strong>${m}</strong>`);
       return emphasized.replace(/\b(bold)\b/gi, '<strong>BOLD</strong>');
     }
+
+    function buildMatchedLabelCardHtml(rec, flav, lbl, options = {}) {
+      const compact = Boolean(options.compact);
+      const displayTitle = formatLabelProductTitle(rec, flav);
+      const genText = String((lbl && lbl.generatedText) || '').trim();
+      const isGf = isRecipeOrFlavourGlutenFree(rec, flav);
+      const bbeText = String((lbl && lbl.bestBefore) || '').trim();
+
+      const lines = genText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const mayLine = lines.find(l => /^may\s+(?:also\s+)?contain\s*:/i.test(l)) || '';
+      const allergyAdviceLine = lines.find(l => /^allergy\s+advice\s*:/i.test(l)) || '';
+      const ingLines = lines.filter(l => l !== mayLine && l !== allergyAdviceLine);
 
       const ingHtml = emphasizeUkAllergensHtml(ingLines.join(' '));
       const adviceHtml = allergyAdviceLine
