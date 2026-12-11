@@ -5748,6 +5748,93 @@ function refreshNatashaLabelPreview() {
       }
     }
 
+
+    function refreshNatashaLabelPreview(rec) {
+      const lbl = getActiveNatashaLabelObj(rec, false);
+      const flav = getActiveRecipeFlavour(rec);
+      const sizeText = lbl.munbynSize || '4" (101mm) x 2" (50mm)';
+      const sizeTag = document.getElementById('previewLabelSizeTag');
+      const modeBadge = document.getElementById('previewLabelModeBadge');
+      const srcNote = document.getElementById('previewLabelSourceNote');
+      const bbEl = document.getElementById('previewLabelBestBefore');
+      const assetBar = document.getElementById('natashaUploadedAssetBar');
+      const assetNameEl = document.getElementById('natashaUploadedAssetName');
+      const noLabelHint = document.getElementById('natashaNoLabelHint');
+      const imgWrap = document.getElementById('previewLabelUploadedImgWrap');
+      const imgEl = document.getElementById('previewLabelUploadedImg');
+      const pdfBox = document.getElementById('previewLabelPdfPlaceholder');
+      const pdfName = document.getElementById('previewLabelPdfName');
+      const genWrap = document.getElementById('previewLabelGeneratedWrap');
+      const genTitle = document.getElementById('previewGenProductTitle');
+      const genIngHtml = document.getElementById('previewGenIngredientsHtml');
+      const genMayHtml = document.getElementById('previewGenMayContainHtml');
+      const genTa = document.getElementById('natashaGeneratedTextInput');
+      const missingBox = document.getElementById('natashaMissingSpecsWarning');
+      const emptyEl = document.getElementById('previewLabelEmptyState');
+
+      if (sizeTag) sizeTag.textContent = sizeText;
+      if (bbEl) bbEl.textContent = lbl.bestBefore ? `Best Before / Batch: ${lbl.bestBefore}` : 'Best Before / Batch: —';
+
+      if (genTa && document.activeElement !== genTa) {
+        genTa.value = lbl.generatedText || '';
+      }
+
+      const scopeIngs = getRecipeAllIngredientsForScope(rec, flav);
+      const specCheck = computeSupplierSpecAllergensForIngredients(scopeIngs);
+      if (missingBox) {
+        if (specCheck.missingSpecItems.length > 0) {
+          missingBox.classList.remove('hidden');
+          missingBox.innerHTML = `<span class="font-extrabold">⚠️ Missing Stock Label Spec (${specCheck.missingSpecItems.length}):</span> ${escHtml(specCheck.missingSpecItems.join(', '))} — add its packaging ingredients in <strong>All Raw Stock → Manage → Edit</strong>.`;
+        } else {
+          missingBox.classList.add('hidden');
+          missingBox.innerHTML = '';
+        }
+      }
+
+      const hasAsset = Boolean(lbl.uploadedDataUrl);
+      const genText = String(lbl.generatedText || '').trim();
+      const hasGenerated = Boolean(genText);
+
+      if (assetBar) assetBar.classList.toggle('hidden', !hasAsset);
+      if (noLabelHint) noLabelHint.classList.toggle('hidden', hasAsset || hasGenerated);
+
+      if (imgWrap) imgWrap.classList.add('hidden');
+      if (pdfBox) pdfBox.classList.add('hidden');
+      if (genWrap) genWrap.classList.add('hidden');
+      if (emptyEl) emptyEl.classList.add('hidden');
+
+      if (hasAsset) {
+        if (modeBadge) modeBadge.textContent = 'Stored Uploaded Label Preview';
+        if (srcNote) srcNote.textContent = 'Uploaded Label File';
+        if (assetNameEl) assetNameEl.textContent = lbl.uploadedFileName || 'Uploaded label';
+        if (lbl.uploadedDataUrl.startsWith('data:image/')) {
+          if (imgEl) imgEl.src = lbl.uploadedDataUrl;
+          if (imgWrap) imgWrap.classList.remove('hidden');
+        } else {
+          if (pdfName) pdfName.textContent = lbl.uploadedFileName || 'Uploaded Label File';
+          if (pdfBox) pdfBox.classList.remove('hidden');
+        }
+      } else if (hasGenerated) {
+        if (modeBadge) modeBadge.textContent = 'Auto-Generated PPDS Label Preview';
+        if (srcNote) srcNote.textContent = isRecipeOrFlavourGlutenFree(rec, flav) ? 'GF Symbol + Address Spec' : 'Standard Spec (No GF Symbol)';
+        if (genWrap) {
+          genWrap.classList.remove('hidden');
+          if (genTitle) genTitle.textContent = '';
+          if (genMayHtml) {
+            genMayHtml.classList.add('hidden');
+            genMayHtml.innerHTML = '';
+          }
+          if (genIngHtml) {
+            genIngHtml.innerHTML = buildMatchedLabelCardHtml(rec, flav, lbl, { compact: true });
+          }
+        }
+      } else {
+        if (modeBadge) modeBadge.textContent = 'PPDS Label Preview';
+        if (srcNote) srcNote.textContent = 'PPDS & Upload Ready';
+        if (emptyEl) emptyEl.classList.remove('hidden');
+      }
+    }
+
     function parseMunbynPageDimensions(sizeText) {
       const str = String(sizeText || '');
       const inchMatch = str.match(/(\d+(?:\.\d+)?)\s*"?\s*(?:x|×)\s*(\d+(?:\.\d+)?)\s*"?/i);
@@ -5760,7 +5847,7 @@ function refreshNatashaLabelPreview() {
         const hMm = parseFloat(mmMatch[2]);
         return { widthIn: wMm / 25.4, heightIn: hMm / 25.4, width: `${wMm}mm`, height: `${hMm}mm` };
       }
-      return { widthIn: 4, heightIn: 2, width: '102mm', height: '51mm' };
+      return { widthIn: 4, heightIn: 2, width: '4in', height: '2in' };
     }
 
     function printNatashaLabelForMunbyn() {
@@ -5769,13 +5856,14 @@ function refreshNatashaLabelPreview() {
       const flav = (typeof getActiveRecipeFlavour === 'function') ? getActiveRecipeFlavour(rec) : null;
       const lbl = getActiveNatashaLabelObj(rec, false);
       const sizeSel = document.getElementById('munbynLabelSizeSelect');
-      const sizeText = (sizeSel && sizeSel.value) || (lbl && lbl.munbynSize) || '4.00"x2.00"(102mm x 51mm)';
+      const sizeText = (sizeSel && sizeSel.value) || (lbl && lbl.munbynSize) || '4" (101mm) x 2" (50mm)';
       const dims = parseMunbynPageDimensions(sizeText);
+      const pageW = dims.width || '4in';
+      const pageH = dims.height || '2in';
       const titleText = flav && flav.name && flav.name !== 'Plain / Base' ? `${rec.name} — ${flav.name}` : (rec.name || 'Label');
       const bbText = String((lbl && lbl.bestBefore) || '').trim();
       const isGf = (typeof isRecipeOrFlavourGlutenFree === 'function') ? isRecipeOrFlavourGlutenFree(rec, flav) : false;
 
-      // Resolve logo URL reliably from main page or fallback to colored-logo.png
       let logoSrc = 'colored-logo.png';
       try {
         const pageLogo = document.querySelector('img[src*="colored-logo.png"]');
@@ -5812,65 +5900,65 @@ function refreshNatashaLabelPreview() {
         const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:1px;color:#111;">Made with Gluten Free products</div>` : '';
         const addrText = (typeof BAKERY_LABEL_ADDRESS !== 'undefined') ? BAKERY_LABEL_ADDRESS : '';
         const gfBadge = isGf && typeof getGlutenFreeOrangeSymbolSvg === 'function'
-          ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:1.5px;flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(24)}</div>`
+          ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:1.5px;flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(28)}</div>`
           : '';
 
-        // Sized specifically to fill the physical 4.00" x 2.00" (102mm x 51mm) thermal label cleanly
+        // Full 4in x 2in layout so it fills the entire 4" x 2" label rather than shrinking to 2" x 1"
         bodyContent = `
-          <div style="display:flex;align-items:stretch;width:102mm;height:51mm;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;">
-            <div style="width:14mm;min-width:14mm;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:2mm 1mm;box-sizing:border-box;background:#fff;overflow:hidden;">
+          <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:2px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;">
+            <div style="width:16mm;min-width:16mm;border-right:2px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:2.5mm 1.2mm;box-sizing:border-box;background:#fff;overflow:hidden;">
               ${gfBadge}
               <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
-                <span style="writing-mode:vertical-rl;font-weight:800;font-size:11.5pt;line-height:1.08;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
+                <span style="writing-mode:vertical-rl;font-weight:800;font-size:14pt;line-height:1.1;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
               </div>
             </div>
-            <div style="flex:1;padding:2.2mm 3mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
-              <div style="font-size:8.4pt;line-height:1.22;color:#111;overflow:hidden;">
+            <div style="flex:1;padding:3mm 4mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
+              <div style="font-size:10.5pt;line-height:1.25;color:#111;overflow:hidden;">
                 <div>${ingHtml}</div>
-                <div style="margin-top:1.5pt;">${adviceHtml}</div>
-                ${mayHtml ? `<div style="margin-top:1.5pt;">${mayHtml}</div>` : ''}
+                <div style="margin-top:2pt;">${adviceHtml}</div>
+                ${mayHtml ? `<div style="margin-top:2pt;">${mayHtml}</div>` : ''}
                 ${gfNoteHtml}
               </div>
-              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:3mm;margin-top:1.5pt;flex-shrink:0;">
-                <div style="flex:1;min-width:0;font-size:7.6pt;line-height:1.18;color:#111;">
+              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:4mm;margin-top:2mm;flex-shrink:0;">
+                <div style="flex:1;min-width:0;font-size:9.5pt;line-height:1.22;color:#111;">
                   <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(addrText)}</div>
                   ${bbText ? `<div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">BBE: ${escHtml(bbText)}</div>` : ''}
                 </div>
-                <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:14mm;height:14mm;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
+                <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:18mm;height:18mm;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
               </div>
             </div>
           </div>
         `;
       }
 
-      const win = window.open('', '_blank', 'width=540,height=340');
+      const win = window.open('', '_blank', 'width=640,height=380');
       if (!win) return alert('Please allow pop-ups to open the Munbyn label print window.');
       win.document.write(`
         <!DOCTYPE html>
         <html><head><title>Print Label - ${escHtml(titleText)}</title>
         <style>
-          @page { size: 102mm 51mm; margin: 0; }
+          @page { size: ${pageW} ${pageH}; margin: 0; }
           * { box-sizing: border-box; }
           html, body {
             margin: 0;
             padding: 0;
-            width: 102mm;
-            height: 51mm;
+            width: ${pageW};
+            height: ${pageH};
             overflow: hidden;
             background: #ffffff;
           }
           .label-sheet {
-            width: 102mm;
-            height: 51mm;
+            width: ${pageW};
+            height: ${pageH};
             margin: 0;
             padding: 0;
             overflow: hidden;
           }
           @media print {
-            @page { size: 102mm 51mm; margin: 0; }
+            @page { size: ${pageW} ${pageH}; margin: 0; }
             html, body, .label-sheet {
-              width: 102mm;
-              height: 51mm;
+              width: ${pageW};
+              height: ${pageH};
               margin: 0;
               padding: 0;
               overflow: hidden;
@@ -5882,7 +5970,7 @@ function refreshNatashaLabelPreview() {
             window.onload = function () {
               const img = document.querySelector('img');
               const triggerPrint = function () {
-                setTimeout(function () { window.print(); }, 150);
+                setTimeout(function () { window.print(); }, 200);
               };
               if (img && !img.complete) {
                 img.addEventListener('load', triggerPrint, { once: true });
@@ -5896,859 +5984,6 @@ function refreshNatashaLabelPreview() {
       `);
       win.document.close();
     }
-    function printNatashaLabelForMunbyn() {
-      const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
-      if (!rec) return;
-      const flav = (typeof getActiveRecipeFlavour === 'function') ? getActiveRecipeFlavour(rec) : null;
-      const lbl = getActiveNatashaLabelObj(rec, false);
-      const sizeSel = document.getElementById('munbynLabelSizeSelect');
-      const sizeText = (sizeSel && sizeSel.value) || (lbl && lbl.munbynSize) || '4" (101mm) x 2" (50mm)';
-      const dims = parseMunbynPageDimensions(sizeText);
-      const titleText = flav && flav.name && flav.name !== 'Plain / Base' ? `${rec.name} — ${flav.name}` : (rec.name || 'Label');
-      const bbText = String((lbl && lbl.bestBefore) || '').trim();
-      const isGf = (typeof isRecipeOrFlavourGlutenFree === 'function') ? isRecipeOrFlavourGlutenFree(rec, flav) : false;
-
-      // Resolve logo URL reliably from main page or fallback to colored-logo.png
-      let logoSrc = 'colored-logo.png';
-      try {
-        const pageLogo = document.querySelector('img[src*="colored-logo.png"]');
-        if (pageLogo && pageLogo.currentSrc) {
-          logoSrc = pageLogo.currentSrc;
-        } else {
-          logoSrc = new URL('colored-logo.png', window.location.href).href;
-        }
-      } catch (e) {
-        logoSrc = 'colored-logo.png';
-      }
-
-      let bodyContent = '';
-      if (lbl && lbl.uploadedDataUrl) {
-        bodyContent = lbl.uploadedDataUrl.startsWith('data:image/')
-          ? `<img src="${lbl.uploadedDataUrl}" alt="Label" style="display:block;width:100%;height:100%;object-fit:contain;">`
-          : `<div style="font-family:Arial,sans-serif;font-size:10px;padding:4px;"><strong>Uploaded Label File:</strong> ${escHtml(lbl.uploadedFileName || 'Label')}</div>`;
-      } else {
-        const genText = String((lbl && lbl.generatedText) || '').trim();
-        if (!genText) {
-          return alert('Click Auto-Generate PPDS Label or upload a label file first before printing to your Munbyn label printer.');
-        }
-        const displayTitle = (typeof formatLabelProductTitle === 'function') ? formatLabelProductTitle(rec, flav) : titleText;
-        const lines = genText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        const mayLine = lines.find(l => /^may\s+(?:also\s+)?contain\s*:/i.test(l)) || '';
-        const allergyAdviceLine = lines.find(l => /^allergy\s+advice\s*:/i.test(l)) || '';
-        const ingLines = lines.filter(l => l !== mayLine && l !== allergyAdviceLine);
-        const emphFn = (typeof emphasizeUkAllergensHtml === 'function') ? emphasizeUkAllergensHtml : (t => escHtml(t));
-        const ingHtml = emphFn(ingLines.join(' '));
-        const adviceHtml = allergyAdviceLine
-          ? emphFn(allergyAdviceLine)
-          : '<strong>Allergy Advice:</strong> For allergens, see ingredients in <strong>BOLD</strong>.';
-        const mayHtml = mayLine ? emphFn(mayLine) : '';
-        const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:1px;color:#111;">Made with Gluten Free products</div>` : '';
-        const addrText = (typeof BAKERY_LABEL_ADDRESS !== 'undefined') ? BAKERY_LABEL_ADDRESS : '';
-        const gfBadge = isGf && typeof getGlutenFreeOrangeSymbolSvg === 'function'
-          ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:1.5px;flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(22)}</div>`
-          : '';
-
-        bodyContent = `
-          <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:1.2px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;">
-            <div style="width:11mm;min-width:11mm;border-right:1.2px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:1.5mm 0.8mm;box-sizing:border-box;background:#fff;overflow:hidden;">
-              ${gfBadge}
-              <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
-                <span style="writing-mode:vertical-rl;font-weight:800;font-size:9.5pt;line-height:1.05;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
-              </div>
-            </div>
-            <div style="flex:1;padding:1.8mm 2.5mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
-              <div style="font-size:6.8pt;line-height:1.18;color:#111;overflow:hidden;">
-                <div>${ingHtml}</div>
-                <div style="margin-top:1.2pt;">${adviceHtml}</div>
-                ${mayHtml ? `<div style="margin-top:1.2pt;">${mayHtml}</div>` : ''}
-                ${gfNoteHtml}
-              </div>
-              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:2mm;margin-top:1.5pt;flex-shrink:0;">
-                <div style="flex:1;min-width:0;font-size:6.2pt;line-height:1.15;color:#111;">
-                  <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(addrText)}</div>
-                  ${bbText ? `<div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">BBE: ${escHtml(bbText)}</div>` : ''}
-                </div>
-                <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:12mm;height:12mm;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
-              </div>
-            </div>
-          </div>
-        `;
-      }
-
-      const win = window.open('', '_blank', 'width=520,height=320');
-      if (!win) return alert('Please allow pop-ups to open the Munbyn label print window.');
-      win.document.write(`
-        <!DOCTYPE html>
-        <html><head><title>Print Label - ${escHtml(titleText)}</title>
-        <style>
-          @page { size: 4in 2in; margin: 0; }
-          * { box-sizing: border-box; }
-          html, body {
-            margin: 0;
-            padding: 0;
-            width: 4in;
-            height: 2in;
-            overflow: hidden;
-            background: #ffffff;
-          }
-          .label-sheet {
-            width: 4in;
-            height: 2in;
-            margin: 0;
-            padding: 0;
-            overflow: hidden;
-          }
-        </style></head><body>
-          <div class="label-sheet">${bodyContent}</div>
-          <script>
-            window.onload = function () {
-              const img = document.querySelector('img');
-              const triggerPrint = function () {
-                setTimeout(function () { window.print(); }, 120);
-              };
-              if (img && !img.complete) {
-                img.addEventListener('load', triggerPrint, { once: true });
-                img.addEventListener('error', triggerPrint, { once: true });
-              } else {
-                triggerPrint();
-              }
-            };
-          <\/script>
-        </body></html>
-      `);
-      win.document.close();
-    }
-    function printNatashaLabelForMunbyn() {
-      const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
-      if (!rec) return;
-      const flav = (typeof getActiveRecipeFlavour === 'function') ? getActiveRecipeFlavour(rec) : null;
-      const lbl = getActiveNatashaLabelObj(rec, false);
-      const sizeSel = document.getElementById('munbynLabelSizeSelect');
-      const sizeText = (sizeSel && sizeSel.value) || (lbl && lbl.munbynSize) || '4.00"x2.00"(102mm x 51mm)';
-      const dims = parseMunbynPageDimensions(sizeText);
-      const titleText = flav && flav.name && flav.name !== 'Plain / Base' ? `${rec.name} — ${flav.name}` : (rec.name || 'Label');
-      const bbText = String((lbl && lbl.bestBefore) || '').trim();
-      const isGf = (typeof isRecipeOrFlavourGlutenFree === 'function') ? isRecipeOrFlavourGlutenFree(rec, flav) : false;
-
-      let bodyContent = '';
-      if (lbl && lbl.uploadedDataUrl) {
-        bodyContent = lbl.uploadedDataUrl.startsWith('data:image/')
-          ? `<img src="${lbl.uploadedDataUrl}" alt="Label" style="display:block;width:100%;height:100%;object-fit:contain;">`
-          : `<div style="font-family:Arial,sans-serif;font-size:9px;padding:3px;"><strong>Uploaded Label File:</strong> ${escHtml(lbl.uploadedFileName || 'Label')}</div>`;
-      } else {
-        const genText = String((lbl && lbl.generatedText) || '').trim();
-        if (!genText) {
-          return alert('Click Auto-Generate PPDS Label or upload a label file first before printing to your Munbyn label printer.');
-        }
-        const displayTitle = (typeof formatLabelProductTitle === 'function') ? formatLabelProductTitle(rec, flav) : titleText;
-        const lines = genText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        const mayLine = lines.find(l => /^may\s+(?:also\s+)?contain\s*:/i.test(l)) || '';
-        const allergyAdviceLine = lines.find(l => /^allergy\s+advice\s*:/i.test(l)) || '';
-        const ingLines = lines.filter(l => l !== mayLine && l !== allergyAdviceLine);
-        const emphFn = (typeof emphasizeUkAllergensHtml === 'function') ? emphasizeUkAllergensHtml : (t => escHtml(t));
-        const ingHtml = emphFn(ingLines.join(' '));
-        const adviceHtml = allergyAdviceLine
-          ? emphFn(allergyAdviceLine)
-          : '<strong>Allergy Advice:</strong> For allergens, see ingredients in <strong>BOLD</strong>.';
-        const mayHtml = mayLine ? emphFn(mayLine) : '';
-        const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:1px;color:#111;">Made with Gluten Free products</div>` : '';
-        const addrText = (typeof BAKERY_LABEL_ADDRESS !== 'undefined') ? BAKERY_LABEL_ADDRESS : '';
-        const gfBadge = isGf && typeof getGlutenFreeOrangeSymbolSvg === 'function'
-          ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:1px;flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(16)}</div>`
-          : '';
-
-        bodyContent = `
-          <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:1px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;">
-            <div style="width:26px;min-width:26px;border-right:1px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:2px 1px;box-sizing:border-box;background:#fff;overflow:hidden;">
-              ${gfBadge}
-              <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
-                <span style="writing-mode:vertical-rl;font-weight:800;font-size:7.5pt;line-height:1.05;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
-              </div>
-            </div>
-            <div style="flex:1;padding:2mm 2.5mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
-              <div style="font-size:5.5pt;line-height:1.15;color:#111;overflow:hidden;">
-                <div>${ingHtml}</div>
-                <div style="margin-top:1pt;">${adviceHtml}</div>
-                ${mayHtml ? `<div style="margin-top:1pt;">${mayHtml}</div>` : ''}
-                ${gfNoteHtml}
-              </div>
-              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:2mm;margin-top:1pt;flex-shrink:0;">
-                <div style="flex:1;min-width:0;font-size:5pt;line-height:1.12;color:#111;">
-                  <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(addrText)}</div>
-                  ${bbText ? `<div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">BBE: ${escHtml(bbText)}</div>` : ''}
-                </div>
-                <img src="colored-logo.png" alt="Ashlie Bakes Cakes" style="width:9mm;height:9mm;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'">
-              </div>
-            </div>
-          </div>
-        `;
-      }
-
-      const win = window.open('', '_blank', 'width=460,height=280');
-      if (!win) return alert('Please allow pop-ups to open the Munbyn label print window.');
-      win.document.write(`
-        <!DOCTYPE html>
-        <html><head><title>Print Label - ${escHtml(titleText)}</title>
-        <style>
-          @page { size: 102mm 51mm; margin: 0; }
-          * { box-sizing: border-box; }
-          html, body {
-            margin: 0;
-            padding: 0;
-            width: 102mm;
-            height: 51mm;
-            overflow: hidden;
-            background: #ffffff;
-          }
-          .label-sheet {
-            width: 102mm;
-            height: 51mm;
-            margin: 0;
-            padding: 0;
-            overflow: hidden;
-          }
-        </style></head><body>
-          <div class="label-sheet">${bodyContent}</div>
-          <script>
-            window.onload = function () {
-              const img = document.querySelector('img');
-              const triggerPrint = function () {
-                setTimeout(function () { window.print(); }, 80);
-              };
-              if (img && !img.complete) {
-                img.addEventListener('load', triggerPrint, { once: true });
-                img.addEventListener('error', triggerPrint, { once: true });
-              } else {
-                triggerPrint();
-              }
-            };
-          <\/script>
-        </body></html>
-      `);
-      win.document.close();
-    }
-    function printNatashaLabelForMunbyn() {
-      const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
-      if (!rec) return;
-      const flav = (typeof getActiveRecipeFlavour === 'function') ? getActiveRecipeFlavour(rec) : null;
-      const lbl = getActiveNatashaLabelObj(rec, false);
-      const sizeSel = document.getElementById('munbynLabelSizeSelect');
-      const sizeText = (sizeSel && sizeSel.value) || (lbl && lbl.munbynSize) || '4" (101mm) x 2" (50mm)';
-      const dims = parseMunbynPageDimensions(sizeText);
-      const titleText = flav && flav.name && flav.name !== 'Plain / Base' ? `${rec.name} — ${flav.name}` : (rec.name || 'Label');
-      const bbText = String((lbl && lbl.bestBefore) || '').trim();
-      const isGf = (typeof isRecipeOrFlavourGlutenFree === 'function') ? isRecipeOrFlavourGlutenFree(rec, flav) : false;
-
-      // Scale typography & layout proportionally to the physical label height (e.g. 2in = 144pt)
-      const hIn = dims.heightIn || 2;
-      const wIn = dims.widthIn || 4;
-      const scale = Math.max(0.45, Math.min(1.6, hIn / 2));
-      const leftColPx = Math.round(28 * scale);
-      const titleFontPx = (8 * scale).toFixed(1);
-      const bodyFontPx = (5.4 * scale).toFixed(1);
-      const footerFontPx = (5.0 * scale).toFixed(1);
-      const logoPx = Math.round(20 * scale);
-      const gfBadgePx = Math.round(17 * scale);
-
-      let bodyContent = '';
-      if (lbl && lbl.uploadedDataUrl) {
-        bodyContent = lbl.uploadedDataUrl.startsWith('data:image/')
-          ? `<img src="${lbl.uploadedDataUrl}" alt="Label" style="display:block;width:100%;height:100%;object-fit:contain;page-break-inside:avoid;break-inside:avoid;">`
-          : `<div style="font-family:Arial,sans-serif;font-size:10px;padding:4px;"><strong>Uploaded Label File:</strong> ${escHtml(lbl.uploadedFileName || 'Label')}</div>`;
-      } else {
-        const genText = String((lbl && lbl.generatedText) || '').trim();
-        if (!genText) {
-          return alert('Click Auto-Generate PPDS Label or upload a label file first before printing to your Munbyn label printer.');
-        }
-        const displayTitle = (typeof formatLabelProductTitle === 'function') ? formatLabelProductTitle(rec, flav) : titleText;
-        const lines = genText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        const mayLine = lines.find(l => /^may\s+(?:also\s+)?contain\s*:/i.test(l)) || '';
-        const allergyAdviceLine = lines.find(l => /^allergy\s+advice\s*:/i.test(l)) || '';
-        const ingLines = lines.filter(l => l !== mayLine && l !== allergyAdviceLine);
-        const emphFn = (typeof emphasizeUkAllergensHtml === 'function') ? emphasizeUkAllergensHtml : (t => escHtml(t));
-        const ingHtml = emphFn(ingLines.join(' '));
-        const adviceHtml = allergyAdviceLine
-          ? emphFn(allergyAdviceLine)
-          : '<strong>Allergy Advice:</strong> For allergens, see ingredients in <strong>BOLD</strong>.';
-        const mayHtml = mayLine ? emphFn(mayLine) : '';
-        const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:1px;color:#111;">Made with Gluten Free products</div>` : '';
-        const addrText = (typeof BAKERY_LABEL_ADDRESS !== 'undefined') ? BAKERY_LABEL_ADDRESS : '';
-        const gfBadge = isGf && typeof getGlutenFreeOrangeSymbolSvg === 'function'
-          ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:1px;flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(gfBadgePx)}</div>`
-          : '';
-
-        bodyContent = `
-          <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:1px solid #111;background:#fff;color:#111;font-family:'Plus Jakarta Sans',Arial,sans-serif;overflow:hidden;">
-            <div style="width:${leftColPx}px;min-width:${leftColPx}px;border-right:1px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:2px 1px;box-sizing:border-box;background:#fff;overflow:hidden;">
-              ${gfBadge}
-              <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
-                <span style="writing-mode:vertical-rl;font-weight:800;font-size:${titleFontPx}px;line-height:1.05;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
-              </div>
-            </div>
-            <div style="flex:1;padding:2px 4px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
-              <div style="font-size:${bodyFontPx}px;line-height:1.12;color:#111;overflow:hidden;">
-                <div>${ingHtml}</div>
-                <div style="margin-top:1px;">${adviceHtml}</div>
-                ${mayHtml ? `<div style="margin-top:1px;">${mayHtml}</div>` : ''}
-                ${gfNoteHtml}
-              </div>
-              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:3px;margin-top:1px;flex-shrink:0;">
-                <div style="flex:1;min-width:0;font-size:${footerFontPx}px;line-height:1.1;color:#111;">
-                  <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(addrText)}</div>
-                  ${bbText ? `<div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">BBE: ${escHtml(bbText)}</div>` : ''}
-                </div>
-                <img src="colored-logo.png" alt="Ashlie Bakes Cakes" style="width:${logoPx}px;height:${logoPx}px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'">
-              </div>
-            </div>
-          </div>
-        `;
-      }
-
-      const winW = Math.max(320, Math.round(wIn * 96));
-      const winH = Math.max(200, Math.round(hIn * 96));
-      const win = window.open('', '_blank', `width=${winW},height=${winH}`);
-      if (!win) return alert('Please allow pop-ups to open the Munbyn label print window.');
-      win.document.write(`
-        <!DOCTYPE html>
-        <html><head><title>Print Label - ${escHtml(titleText)} (${escHtml(sizeText)})</title>
-        <style>
-          @page { size: ${dims.width} ${dims.height}; margin: 0; }
-          * { box-sizing: border-box; }
-          html, body {
-            margin: 0;
-            padding: 0;
-            width: ${dims.width};
-            height: ${dims.height};
-            overflow: hidden;
-            background: #ffffff;
-          }
-          .label-sheet {
-            width: ${dims.width};
-            height: ${dims.height};
-            margin: 0;
-            padding: 0;
-            overflow: hidden;
-            page-break-inside: avoid;
-            break-inside: avoid;
-            page-break-after: avoid;
-            break-after: avoid;
-          }
-          @media print {
-            @page { size: ${dims.width} ${dims.height}; margin: 0; }
-            html, body, .label-sheet {
-              width: ${dims.width};
-              height: ${dims.height};
-              margin: 0;
-              padding: 0;
-              overflow: hidden;
-            }
-          }
-        </style></head><body>
-          <div class="label-sheet">${bodyContent}</div>
-          <script>
-            window.onload = function () {
-              const img = document.querySelector('img');
-              const triggerPrint = function () {
-                setTimeout(function () { window.print(); }, 80);
-              };
-              if (img && !img.complete) {
-                img.addEventListener('load', triggerPrint, { once: true });
-                img.addEventListener('error', triggerPrint, { once: true });
-              } else {
-                triggerPrint();
-              }
-            };
-          <\/script>
-        </body></html>
-      `);
-      win.document.close();
-    }
-    function parseMunbynPageDimensions(sizeText) {
-      const str = String(sizeText || '');
-      const inchMatch = str.match(/(\d+(?:\.\d+)?)\s*"?\s*(?:x|×)\s*(\d+(?:\.\d+)?)\s*"?/i);
-      if (inchMatch) {
-        return { width: `${inchMatch[1]}in`, height: `${inchMatch[2]}in` };
-      }
-      const mmMatch = str.match(/(\d+(?:\.\d+)?)\s*mm\s*(?:x|×)\s*(\d+(?:\.\d+)?)\s*mm/i);
-      if (mmMatch) {
-        return { width: `${mmMatch[1]}mm`, height: `${mmMatch[2]}mm` };
-      }
-      return { width: '4in', height: '2in' };
-    }
-
-    function parseMunbynPageDimensions(sizeText) {
-      const str = String(sizeText || '');
-      const inchMatch = str.match(/(\d+(?:\.\d+)?)\s*"?\s*(?:x|×)\s*(\d+(?:\.\d+)?)\s*"?/i);
-      if (inchMatch) {
-        return { width: `${inchMatch[1]}in`, height: `${inchMatch[2]}in` };
-      }
-      const mmMatch = str.match(/(\d+(?:\.\d+)?)\s*mm\s*(?:x|×)\s*(\d+(?:\.\d+)?)\s*mm/i);
-      if (mmMatch) {
-        return { width: `${mmMatch[1]}mm`, height: `${mmMatch[2]}mm` };
-      }
-      return { width: '4in', height: '2in' };
-    }
-
-    function printNatashaLabelForMunbyn() {
-      const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
-      if (!rec) return;
-      const lbl = getActiveNatashaLabelObj(rec, false);
-      const flav = (typeof getActiveRecipeFlavour === 'function') ? getActiveRecipeFlavour(rec) : null;
-      const sizeText = (lbl && lbl.munbynSize) || (document.getElementById('munbynLabelSizeSelect') && document.getElementById('munbynLabelSizeSelect').value) || '4" (101mm) x 2" (50mm)';
-      const dims = parseMunbynPageDimensions(sizeText);
-      const titleText = flav && flav.name && flav.name !== 'Plain / Base' ? `${rec.name} — ${flav.name}` : (rec.name || 'Label');
-      const textToPrint = (lbl.generatedText || '').trim();
-      const bbText = (lbl.bestBefore || '').trim();
-      const isGf = (typeof isRecipeOrFlavourGlutenFree === 'function') ? isRecipeOrFlavourGlutenFree(rec, flav) : false;
-      const gfBadge = isGf
-        ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:1px;flex-shrink:0;">${typeof getGlutenFreeOrangeSymbolSvg === 'function' ? getGlutenFreeOrangeSymbolSvg(18) : ''}</div>`
-        : '';
-
-      let labelCardHtml = '';
-      if (lbl.uploadedDataUrl && !lbl.uploadedIsPdf) {
-        labelCardHtml = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;box-sizing:border-box;overflow:hidden;"><img src="${lbl.uploadedDataUrl}" style="max-width:100%;max-height:100%;object-fit:contain;"></div>`;
-      } else {
-        const displayTitle = (typeof formatLabelProductTitle === 'function') ? formatLabelProductTitle(rec, flav) : titleText;
-        const lines = textToPrint.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        const mayLine = lines.find(l => /^may\s+(?:also\s+)?contain\s*:/i.test(l)) || '';
-        const allergyAdviceLine = lines.find(l => /^allergy\s+advice\s*:/i.test(l)) || '';
-        const ingLines = lines.filter(l => l !== mayLine && l !== allergyAdviceLine);
-        const emphFn = (typeof emphasizeUkAllergensHtml === 'function') ? emphasizeUkAllergensHtml : (t => escHtml(t));
-        const ingHtml = emphFn(ingLines.join(' '));
-        const adviceHtml = allergyAdviceLine
-          ? emphFn(allergyAdviceLine)
-          : '<strong>Allergy Advice:</strong> For allergens, see ingredients in <strong>BOLD</strong>.';
-        const mayHtml = mayLine ? emphFn(mayLine) : '';
-        const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:1px;color:#111;">Made with Gluten Free products</div>` : '';
-        const addrText = (typeof BAKERY_LABEL_ADDRESS !== 'undefined') ? BAKERY_LABEL_ADDRESS : '';
-
-        labelCardHtml = `
-          <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:1px solid #111;background:#fff;color:#111;font-family:'Plus Jakarta Sans',Arial,sans-serif;overflow:hidden;">
-            <div style="width:28px;min-width:28px;border-right:1px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:2px 1px;box-sizing:border-box;background:#fff;overflow:hidden;">
-              ${gfBadge}
-              <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
-                <span style="writing-mode:vertical-rl;font-weight:800;font-size:8px;line-height:1.05;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
-              </div>
-            </div>
-            <div style="flex:1;padding:2.5px 5px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
-              <div style="font-size:5.4px;line-height:1.12;color:#111;overflow:hidden;">
-                <div>${ingHtml}</div>
-                <div style="margin-top:1px;">${adviceHtml}</div>
-                ${mayHtml ? `<div style="margin-top:1px;">${mayHtml}</div>` : ''}
-                ${gfNoteHtml}
-              </div>
-              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:4px;margin-top:1.5px;flex-shrink:0;">
-                <div style="flex:1;min-width:0;font-size:5.2px;line-height:1.1;color:#111;">
-                  <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(addrText)}</div>
-                  ${bbText ? `<div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">BBE: ${escHtml(bbText)}</div>` : ''}
-                </div>
-                <img src="colored-logo.png" alt="Ashlie Bakes Cakes" style="width:20px;height:20px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'">
-              </div>
-            </div>
-          </div>
-        `;
-      }
-
-      const win = window.open('', '_blank', 'width=520,height=340');
-      if (!win) {
-        alert('Please allow pop-ups to print the Munbyn label.');
-        return;
-      }
-      win.document.write(`<!DOCTYPE html><html><head><title>Print Label - ${escHtml(titleText)}</title><style>@page { size: ${dims.width} ${dims.height}; margin: 0; } * { box-sizing: border-box; } html, body { margin: 0; padding: 0; width: ${dims.width}; height: ${dims.height}; overflow: hidden; background: #fff; } .label-sheet { width: ${dims.width}; height: ${dims.height}; overflow: hidden; } @media print { @page { size: ${dims.width} ${dims.height}; margin: 0; } html, body, .label-sheet { width: ${dims.width}; height: ${dims.height}; margin: 0; padding: 0; overflow: hidden; } }</style></head><body><div class="label-sheet">${labelCardHtml}</div><script>window.onload=function(){setTimeout(function(){window.print();},200);};<\/script></body></html>`);
-      win.document.close();
-    }
-    function setRecipeAllergen(allergenName, mode) {
-      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec) return;
-
-      const flav = getActiveRecipeFlavour(rec);
-      const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
-
-      if (isBase) {
-        if (!rec.allergens || typeof rec.allergens !== 'object') rec.allergens = {};
-        rec.allergens[allergenName] = mode;
-      } else {
-        if (!flav.allergens || typeof flav.allergens !== 'object') flav.allergens = {};
-        flav.allergens[allergenName] = mode;
-      }
-
-      renderRecipeAllergensAndLabel(rec);
-      if (typeof ehoSubtab !== 'undefined' && ehoSubtab === 'matrix') {
-        renderEhoAllergenMatrix();
-      }
-      syncToFirebase();
-    }
-
-    function copyBaseAllergensToFlavour() {
-      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec) return;
-      const flav = getActiveRecipeFlavour(rec);
-      if (!confirm(`Reset ${flav.name} allergens to match the base recipe?`)) return;
-
-      flav.allergens = Object.assign({}, rec.allergens || {});
-      renderRecipeAllergensAndLabel(rec);
-      if (typeof ehoSubtab !== 'undefined' && ehoSubtab === 'matrix') {
-        renderEhoAllergenMatrix();
-      }
-      syncToFirebase();
-    }
-
-    function updateMunbynSizeChoice() {
-      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec) return;
-      const lbl = getActiveNatashaLabelObj(rec, true);
-      const sizeSel = document.getElementById('munbynLabelSizeSelect');
-      const bbInp = document.getElementById('natashaBatchBestBeforeInput');
-      if (sizeSel) lbl.munbynSize = sizeSel.value;
-      if (bbInp) lbl.bestBefore = bbInp.value;
-      refreshNatashaLabelPreview(rec);
-      syncToFirebase();
-    }
-
-    function detectAllergensFromLabelText(rawText) {
-      const raw = String(rawText || '').toLowerCase();
-      if (!raw.trim()) return [];
-
-      // Strip explicit "gluten free" / "gf" phrases before scanning for gluten/cereals so GF labels/oats aren't falsely flagged
-      const withoutGfPhrases = raw
-        .replace(/\bgluten[\s\-]*free\b/g, ' ')
-        .replace(/\bgf\s+(?=oats?|flour|plain|self[\s\-]*raising|brownie|flapjack|cake|cookie|slice)/g, ' ');
-
-      const found = new Set();
-
-      const rules = [
-        { allergen: 'Celery', text: raw, patterns: [/\bcelery\b/, /\bceleriac\b/] },
-        { allergen: 'Cereals containing gluten', text: withoutGfPhrases, patterns: [/\bgluten\b/, /\bwheat\b/, /\bbarley\b/, /\brye\b/, /\bof\s+oats\b/, /\boaten\b/, /\bspelt\b/, /\bkamut\b/] },
-        { allergen: 'Crustaceans', text: raw, patterns: [/\bcrustaceans?\b/, /\bprawns?\b/, /\bshrimp\b/, /\bcrab\b/, /\blobster\b/, /\bcrayfish\b/] },
-        { allergen: 'Eggs', text: raw, patterns: [/\beggs?\b/, /\balbumen\b/, /\begg\s+white\b/, /\begg\s+yolk\b/] },
-        { allergen: 'Fish', text: raw, patterns: [/\bfish\b/, /\bsalmon\b/, /\bcod\b/, /\btuna\b/, /\bhaddock\b/, /\bmackerel\b/, /\banchov(?:y|ies)\b/] },
-        { allergen: 'Lupin', text: raw, patterns: [/\blupin\b/, /\blupine\b/] },
-        { allergen: 'Milk', text: raw, patterns: [/\bmilk\b/, /\bbutter\b/, /\bcream\b/, /\bwhey\b/, /\blactose\b/, /\bcheese\b/, /\bbuttermilk\b/, /\bcasein\b/, /\bghee\b/] },
-        { allergen: 'Molluscs', text: raw, patterns: [/\bmolluscs?\b/, /\bmussels?\b/, /\boysters?\b/, /\bsquid\b/, /\bscallops?\b/, /\bclams?\b/, /\bsnails?\b/] },
-        { allergen: 'Mustard', text: raw, patterns: [/\bmustard\b/] },
-        { allergen: 'Peanuts', text: raw, patterns: [/\bpeanuts?\b/, /\bgroundnuts?\b/, /\bpeanut\s+butter\b/] },
-        { allergen: 'Sesame', text: raw, patterns: [/\bsesame\b/, /\btahini\b/] },
-        { allergen: 'Soya', text: raw, patterns: [/\bsoybeans?\b/, /\bsoya\b/, /\bsoy\b/, /\blecithin\b/, /\btofu\b/] },
-        { allergen: 'Sulphur dioxide / sulphites', text: raw, patterns: [/\bsulphur\s+dioxide\b/, /\bsulfur\s+dioxide\b/, /\bsulphites?\b/, /\bsulfites?\b/] },
-        { allergen: 'Tree nuts', text: raw, patterns: [/\btree\s+nuts?\b/, /\balmonds?\b/, /\bhazelnuts?\b/, /\bwalnuts?\b/, /\bcashews?\b/, /\bpecans?\b/, /\bbrasil\s+nuts?\b/, /\bbrazil\s+nuts?\b/, /\bpistachios?\b/, /\bmacadamias?\b/] }
-      ];
-
-      rules.forEach(rule => {
-        if (rule.patterns.some(re => re.test(rule.text))) {
-          found.add(rule.allergen);
-        }
-      });
-
-      return Array.from(found);
-    }
-
-    function applyDetectedAllergensToRecipeScope(rec, detectedList) {
-      if (!rec || !Array.isArray(detectedList) || detectedList.length === 0) return;
-      const flav = getActiveRecipeFlavour(rec);
-      const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
-
-      if (!rec.allergens || typeof rec.allergens !== 'object') rec.allergens = {};
-      if (flav && (!flav.allergens || typeof flav.allergens !== 'object')) flav.allergens = {};
-
-      detectedList.forEach(allName => {
-        if (UK_14_ALLERGENS.includes(allName)) {
-          if (isBase) {
-            rec.allergens[allName] = 'contains';
-          } else {
-            flav.allergens[allName] = 'contains';
-          }
-        }
-      });
-    }
-
-    
-    function extractIngredientsAndAllergenParagraph(rawText) {
-      const text = String(rawText || '');
-      if (!text.trim()) return '';
-
-      // Locate where the ingredients paragraph begins (e.g. "Ingredients:" or "Ingredients -")
-      const ingStartMatch = text.match(/ingredients?\s*[:\-]/i);
-      if (!ingStartMatch || typeof ingStartMatch.index !== 'number') {
-        return '';
-      }
-
-      let slice = text.slice(ingStartMatch.index);
-
-      // Stop after the allergen advice paragraph if present, or before unrelated footer/title blocks
-      const stopPatterns = [
-        /\bbest\s+before\b/i,
-        /\bstore\s+in\b/i,
-        /\bkeep\s+in\b/i,
-        /\bbaked\s+by\b/i,
-        /\bmanufactured\s+by\b/i,
-        /\bnet\s+wt\b/i,
-        /\bweight\s*:/i
-      ];
-
-      // Look for an allergen line first so we include that paragraph, then cut at following non-ingredient blocks
-      const allergenIdx = slice.search(/allergen\s*(advice|info|information)?\s*[:\-]/i);
-      const searchFrom = allergenIdx >= 0 ? allergenIdx + 16 : 0;
-      const tail = slice.slice(searchFrom);
-
-      for (const pat of stopPatterns) {
-        const m = tail.match(pat);
-        if (m && typeof m.index === 'number') {
-          slice = slice.slice(0, searchFrom + m.index);
-          break;
-        }
-      }
-
-      // Also stop if there's a blank line followed by a short title/heading line after the paragraph
-      const blocks = slice.split(/\n\s*\n/);
-      const keptBlocks = [];
-      for (const blk of blocks) {
-        const cleanBlk = blk.trim();
-        if (!cleanBlk) continue;
-        // Keep the ingredients block and any allergen block, skip standalone short headings
-        const wordCount = cleanBlk.split(/\s+/).length;
-        if (keptBlocks.length > 0 && wordCount <= 4 && !/allergen|ingredient|milk|egg|wheat|nut|soya|soy|sesame|mustard|celery|fish|crustacean|mollusc|lupin|peanut|sulphite|sulfite/i.test(cleanBlk)) {
-          break;
-        }
-        keptBlocks.push(cleanBlk);
-      }
-
-      return keptBlocks.join('\n');
-    }
-
-    async function extractTextFromUploadedLabelFile(file, dataUrl) {
-      try {
-        if (file && file.type === 'application/pdf') {
-          if (window.pdfjsLib) {
-            const arrayBuf = await file.arrayBuffer();
-            const pdf = await window.pdfjsLib.getDocument({ data: arrayBuf }).promise;
-            let textOut = '';
-            for (let p = 1; p <= pdf.numPages; p++) {
-              const page = await pdf.getPage(p);
-              const content = await page.getTextContent();
-              textOut += ' ' + content.items.map(it => it.str).join(' ');
-            }
-            if (textOut.trim()) return extractIngredientsAndAllergenParagraph(textOut);
-          }
-          return '';
-        }
-
-        if (window.Tesseract && dataUrl) {
-          const ocrRes = await window.Tesseract.recognize(dataUrl, 'eng');
-          const fullText = (ocrRes && ocrRes.data && ocrRes.data.text) ? ocrRes.data.text : '';
-          return extractIngredientsAndAllergenParagraph(fullText);
-        }
-      } catch (err) {
-        console.warn('Label allergen scan skipped:', err);
-      }
-      return '';
-    }
-
-    function handleNatashaLabelUpload(e) {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec) return;
-      const reader = new FileReader();
-      reader.onload = async function(evt) {
-        const lbl = getActiveNatashaLabelObj(rec, true);
-        lbl.uploadedDataUrl = evt.target.result;
-        lbl.uploadedFileName = file.name;
-
-        const extractedText = await extractTextFromUploadedLabelFile(file, evt.target.result);
-        const detected = detectAllergensFromLabelText(extractedText);
-        lbl.uploadedExtractedText = String(extractedText || '').trim();
-        lbl.uploadedDetectedAllergens = detected.slice();
-        if (detected.length > 0) {
-          applyDetectedAllergensToRecipeScope(rec, detected);
-        }
-
-        renderRecipeAllergensAndLabel(rec);
-        if (typeof renderEhoAllergenMatrix === 'function') {
-          renderEhoAllergenMatrix();
-        }
-        syncToFirebase();
-      };
-      reader.readAsDataURL(file);
-      e.target.value = '';
-    }
-
-    function clearNatashaUploadedAsset() {
-      const rec = recipes.find(r => r.id === document.getElementById('recipeSelect').value) || recipes[0];
-      if (!rec) return;
-      const lbl = getActiveNatashaLabelObj(rec, true);
-      lbl.uploadedDataUrl = '';
-      lbl.uploadedFileName = '';
-      renderRecipeAllergensAndLabel(rec);
-      syncToFirebase();
-    }
-
-    const BAKERY_LABEL_ADDRESS = 'Ashlie Bakes Cakes 11 sycamore drive PO355AH';
-
-    function isRecipeOrFlavourGlutenFree(rec, flav) {
-      const recName = String((rec && rec.name) || '');
-      const flavName = String((flav && flav.name) || '');
-      const combined = `${recName} ${flavName}`;
-      if (/\b(gf|gluten[\s\-]*free)\b/i.test(combined)) return true;
-
-      const scopeIngs = typeof getRecipeAllIngredientsForScope === 'function'
-        ? getRecipeAllIngredientsForScope(rec, flav)
-        : [];
-      const hasGfIng = scopeIngs.some(ing => /\b(gf|gluten[\s\-]*free)\b/i.test(String((ing && ing.name) || '')));
-      const hasGlutenWheat = scopeIngs.some(ing => {
-        const n = String((ing && ing.name) || '').toLowerCase();
-        if (/\b(gf|gluten[\s\-]*free)\b/i.test(n)) return false;
-        return /wheat|barley|rye|spelt|kamut|gluten/.test(n);
-      });
-      return hasGfIng && !hasGlutenWheat;
-    }
-
-    function formatLabelProductTitle(rec, flav) {
-      const baseRaw = String((rec && rec.name) || '').trim();
-      const flavRaw = String((flav && flav.name) || '').trim();
-      const isPlain = !flavRaw || /^plain(?:\s*\/\s*base)?$/i.test(flavRaw) || /^base$/i.test(flavRaw);
-
-      let cleanBase = baseRaw
-        .replace(/^(?:gluten[\s\-]*free|gf)\s+/i, '')
-        .replace(/\s*\((?:gluten[\s\-]*free|gf)\)\s*/gi, ' ')
-        .replace(/^(?:plain|classic|traditional|standard)\s+(?=(?:chocolate|vanilla|lemon|coconut|victoria|sponge|brownie|flapjack|cookie|cake|pie|tart|muffin)s?\b)/i, '')
-        .trim();
-      if (!cleanBase) cleanBase = baseRaw.replace(/^(?:gluten[\s\-]*free|gf)\s+/i, '').trim() || 'Bake';
-
-      let combinedTitle = cleanBase;
-      if (!isPlain) {
-        const cleanFlav = flavRaw.replace(/^(?:gluten[\s\-]*free|gf)\s+/i, '').trim();
-        const lowerBase = cleanBase.toLowerCase();
-        const lowerFlav = cleanFlav.toLowerCase();
-
-        if (lowerFlav && !lowerBase.includes(lowerFlav)) {
-          const typeMatch = cleanBase.match(/^(.*?)\b(brownies?|cookie\s*bars?|flapjacks?|cookies?|cakes?|slices?|tarts?|pies?|muffins?|bakes?)$/i);
-          if (typeMatch) {
-            const prefix = typeMatch[1].trim();
-            const prodType = typeMatch[2].trim();
-            const flavNoType = cleanFlav.replace(new RegExp('\\b' + prodType.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'), '').trim();
-            combinedTitle = prefix
-              ? `${prefix} ${flavNoType || cleanFlav} ${prodType}`.replace(/\s+/g, ' ').trim()
-              : `${flavNoType || cleanFlav} ${prodType}`.replace(/\s+/g, ' ').trim();
-          } else {
-            combinedTitle = `${cleanFlav} ${cleanBase}`.replace(/\s+/g, ' ').trim();
-          }
-        }
-      }
-
-      return combinedTitle
-        .replace(/^(?:gluten[\s\-]*free|gf)\b[\s\-:]*/i, '')
-        .replace(/\b(?:gluten[\s\-]*free|gf)\b/gi, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-    }
-
-    function getGlutenFreeOrangeSymbolSvg(sizePx = 56) {
-      // Matches the current label's upright crossed-wheat Gluten Free badge on the left
-      return `<svg width="${sizePx}" height="${Math.round(sizePx * 1.15)}" viewBox="0 0 110 126" xmlns="http://www.w3.org/2000/svg" aria-label="Gluten Free" style="display:block;flex-shrink:0;">
-        <rect x="4" y="4" width="102" height="118" rx="16" fill="#ffffff" stroke="#111111" stroke-width="5"/>
-        <path d="M 4 20 Q 4 4 20 4 L 36 4 L 36 122 L 20 122 Q 4 122 4 106 Z" fill="#111111"/>
-        <text x="15" y="63" fill="#ffffff" font-size="11" font-weight="900" font-family="Arial,sans-serif" text-anchor="middle" transform="rotate(-90 15 63)">GLUTEN</text>
-        <text x="28" y="63" fill="#ffffff" font-size="11" font-weight="900" font-family="Arial,sans-serif" text-anchor="middle" transform="rotate(-90 28 63)">FREE</text>
-        <g transform="translate(71,63)">
-          <line x1="0" y1="-34" x2="0" y2="34" stroke="#111111" stroke-width="4" stroke-linecap="round"/>
-          <ellipse cx="-8" cy="-22" rx="8.5" ry="4.2" transform="rotate(-22 -8 -22)" fill="#111111"/>
-          <ellipse cx="8" cy="-22" rx="8.5" ry="4.2" transform="rotate(22 8 -22)" fill="#111111"/>
-          <ellipse cx="-8" cy="-8" rx="8.5" ry="4.2" transform="rotate(-22 -8 -8)" fill="#111111"/>
-          <ellipse cx="8" cy="-8" rx="8.5" ry="4.2" transform="rotate(22 8 -8)" fill="#111111"/>
-          <ellipse cx="-8" cy="6" rx="8.5" ry="4.2" transform="rotate(-22 -8 6)" fill="#111111"/>
-          <ellipse cx="8" cy="6" rx="8.5" ry="4.2" transform="rotate(22 8 6)" fill="#111111"/>
-          <ellipse cx="-7" cy="20" rx="7.5" ry="3.8" transform="rotate(-22 -7 20)" fill="#111111"/>
-          <ellipse cx="7" cy="20" rx="7.5" ry="3.8" transform="rotate(22 7 20)" fill="#111111"/>
-          <line x1="-22" y1="-22" x2="22" y2="24" stroke="#ffffff" stroke-width="7.5" stroke-linecap="round"/>
-          <line x1="-22" y1="-22" x2="22" y2="24" stroke="#111111" stroke-width="4.5" stroke-linecap="round"/>
-        </g>
-      </svg>`;
-    }
-
-    function emphasizeUkAllergensHtml(rawText) {
-      const safe = escHtml(String(rawText || ''));
-      const terms = [
-        'GLUTEN', 'CEREALS CONTAINING GLUTEN', 'WHEAT', 'BARLEY', 'RYE', 'OATS', 'SPELT', 'KHORASAN',
-        'CRUSTACEANS', 'CRAB', 'LOBSTER', 'PRAWN', 'SHRIMP',
-        'EGGS', 'EGG',
-        'FISH',
-        'PEANUTS', 'PEANUT', 'GROUNDNUTS',
-        'SOYBEANS', 'SOYBEAN', 'SOYA', 'SOY',
-        'MILK', 'DAIRY', 'BUTTER', 'CREAM', 'WHEY', 'LACTOSE', 'CASEIN',
-        'NUTS', 'TREE NUTS', 'ALMONDS', 'ALMOND', 'HAZELNUTS', 'HAZELNUT', 'WALNUTS', 'WALNUT',
-        'CASHEWS', 'CASHEW', 'PECANS', 'PECAN', 'BRAZIL NUTS', 'BRAZIL NUT', 'PISTACHIOS', 'PISTACHIO', 'MACADAMIA',
-        'CELERY',
-        'MUSTARD',
-        'SESAME SEEDS', 'SESAME SEED', 'SESAME',
-        'SULPHUR DIOXIDE', 'SULPHITES', 'SULFITES',
-        'LUPIN',
-        'MOLLUSCS', 'MOLLUSKS', 'MUSSELS', 'OYSTERS', 'SQUID', 'CLAMS'
-      ].sort((a, b) => b.length - a.length);
-      const pattern = new RegExp('\\b(' + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b', 'gi');
-      const emphasized = safe.replace(pattern, m => `<strong>${m}</strong>`);
-      return emphasized.replace(/\b(bold)\b/gi, '<strong>BOLD</strong>');
-    }
-
-    function buildMatchedLabelCardHtml(rec, flav, lbl, options = {}) {
-      const compact = Boolean(options.compact);
-      const displayTitle = formatLabelProductTitle(rec, flav);
-      const genText = String((lbl && lbl.generatedText) || '').trim();
-      const isGf = isRecipeOrFlavourGlutenFree(rec, flav);
-      const bbeText = String((lbl && lbl.bestBefore) || '').trim();
-
-      const lines = genText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      const mayLine = lines.find(l => /^may\s+(?:also\s+)?contain\s*:/i.test(l)) || '';
-      const allergyAdviceLine = lines.find(l => /^allergy\s+advice\s*:/i.test(l)) || '';
-      const ingLines = lines.filter(l => l !== mayLine && l !== allergyAdviceLine);
-
-      const ingHtml = emphasizeUkAllergensHtml(ingLines.join(' '));
-      const adviceHtml = allergyAdviceLine
-        ? emphasizeUkAllergensHtml(allergyAdviceLine)
-        : '<strong>Allergy Advice:</strong> For allergens, see ingredients in <strong>BOLD</strong>.';
-      const mayHtml = mayLine ? emphasizeUkAllergensHtml(mayLine) : '';
-      const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:${compact ? '3px' : '5px'};color:#111;">Made with Gluten Free products</div>` : '';
-      const addrHtml = `<div style="font-weight:600;margin-top:${compact ? '3px' : '5px'};color:#111;text-align:center;">${escHtml(BAKERY_LABEL_ADDRESS)}</div>`;
-      const bbeHtml = `<div style="font-weight:800;margin-top:${compact ? '2px' : '3px'};color:#111;">BBE: ${escHtml(bbeText)}</div>`;
-
-      const borderW = compact ? '1.5px' : '2px';
-      const leftWidth = compact ? '68px' : '88px';
-      const titleFont = compact ? '14px' : '18px';
-      const bodyFont = compact ? '9.5px' : '11px';
-      const padBox = compact ? '6px 8px' : '8px 12px';
-      const gfSize = compact ? 44 : 56;
-      const cornerLogoSize = compact ? 52 : 76;
-
-      const gfTopBlock = isGf
-        ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:${compact ? '4px' : '6px'};flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(gfSize)}</div>`
-        : '';
-
-      return `
-        <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:${borderW} solid #111;background:#fff;color:#111;font-family:'Plus Jakarta Sans',Arial,sans-serif;overflow:hidden;">
-          <div style="width:${leftWidth};min-width:${leftWidth};border-right:${borderW} solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:${compact ? '6px 3px' : '8px 4px'};box-sizing:border-box;background:#fff;align-self:stretch;">
-            ${gfTopBlock}
-            <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
-              <span style="writing-mode:vertical-rl;font-weight:800;font-size:${titleFont};line-height:1.15;color:#111;text-align:center;letter-spacing:0.2px;">${escHtml(displayTitle)}</span>
-            </div>
-          </div>
-          <div style="flex:1;padding:${padBox};box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;">
-            <div style="font-size:${bodyFont};line-height:1.28;color:#111;">
-              <div>${ingHtml}</div>
-              <div style="margin-top:${compact ? '3px' : '5px'};">${adviceHtml}</div>
-              ${mayHtml ? `<div style="margin-top:${compact ? '2px' : '3px'};">${mayHtml}</div>` : ''}
-              ${gfNoteHtml}
-            </div>
-            <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:${compact ? '4px' : '6px'};">
-              <div style="flex:1;min-width:0;">
-                ${addrHtml}
-                ${bbeHtml}
-              </div>
-              <img src="colored-logo.png" alt="Ashlie Bakes Cakes" style="width:${cornerLogoSize}px;height:${cornerLogoSize}px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'">
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
     function refreshNatashaLabelPreview(rec) {
       const lbl = getActiveNatashaLabelObj(rec, false);
       const flav = getActiveRecipeFlavour(rec);
