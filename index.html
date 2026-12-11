@@ -5808,11 +5808,21 @@ function refreshNatashaLabelPreview() {
       return htmlOut;
     }
 
+    function sanitizeBestBeforeValue(val) {
+      const s = String(val || '').trim();
+      if (!s) return '';
+      // Filter out accidental review/migration/rename text so only actual BBE/batch references display
+      if (/^review\s+label\s*:/i.test(s) || /→/.test(s) || /renamed\s+ingredient/i.test(s)) {
+        return '';
+      }
+      return s;
+    }
+
     function buildMatchedLabelCardHtml(rec, flav, lbl, options = {}) {
       const compact = Boolean(options.compact);
       const displayTitle = formatLabelProductTitle(rec, flav);
       const genText = String((lbl && lbl.generatedText) || '').trim();
-      const bbText = String((lbl && lbl.bestBefore) || '').trim();
+      const bbText = sanitizeBestBeforeValue(lbl && lbl.bestBefore);
       const isGf = isRecipeOrFlavourGlutenFree(rec, flav);
       const addrText = (typeof BAKERY_LABEL_ADDRESS !== 'undefined') ? BAKERY_LABEL_ADDRESS : '';
 
@@ -5837,31 +5847,31 @@ function refreshNatashaLabelPreview() {
         ? emphasizeUkAllergensHtml(allergyAdviceLine)
         : '<strong>Allergy Advice:</strong> For allergens, see ingredients in <strong>BOLD</strong>.';
       const mayHtml = mayLine ? emphasizeUkAllergensHtml(mayLine) : '';
-      const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:1px;color:#111;">Made with Gluten Free products</div>` : '';
+      const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:2px;color:#111;">Made with Gluten Free products</div>` : '';
       const gfBadge = isGf
-        ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:1.5px;flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(compact ? 18 : 28)}</div>`
+        ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:2px;flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(compact ? 18 : 26)}</div>`
         : '';
 
       if (compact) {
         return `
-          <div style="display:flex;align-items:stretch;width:100%;min-height:170px;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;">
-            <div style="width:36px;min-width:36px;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:5px 2px;box-sizing:border-box;background:#fff;overflow:hidden;">
+          <div style="display:flex;align-items:stretch;width:100%;min-height:175px;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:visible;">
+            <div style="width:36px;min-width:36px;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:5px 2px;box-sizing:border-box;background:#fff;">
               ${gfBadge}
-              <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
+              <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;">
                 <span style="writing-mode:vertical-rl;font-weight:800;font-size:11px;line-height:1.1;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
               </div>
             </div>
-            <div style="flex:1;padding:6px 8px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
-              <div style="font-size:10px;line-height:1.25;color:#111;overflow:hidden;">
+            <div style="flex:1;padding:6px 8px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;">
+              <div style="font-size:10px;line-height:1.25;color:#111;">
                 <div>${ingHtml}</div>
                 <div style="margin-top:3px;">${adviceHtml}</div>
                 ${mayHtml ? `<div style="margin-top:3px;">${mayHtml}</div>` : ''}
                 ${gfNoteHtml}
               </div>
-              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:6px;margin-top:5px;flex-shrink:0;">
+              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:6px;margin-top:6px;flex-shrink:0;">
                 <div style="flex:1;min-width:0;font-size:9px;line-height:1.2;color:#111;">
-                  <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(addrText)}</div>
-                  ${bbText ? `<div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">BBE: ${escHtml(bbText)}</div>` : ''}
+                  <div style="font-weight:700;word-break:break-word;">${escHtml(addrText)}</div>
+                  ${bbText ? `<div style="font-weight:800;word-break:break-word;">BBE: ${escHtml(bbText)}</div>` : ''}
                 </div>
                 <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:34px;height:34px;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
               </div>
@@ -5870,32 +5880,34 @@ function refreshNatashaLabelPreview() {
         `;
       }
 
+      // Full 4" x 2" print card sized to fit all ingredients + address/BBE + logo cleanly
       return `
-        <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:2px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;">
-          <div style="width:16mm;min-width:16mm;border-right:2px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:2.5mm 1.2mm;box-sizing:border-box;background:#fff;overflow:hidden;">
+        <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;">
+          <div style="width:15mm;min-width:15mm;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:2mm 1mm;box-sizing:border-box;background:#fff;overflow:hidden;">
             ${gfBadge}
             <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
-              <span style="writing-mode:vertical-rl;font-weight:800;font-size:14pt;line-height:1.1;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
+              <span style="writing-mode:vertical-rl;font-weight:800;font-size:13pt;line-height:1.08;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
             </div>
           </div>
-          <div style="flex:1;padding:3mm 4mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
-            <div style="font-size:10.5pt;line-height:1.25;color:#111;overflow:hidden;">
+          <div style="flex:1;padding:2mm 3mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
+            <div style="font-size:9.2pt;line-height:1.18;color:#111;overflow:hidden;">
               <div>${ingHtml}</div>
-              <div style="margin-top:2pt;">${adviceHtml}</div>
-              ${mayHtml ? `<div style="margin-top:2pt;">${mayHtml}</div>` : ''}
+              <div style="margin-top:1.5pt;">${adviceHtml}</div>
+              ${mayHtml ? `<div style="margin-top:1.5pt;">${mayHtml}</div>` : ''}
               ${gfNoteHtml}
             </div>
-            <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:4mm;margin-top:2mm;flex-shrink:0;">
-              <div style="flex:1;min-width:0;font-size:9.5pt;line-height:1.22;color:#111;">
-                <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(addrText)}</div>
-                ${bbText ? `<div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">BBE: ${escHtml(bbText)}</div>` : ''}
+            <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:3mm;margin-top:1.5mm;flex-shrink:0;">
+              <div style="flex:1;min-width:0;font-size:8.4pt;line-height:1.15;color:#111;">
+                <div style="font-weight:700;word-break:break-word;">${escHtml(addrText)}</div>
+                ${bbText ? `<div style="font-weight:800;word-break:break-word;">BBE: ${escHtml(bbText)}</div>` : ''}
               </div>
-              <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:18mm;height:18mm;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
+              <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:15mm;height:15mm;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
             </div>
           </div>
         </div>
       `;
     }
+
 
     function refreshNatashaLabelPreview(rec) {
       const lbl = getActiveNatashaLabelObj(rec, false);
@@ -5921,7 +5933,8 @@ function refreshNatashaLabelPreview() {
       const emptyEl = document.getElementById('previewLabelEmptyState');
 
       if (sizeTag) sizeTag.textContent = sizeText;
-      if (bbEl) bbEl.textContent = lbl.bestBefore ? `Best Before / Batch: ${lbl.bestBefore}` : 'Best Before / Batch: —';
+      const cleanBb = sanitizeBestBeforeValue(lbl && lbl.bestBefore);
+      if (bbEl) bbEl.textContent = cleanBb ? `Best Before / Batch: ${cleanBb}` : 'Best Before / Batch: —';
 
       if (genTa && document.activeElement !== genTa) {
         genTa.value = lbl.generatedText || '';
@@ -6009,7 +6022,7 @@ function refreshNatashaLabelPreview() {
       const pageW = dims.width || '4in';
       const pageH = dims.height || '2in';
       const titleText = flav && flav.name && flav.name !== 'Plain / Base' ? `${rec.name} — ${flav.name}` : (rec.name || 'Label');
-      const bbText = String((lbl && lbl.bestBefore) || '').trim();
+      const bbText = sanitizeBestBeforeValue(lbl && lbl.bestBefore);
       const isGf = (typeof isRecipeOrFlavourGlutenFree === 'function') ? isRecipeOrFlavourGlutenFree(rec, flav) : false;
 
       let logoSrc = 'colored-logo.png';
@@ -6156,7 +6169,8 @@ function refreshNatashaLabelPreview() {
       const emptyEl = document.getElementById('previewLabelEmptyState');
 
       if (sizeTag) sizeTag.textContent = sizeText;
-      if (bbEl) bbEl.textContent = lbl.bestBefore ? `Best Before / Batch: ${lbl.bestBefore}` : 'Best Before / Batch: —';
+      const cleanBb = sanitizeBestBeforeValue(lbl && lbl.bestBefore);
+      if (bbEl) bbEl.textContent = cleanBb ? `Best Before / Batch: ${cleanBb}` : 'Best Before / Batch: —';
 
       if (genTa && document.activeElement !== genTa) {
         genTa.value = lbl.generatedText || '';
