@@ -5774,6 +5774,129 @@ function refreshNatashaLabelPreview() {
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 24 24" aria-label="Gluten Free"><circle cx="12" cy="12" r="10.5" fill="#ea580c" stroke="#9a3412" stroke-width="1.5"/><text x="12" y="15.5" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="9" font-weight="800">GF</text></svg>`;
     }
 
+    function formatLabelProductTitle(rec, flav) {
+      const rName = String((rec && rec.name) || '').trim();
+      const fName = String((flav && flav.name) || '').trim();
+      if (!fName || fName.toLowerCase() === 'plain / base' || fName.toLowerCase() === 'base') {
+        return rName || 'Label';
+      }
+      if (rName.toLowerCase().includes(fName.toLowerCase())) {
+        return rName;
+      }
+      return `${rName} — ${fName}`;
+    }
+
+    function emphasizeUkAllergensHtml(text) {
+      const raw = String(text || '');
+      const allergens = [
+        'GLUTEN', 'WHEAT', 'RYE', 'BARLEY', 'OATS', 'SPELT', 'KAMUT',
+        'CRUSTACEANS', 'EGGS', 'EGG', 'FISH', 'PEANUTS', 'PEANUT',
+        'SOYBEANS', 'SOYBEAN', 'SOYA', 'MILK', 'DAIRY',
+        'TREE NUTS', 'ALMONDS', 'ALMOND', 'HAZELNUTS', 'HAZELNUT',
+        'WALNUTS', 'WALNUT', 'CASHEWS', 'CASHEW', 'PECANS', 'PECAN',
+        'BRAZIL NUTS', 'BRAZIL NUT', 'PISTACHIOS', 'PISTACHIO',
+        'MACADAMIA NUTS', 'MACADAMIA NUT', 'CELERY', 'MUSTARD',
+        'SESAME SEEDS', 'SESAME', 'SULPHUR DIOXIDE', 'SULPHITES',
+        'LUPIN', 'MOLLUSCS', 'MOLLUSC'
+      ];
+      let htmlOut = escHtml(raw);
+      for (const word of allergens) {
+        const escapedWord = word.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+        const re = new RegExp(`\\b(${escapedWord})\\b`, 'gi');
+        htmlOut = htmlOut.replace(re, '<strong>$1</strong>');
+      }
+      return htmlOut;
+    }
+
+    function buildMatchedLabelCardHtml(rec, flav, lbl, options = {}) {
+      const compact = Boolean(options.compact);
+      const displayTitle = formatLabelProductTitle(rec, flav);
+      const genText = String((lbl && lbl.generatedText) || '').trim();
+      const bbText = String((lbl && lbl.bestBefore) || '').trim();
+      const isGf = isRecipeOrFlavourGlutenFree(rec, flav);
+      const addrText = (typeof BAKERY_LABEL_ADDRESS !== 'undefined') ? BAKERY_LABEL_ADDRESS : '';
+
+      let logoSrc = 'colored-logo.png';
+      try {
+        const pageLogo = document.querySelector('img[src*="colored-logo.png"]');
+        if (pageLogo && pageLogo.currentSrc) {
+          logoSrc = pageLogo.currentSrc;
+        } else {
+          logoSrc = new URL('colored-logo.png', window.location.href).href;
+        }
+      } catch (e) {
+        logoSrc = 'colored-logo.png';
+      }
+
+      const lines = genText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const mayLine = lines.find(l => /^may\s+(?:also\s+)?contain\s*:/i.test(l)) || '';
+      const allergyAdviceLine = lines.find(l => /^allergy\s+advice\s*:/i.test(l)) || '';
+      const ingLines = lines.filter(l => l !== mayLine && l !== allergyAdviceLine);
+      const ingHtml = emphasizeUkAllergensHtml(ingLines.join(' '));
+      const adviceHtml = allergyAdviceLine
+        ? emphasizeUkAllergensHtml(allergyAdviceLine)
+        : '<strong>Allergy Advice:</strong> For allergens, see ingredients in <strong>BOLD</strong>.';
+      const mayHtml = mayLine ? emphasizeUkAllergensHtml(mayLine) : '';
+      const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:1px;color:#111;">Made with Gluten Free products</div>` : '';
+      const gfBadge = isGf
+        ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:1.5px;flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(compact ? 18 : 28)}</div>`
+        : '';
+
+      if (compact) {
+        return `
+          <div style="display:flex;align-items:stretch;width:100%;min-height:170px;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;">
+            <div style="width:36px;min-width:36px;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:5px 2px;box-sizing:border-box;background:#fff;overflow:hidden;">
+              ${gfBadge}
+              <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
+                <span style="writing-mode:vertical-rl;font-weight:800;font-size:11px;line-height:1.1;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
+              </div>
+            </div>
+            <div style="flex:1;padding:6px 8px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
+              <div style="font-size:10px;line-height:1.25;color:#111;overflow:hidden;">
+                <div>${ingHtml}</div>
+                <div style="margin-top:3px;">${adviceHtml}</div>
+                ${mayHtml ? `<div style="margin-top:3px;">${mayHtml}</div>` : ''}
+                ${gfNoteHtml}
+              </div>
+              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:6px;margin-top:5px;flex-shrink:0;">
+                <div style="flex:1;min-width:0;font-size:9px;line-height:1.2;color:#111;">
+                  <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(addrText)}</div>
+                  ${bbText ? `<div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">BBE: ${escHtml(bbText)}</div>` : ''}
+                </div>
+                <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:34px;height:34px;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:2px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;">
+          <div style="width:16mm;min-width:16mm;border-right:2px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:2.5mm 1.2mm;box-sizing:border-box;background:#fff;overflow:hidden;">
+            ${gfBadge}
+            <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
+              <span style="writing-mode:vertical-rl;font-weight:800;font-size:14pt;line-height:1.1;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
+            </div>
+          </div>
+          <div style="flex:1;padding:3mm 4mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
+            <div style="font-size:10.5pt;line-height:1.25;color:#111;overflow:hidden;">
+              <div>${ingHtml}</div>
+              <div style="margin-top:2pt;">${adviceHtml}</div>
+              ${mayHtml ? `<div style="margin-top:2pt;">${mayHtml}</div>` : ''}
+              ${gfNoteHtml}
+            </div>
+            <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:4mm;margin-top:2mm;flex-shrink:0;">
+              <div style="flex:1;min-width:0;font-size:9.5pt;line-height:1.22;color:#111;">
+                <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(addrText)}</div>
+                ${bbText ? `<div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">BBE: ${escHtml(bbText)}</div>` : ''}
+              </div>
+              <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:18mm;height:18mm;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     function refreshNatashaLabelPreview(rec) {
       const lbl = getActiveNatashaLabelObj(rec, false);
       const flav = getActiveRecipeFlavour(rec);
