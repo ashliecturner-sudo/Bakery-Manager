@@ -6090,6 +6090,29 @@ function refreshNatashaLabelPreview() {
       </svg>`;
     }
 
+function emphasizeUkAllergensHtml(rawText) {
+      const safe = escHtml(String(rawText || ''));
+      const terms = [
+        'GLUTEN', 'CEREALS CONTAINING GLUTEN', 'WHEAT', 'BARLEY', 'RYE', 'OATS', 'SPELT', 'KHORASAN',
+        'CRUSTACEANS', 'CRAB', 'LOBSTER', 'PRAWN', 'SHRIMP',
+        'EGGS', 'EGG',
+        'FISH',
+        'PEANUTS', 'PEANUT', 'GROUNDNUTS',
+        'SOYBEANS', 'SOYBEAN', 'SOYA', 'SOY',
+        'MILK', 'DAIRY', 'BUTTER', 'CREAM', 'WHEY', 'LACTOSE', 'CASEIN',
+        'NUTS', 'TREE NUTS', 'ALMONDS', 'ALMOND', 'HAZELNUTS', 'HAZELNUT', 'WALNUTS', 'WALNUT',
+        'CASHEWS', 'CASHEW', 'PECANS', 'PECAN', 'BRAZIL NUTS', 'BRAZIL NUT', 'PISTACHIOS', 'PISTACHIO', 'MACADAMIA',
+        'CELERY',
+        'MUSTARD',
+        'SESAME SEEDS', 'SESAME SEED', 'SESAME',
+        'SULPHUR DIOXIDE', 'SULPHITES', 'SULFITES',
+        'LUPIN',
+        'MOLLUSCS', 'MOLLUSKS', 'MUSSELS', 'OYSTERS', 'SQUID', 'CLAMS'
+      ].sort((a, b) => b.length - a.length);
+      const pattern = new RegExp('\\b(' + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b', 'gi');
+      return safe.replace(pattern, m => `<strong>${m}</strong>`);
+    }
+
     function buildMatchedLabelCardHtml(rec, flav, lbl, options = {}) {
       const compact = Boolean(options.compact);
       const displayTitle = formatLabelProductTitle(rec, flav);
