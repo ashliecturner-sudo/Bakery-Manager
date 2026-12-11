@@ -6349,6 +6349,36 @@ function refreshNatashaLabelPreview() {
       }
     }
 
+    function parseUKDateObj(dateStr) {
+      const formatted = formatDateUK(dateStr);
+      const m = formatted.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      if (m) {
+        return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+      }
+      const d = new Date(dateStr);
+      return isNaN(d.getTime()) ? new Date() : d;
+    }
+
+    function getUKTaxYearFromDate(dateStr) {
+      const d = parseUKDateObj(dateStr);
+      const year = d.getFullYear();
+      const month = d.getMonth() + 1;
+      const day = d.getDate();
+      const isBeforeApr6 = (month < 4) || (month === 4 && day < 6);
+      const startYear = isBeforeApr6 ? year - 1 : year;
+      const endShort = String((startYear + 1) % 100).padStart(2, '0');
+      return `${startYear}/${endShort}`;
+    }
+
+    function getMonthNameFromDate(dateStr) {
+      const months = [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December'
+      ];
+      const d = parseUKDateObj(dateStr);
+      return months[d.getMonth()] || 'April';
+    }
+
     function saveDailyTempGateAndContinue() {
       const dtRaw = (document.getElementById('gateTempDate') && document.getElementById('gateTempDate').value.trim()) || formatDateUK(new Date().toISOString().split('T')[0]);
       const dateStr = formatDateUK(dtRaw);
