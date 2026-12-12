@@ -5819,7 +5819,7 @@ function refreshNatashaLabelPreview() {
       for (const word of allergens) {
         const escapedWord = word.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
         const re = new RegExp(`\\b(${escapedWord})\\b`, 'gi');
-        htmlOut = htmlOut.replace(re, (_, match) => `<strong style="font-weight:900;text-transform:uppercase;background:#fef08a;color:#111;padding:0 2px;border-radius:2px;">${match.toUpperCase()}</strong>`);
+        htmlOut = htmlOut.replace(re, (_, match) => `<strong style="font-weight:900;text-transform:uppercase;color:#111;">${match.toUpperCase()}</strong>`);
       }
       return htmlOut;
     }
@@ -5829,10 +5829,9 @@ function refreshNatashaLabelPreview() {
       if (!raw) {
         raw = 'Allergy Advice: For allergens, see ingredients in BOLD.';
       }
-      // Ensure "in bold" / "in BOLD" at the end is UPPERCASE and highlighted
       raw = raw.replace(/\bin\s+bold\b/gi, 'in BOLD');
       let out = emphasizeUkAllergensHtml(raw);
-      out = out.replace(/\bBOLD\b/g, '<strong style="font-weight:900;text-transform:uppercase;background:#fef08a;color:#111;padding:0 2px;border-radius:2px;">BOLD</strong>');
+      out = out.replace(/\bBOLD\b/g, '<strong style="font-weight:900;text-transform:uppercase;color:#111;">BOLD</strong>');
       return out;
     }
 
@@ -5857,6 +5856,26 @@ function refreshNatashaLabelPreview() {
 
     function getDisplayBestBeforeText(lbl) {
       return sanitizeBestBeforeValue(lbl && lbl.bestBefore);
+    }
+
+    function splitTitleForLeftColumn(titleText, maxCharsPerLine = 18) {
+      const clean = String(titleText || 'Label').trim();
+      if (clean.length <= maxCharsPerLine) return [clean];
+      const words = clean.split(/\s+/);
+      const lines = [];
+      let current = '';
+      for (const w of words) {
+        if (!current) {
+          current = w;
+        } else if ((current + ' ' + w).length <= maxCharsPerLine) {
+          current += ' ' + w;
+        } else {
+          lines.push(current);
+          current = w;
+        }
+      }
+      if (current) lines.push(current);
+      return lines;
     }
 
     function buildMatchedLabelCardHtml(rec, flav, lbl, options = {}) {
@@ -5888,17 +5907,21 @@ function refreshNatashaLabelPreview() {
       const mayHtml = mayLine ? emphasizeUkAllergensHtml(mayLine) : '';
       const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:2px;color:#111;">Made with Gluten Free products</div>` : '';
       const gfBadge = isGf
-        ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:2px;flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(compact ? 18 : 24)}</div>`
+        ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:3px;flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(compact ? 20 : 26)}</div>`
         : '';
 
+      const titleLines = splitTitleForLeftColumn(displayTitle, compact ? 16 : 18);
+
       if (compact) {
-        // Compact preview with larger logo (~3x previous size: 84px x 84px) and uppercase highlighted allergens + BOLD
+        const linesHtml = titleLines
+          .map(line => `<div style="font-weight:800;font-size:11px;line-height:1.15;color:#111;text-align:center;word-break:break-word;">${escHtml(line)}</div>`)
+          .join('');
         return `
-          <div style="display:flex;align-items:stretch;width:100%;min-height:190px;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:visible;">
-            <div style="width:36px;min-width:36px;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:5px 2px;box-sizing:border-box;background:#fff;">
+          <div style="display:flex;align-items:stretch;width:100%;min-height:195px;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:visible;">
+            <div style="width:28%;min-width:105px;max-width:130px;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px;box-sizing:border-box;background:#fff;">
               ${gfBadge}
-              <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;">
-                <span style="writing-mode:vertical-rl;font-weight:800;font-size:11px;line-height:1.1;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
+              <div style="width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;">
+                ${linesHtml}
               </div>
             </div>
             <div style="flex:1;padding:6px 8px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;">
@@ -5920,13 +5943,16 @@ function refreshNatashaLabelPreview() {
         `;
       }
 
-      // Full 4" x 2" print card with ~3x larger logo (36mm x 36mm vs 12mm) and uppercase highlighted allergens + BOLD
+      // Full 4" x 2" print card with wider left column (~26% width) and multi-line wrapping title
+      const printLinesHtml = titleLines
+        .map(line => `<div style="font-weight:800;font-size:10.5pt;line-height:1.15;color:#111;text-align:center;word-break:break-word;">${escHtml(line)}</div>`)
+        .join('');
       return `
         <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;">
-          <div style="width:14mm;min-width:14mm;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:2mm 1mm;box-sizing:border-box;background:#fff;overflow:hidden;">
+          <div style="width:26%;min-width:24mm;max-width:28mm;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5mm;padding:2mm;box-sizing:border-box;background:#fff;overflow:hidden;">
             ${gfBadge}
-            <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
-              <span style="writing-mode:vertical-rl;font-weight:800;font-size:12.5pt;line-height:1.06;color:#111;text-align:center;white-space:nowrap;">${escHtml(displayTitle)}</span>
+            <div style="width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.8mm;">
+              ${printLinesHtml}
             </div>
           </div>
           <div style="flex:1;padding:2mm 3mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
@@ -6094,7 +6120,7 @@ function refreshNatashaLabelPreview() {
         const ingLines = lines.filter(l => l !== mayLine && l !== allergyAdviceLine);
         const emphFn = (typeof emphasizeUkAllergensHtml === 'function') ? emphasizeUkAllergensHtml : (t => escHtml(t));
         const ingHtml = emphFn(ingLines.join(' '));
-        const adviceHtml = (typeof formatAllergyAdviceHtml === 'function') ? formatAllergyAdviceHtml(allergyAdviceLine) : '<strong>Allergy Advice:</strong> For allergens, see ingredients in <strong style="text-transform:uppercase;background:#fef08a;padding:0 2px;">BOLD</strong>.';
+        const adviceHtml = (typeof formatAllergyAdviceHtml === 'function') ? formatAllergyAdviceHtml(allergyAdviceLine) : '<strong>Allergy Advice:</strong> For allergens, see ingredients in <strong style="font-weight:900;text-transform:uppercase;color:#111;">BOLD</strong>.';
         const mayHtml = mayLine ? emphFn(mayLine) : '';
         const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:1px;color:#111;">Made with Gluten Free products</div>` : '';
         const addrText = getBakeryLabelAddress();
