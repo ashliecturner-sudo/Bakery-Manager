@@ -5933,7 +5933,7 @@ function refreshNatashaLabelPreview() {
               </div>
               <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:6px;flex-shrink:0;">
                 <div style="flex:1;min-width:0;font-size:9px;line-height:1.25;color:#111;">
-                  ${addrText ? `<div style="font-weight:700;word-break:break-word;">${escHtml(addrText)}</div>` : ''}
+                  <div style="font-weight:700;word-break:break-word;">${escHtml(addrText)}</div>
                   ${bbText ? `<div style="font-weight:800;word-break:break-word;">BBE: ${escHtml(bbText)}</div>` : `<div style="font-weight:700;color:#555;">BBE: —</div>`}
                 </div>
                 <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:84px;height:84px;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
@@ -5943,12 +5943,11 @@ function refreshNatashaLabelPreview() {
         `;
       }
 
-      // True-to-size 4" x 2" landscape print card (fits cleanly on 1 single 4in x 2in label)
       const printTitleLinesHtml = titleLines
         .map(line => `<div style="font-weight:800;font-size:10pt;line-height:1.15;color:#111;text-align:center;white-space:nowrap;">${escHtml(line)}</div>`)
         .join('');
       return `
-        <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;">
+        <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
           <div style="width:22%;min-width:18mm;max-width:22mm;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5mm;padding:1.5mm 1mm;box-sizing:border-box;background:#fff;overflow:hidden;">
             ${gfBadge}
             <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
