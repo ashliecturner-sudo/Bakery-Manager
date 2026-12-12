@@ -5774,6 +5774,8 @@ function refreshNatashaLabelPreview() {
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 24 24" aria-label="Gluten Free"><circle cx="12" cy="12" r="10.5" fill="#ea580c" stroke="#9a3412" stroke-width="1.5"/><text x="12" y="15.5" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="9" font-weight="800">GF</text></svg>`;
     }
 
+    const BAKERY_LABEL_ADDRESS = 'Ashlie Bakes Cakes, 11 Sycamore Drive, Bembridge, PO35 5AH';
+
     function getBakeryLabelAddress() {
       if (typeof BAKERY_LABEL_ADDRESS === 'string' && BAKERY_LABEL_ADDRESS.trim()) {
         return BAKERY_LABEL_ADDRESS.trim();
@@ -5781,7 +5783,7 @@ function refreshNatashaLabelPreview() {
       if (typeof bakeryAddress === 'string' && bakeryAddress.trim()) {
         return bakeryAddress.trim();
       }
-      return '';
+      return 'Ashlie Bakes Cakes, 11 Sycamore Drive, Bembridge, PO35 5AH';
     }
 
     function getDisplayBestBeforeText(lbl) {
@@ -5860,6 +5862,8 @@ function refreshNatashaLabelPreview() {
       return s;
     }
 
+    const BAKERY_LABEL_ADDRESS = 'Ashlie Bakes Cakes, 11 Sycamore Drive, Bembridge, PO35 5AH';
+
     function getBakeryLabelAddress() {
       if (typeof BAKERY_LABEL_ADDRESS === 'string' && BAKERY_LABEL_ADDRESS.trim()) {
         return BAKERY_LABEL_ADDRESS.trim();
@@ -5867,7 +5871,7 @@ function refreshNatashaLabelPreview() {
       if (typeof bakeryAddress === 'string' && bakeryAddress.trim()) {
         return bakeryAddress.trim();
       }
-      return '';
+      return 'Ashlie Bakes Cakes, 11 Sycamore Drive, Bembridge, PO35 5AH';
     }
 
     function getDisplayBestBeforeText(lbl) {
@@ -5903,11 +5907,10 @@ function refreshNatashaLabelPreview() {
       const mayHtml = mayLine ? emphasizeUkAllergensHtml(mayLine) : '';
       const gfNoteHtml = isGf ? `<div style="font-weight:700;margin-top:2px;color:#111;">Made with Gluten Free products</div>` : '';
       const gfBadge = isGf
-        ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:3px;flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(compact ? 20 : 26)}</div>`
+        ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:3px;flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(compact ? 20 : 22)}</div>`
         : '';
 
       if (compact) {
-        // Turned 180 degrees from the previous vertical orientation (top-to-bottom reading along left edge) on 2 lines without "-"
         const titleLinesHtml = titleLines
           .map(line => `<div style="font-weight:800;font-size:11px;line-height:1.18;color:#111;text-align:center;white-space:nowrap;">${escHtml(line)}</div>`)
           .join('');
@@ -5940,40 +5943,38 @@ function refreshNatashaLabelPreview() {
         `;
       }
 
-      // Full 4" x 2" print card with 180-degree rotated vertical title on 2 lines without "-"
+      // True-to-size 4" x 2" landscape print card (fits cleanly on 1 single 4in x 2in label)
       const printTitleLinesHtml = titleLines
-        .map(line => `<div style="font-weight:800;font-size:11pt;line-height:1.15;color:#111;text-align:center;white-space:nowrap;">${escHtml(line)}</div>`)
+        .map(line => `<div style="font-weight:800;font-size:10pt;line-height:1.15;color:#111;text-align:center;white-space:nowrap;">${escHtml(line)}</div>`)
         .join('');
       return `
         <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;">
-          <div style="width:22%;min-width:19mm;max-width:24mm;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5mm;padding:2mm 1.5mm;box-sizing:border-box;background:#fff;overflow:hidden;">
+          <div style="width:22%;min-width:18mm;max-width:22mm;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5mm;padding:1.5mm 1mm;box-sizing:border-box;background:#fff;overflow:hidden;">
             ${gfBadge}
             <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
-              <div style="writing-mode:vertical-rl;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1mm;">
+              <div style="writing-mode:vertical-rl;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.8mm;">
                 ${printTitleLinesHtml}
               </div>
             </div>
           </div>
-          <div style="flex:1;padding:2mm 3mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
-            <div style="font-size:8.6pt;line-height:1.16;color:#111;overflow:hidden;">
+          <div style="flex:1;padding:1.8mm 2.5mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
+            <div style="font-size:7.6pt;line-height:1.16;color:#111;overflow:hidden;">
               <div>${ingHtml}</div>
               <div style="margin-top:1.5pt;">${adviceHtml}</div>
               ${mayHtml ? `<div style="margin-top:1.5pt;">${mayHtml}</div>` : ''}
               ${gfNoteHtml}
             </div>
-            <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:3mm;margin-top:1.5mm;flex-shrink:0;">
-              <div style="flex:1;min-width:0;font-size:8.2pt;line-height:1.15;color:#111;">
-                ${addrText ? `<div style="font-weight:700;word-break:break-word;">${escHtml(addrText)}</div>` : ''}
+            <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:2.5mm;margin-top:1mm;flex-shrink:0;">
+              <div style="flex:1;min-width:0;font-size:7.2pt;line-height:1.18;color:#111;">
+                <div style="font-weight:700;word-break:break-word;">${escHtml(addrText)}</div>
                 ${bbText ? `<div style="font-weight:800;word-break:break-word;">BBE: ${escHtml(bbText)}</div>` : `<div style="font-weight:700;color:#555;">BBE: —</div>`}
               </div>
-              <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:36mm;height:36mm;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
+              <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:24mm;height:24mm;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
             </div>
           </div>
         </div>
       `;
     }
-
-
     function refreshNatashaLabelPreview(rec) {
       const lbl = getActiveNatashaLabelObj(rec, false);
       const flav = getActiveRecipeFlavour(rec);
@@ -6109,9 +6110,9 @@ function refreshNatashaLabelPreview() {
         <!DOCTYPE html>
         <html><head><title>Print Label - ${escHtml(titleText)}</title>
         <style>
-          @page { size: ${pageW} ${pageH} landscape; margin: 0; }
+          @page { size: ${pageW} ${pageH}; margin: 0; }
           @media print {
-            @page { size: ${pageW} ${pageH} landscape; margin: 0; }
+            @page { size: ${pageW} ${pageH}; margin: 0; }
           }
           * { box-sizing: border-box; }
           html, body {
@@ -6292,9 +6293,9 @@ function refreshNatashaLabelPreview() {
         <!DOCTYPE html>
         <html><head><title>Print Label - ${escHtml(titleText)}</title>
         <style>
-          @page { size: ${pageW} ${pageH} landscape; margin: 0; }
+          @page { size: ${pageW} ${pageH}; margin: 0; }
           @media print {
-            @page { size: ${pageW} ${pageH} landscape; margin: 0; }
+            @page { size: ${pageW} ${pageH}; margin: 0; }
           }
           * { box-sizing: border-box; }
           html, body {
