@@ -5790,16 +5790,32 @@ function refreshNatashaLabelPreview() {
       return '';
     }
 
-    function formatLabelProductTitle(rec, flav) {
+    function formatLabelProductTitleLines(rec, flav) {
       const rName = String((rec && rec.name) || '').trim();
       const fName = String((flav && flav.name) || '').trim();
+      // Remove any " — " or "-" separator and split into 2 clean lines
       if (!fName || fName.toLowerCase() === 'plain / base' || fName.toLowerCase() === 'base') {
-        return rName || 'Label';
+        const cleanTitle = rName.replace(/\s*[—–-]\s*/g, ' ').trim() || 'Label';
+        const words = cleanTitle.split(/\s+/);
+        if (words.length <= 1) return [cleanTitle];
+        const mid = Math.ceil(words.length / 2);
+        return [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
       }
       if (rName.toLowerCase().includes(fName.toLowerCase())) {
-        return rName;
+        const idx = rName.toLowerCase().indexOf(fName.toLowerCase());
+        const before = rName.slice(0, idx).replace(/[—–-]/g, ' ').trim();
+        const flavPart = rName.slice(idx).replace(/[—–-]/g, ' ').trim();
+        if (before && flavPart) return [before, flavPart];
+        const words = rName.replace(/\s*[—–-]\s*/g, ' ').trim().split(/\s+/);
+        if (words.length <= 1) return [rName];
+        const mid = Math.ceil(words.length / 2);
+        return [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
       }
-      return `${rName} — ${fName}`;
+      return [rName.replace(/\s*[—–-]\s*/g, ' ').trim(), fName.replace(/\s*[—–-]\s*/g, ' ').trim()];
+    }
+
+    function formatLabelProductTitle(rec, flav) {
+      return formatLabelProductTitleLines(rec, flav).join(' ');
     }
 
     function emphasizeUkAllergensHtml(text) {
@@ -5860,7 +5876,7 @@ function refreshNatashaLabelPreview() {
 
     function buildMatchedLabelCardHtml(rec, flav, lbl, options = {}) {
       const compact = Boolean(options.compact);
-      const displayTitle = formatLabelProductTitle(rec, flav);
+      const titleLines = formatLabelProductTitleLines(rec, flav);
       const genText = String((lbl && lbl.generatedText) || '').trim();
       const bbText = getDisplayBestBeforeText(lbl);
       const isGf = isRecipeOrFlavourGlutenFree(rec, flav);
@@ -5891,13 +5907,18 @@ function refreshNatashaLabelPreview() {
         : '';
 
       if (compact) {
-        // Left column rotated 90 degrees so title runs vertically along the left edge, wrapping cleanly if needed
+        // Turned 180 degrees from the previous vertical orientation (top-to-bottom reading along left edge) on 2 lines without "-"
+        const titleLinesHtml = titleLines
+          .map(line => `<div style="font-weight:800;font-size:11px;line-height:1.18;color:#111;text-align:center;white-space:nowrap;">${escHtml(line)}</div>`)
+          .join('');
         return `
           <div style="display:flex;align-items:stretch;width:100%;min-height:195px;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:visible;">
             <div style="width:24%;min-width:64px;max-width:86px;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 4px;box-sizing:border-box;background:#fff;overflow:hidden;">
               ${gfBadge}
               <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
-                <div style="writing-mode:vertical-rl;transform:rotate(180deg);font-weight:800;font-size:11px;line-height:1.15;color:#111;text-align:center;max-height:165px;overflow-wrap:break-word;word-break:break-word;">${escHtml(displayTitle)}</div>
+                <div style="writing-mode:vertical-rl;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;">
+                  ${titleLinesHtml}
+                </div>
               </div>
             </div>
             <div style="flex:1;padding:6px 8px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;">
@@ -5919,13 +5940,18 @@ function refreshNatashaLabelPreview() {
         `;
       }
 
-      // Full 4" x 2" print card with proportional left column (~22% width) and 90-degree vertical title along left edge
+      // Full 4" x 2" print card with 180-degree rotated vertical title on 2 lines without "-"
+      const printTitleLinesHtml = titleLines
+        .map(line => `<div style="font-weight:800;font-size:11pt;line-height:1.15;color:#111;text-align:center;white-space:nowrap;">${escHtml(line)}</div>`)
+        .join('');
       return `
         <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;">
           <div style="width:22%;min-width:19mm;max-width:24mm;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5mm;padding:2mm 1.5mm;box-sizing:border-box;background:#fff;overflow:hidden;">
             ${gfBadge}
             <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
-              <div style="writing-mode:vertical-rl;transform:rotate(180deg);font-weight:800;font-size:11pt;line-height:1.12;color:#111;text-align:center;max-height:42mm;overflow-wrap:break-word;word-break:break-word;">${escHtml(displayTitle)}</div>
+              <div style="writing-mode:vertical-rl;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1mm;">
+                ${printTitleLinesHtml}
+              </div>
             </div>
           </div>
           <div style="flex:1;padding:2mm 3mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
