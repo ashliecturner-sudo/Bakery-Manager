@@ -5858,26 +5858,6 @@ function refreshNatashaLabelPreview() {
       return sanitizeBestBeforeValue(lbl && lbl.bestBefore);
     }
 
-    function splitTitleForLeftColumn(titleText, maxCharsPerLine = 18) {
-      const clean = String(titleText || 'Label').trim();
-      if (clean.length <= maxCharsPerLine) return [clean];
-      const words = clean.split(/\s+/);
-      const lines = [];
-      let current = '';
-      for (const w of words) {
-        if (!current) {
-          current = w;
-        } else if ((current + ' ' + w).length <= maxCharsPerLine) {
-          current += ' ' + w;
-        } else {
-          lines.push(current);
-          current = w;
-        }
-      }
-      if (current) lines.push(current);
-      return lines;
-    }
-
     function buildMatchedLabelCardHtml(rec, flav, lbl, options = {}) {
       const compact = Boolean(options.compact);
       const displayTitle = formatLabelProductTitle(rec, flav);
@@ -5910,18 +5890,14 @@ function refreshNatashaLabelPreview() {
         ? `<div style="display:flex;align-items:center;justify-content:center;padding-bottom:3px;flex-shrink:0;">${getGlutenFreeOrangeSymbolSvg(compact ? 20 : 26)}</div>`
         : '';
 
-      const titleLines = splitTitleForLeftColumn(displayTitle, compact ? 16 : 18);
-
       if (compact) {
-        const linesHtml = titleLines
-          .map(line => `<div style="font-weight:800;font-size:11px;line-height:1.15;color:#111;text-align:center;word-break:break-word;">${escHtml(line)}</div>`)
-          .join('');
+        // Left column rotated 90 degrees so title runs vertically along the left edge, wrapping cleanly if needed
         return `
           <div style="display:flex;align-items:stretch;width:100%;min-height:195px;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:visible;">
-            <div style="width:28%;min-width:105px;max-width:130px;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px;box-sizing:border-box;background:#fff;">
+            <div style="width:24%;min-width:64px;max-width:86px;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 4px;box-sizing:border-box;background:#fff;overflow:hidden;">
               ${gfBadge}
-              <div style="width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;">
-                ${linesHtml}
+              <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
+                <div style="writing-mode:vertical-rl;transform:rotate(180deg);font-weight:800;font-size:11px;line-height:1.15;color:#111;text-align:center;max-height:165px;overflow-wrap:break-word;word-break:break-word;">${escHtml(displayTitle)}</div>
               </div>
             </div>
             <div style="flex:1;padding:6px 8px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;">
@@ -5943,16 +5919,13 @@ function refreshNatashaLabelPreview() {
         `;
       }
 
-      // Full 4" x 2" print card with wider left column (~26% width) and multi-line wrapping title
-      const printLinesHtml = titleLines
-        .map(line => `<div style="font-weight:800;font-size:10.5pt;line-height:1.15;color:#111;text-align:center;word-break:break-word;">${escHtml(line)}</div>`)
-        .join('');
+      // Full 4" x 2" print card with proportional left column (~22% width) and 90-degree vertical title along left edge
       return `
         <div style="display:flex;align-items:stretch;width:100%;height:100%;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:hidden;">
-          <div style="width:26%;min-width:24mm;max-width:28mm;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5mm;padding:2mm;box-sizing:border-box;background:#fff;overflow:hidden;">
+          <div style="width:22%;min-width:19mm;max-width:24mm;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5mm;padding:2mm 1.5mm;box-sizing:border-box;background:#fff;overflow:hidden;">
             ${gfBadge}
-            <div style="width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.8mm;">
-              ${printLinesHtml}
+            <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
+              <div style="writing-mode:vertical-rl;transform:rotate(180deg);font-weight:800;font-size:11pt;line-height:1.12;color:#111;text-align:center;max-height:42mm;overflow-wrap:break-word;word-break:break-word;">${escHtml(displayTitle)}</div>
             </div>
           </div>
           <div style="flex:1;padding:2mm 3mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
