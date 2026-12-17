@@ -3624,6 +3624,177 @@ Cool completely before slicing.</textarea>
       }).join('');
     }
 
+
+    // --- RAW STOCK ACTION MENU, EDIT INGREDIENT, AMEND STOCK & DELETE HANDLERS ---
+    let activeActionIngId = null;
+    let amendStockDirection = 'add';
+
+    function openIngredientActionMenu(ingId) {
+      const item = (inventory || []).find(i => i && i.id === ingId);
+      if (!item) return;
+      activeActionIngId = item.id;
+
+      const titleEl = document.getElementById('ingActionItemTitle');
+      const subEl = document.getElementById('ingActionItemSubtitle');
+      if (titleEl) titleEl.textContent = item.name || 'Ingredient';
+      if (subEl) subEl.textContent = `Current stock: ${Number(item.stock ?? 0)} ${item.unit || ''} • Pack: £${Number(item.packPrice ?? 0).toFixed(2)} / ${Number(item.packSize ?? 1)} ${item.unit || ''}`;
+
+      const modal = document.getElementById('ingredientActionModal');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeIngredientActionModal() {
+      const modal = document.getElementById('ingredientActionModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function openEditIngredientModalFromMenu() {
+      closeIngredientActionModal();
+      const item = (inventory || []).find(i => i && i.id === activeActionIngId);
+      if (!item) return;
+
+      const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+      setVal('editIngName', item.name || '');
+      setVal('editIngCategory', item.category || 'Other');
+      setVal('editIngUnit', item.unit || 'g');
+      setVal('editIngStock', Number(item.stock ?? 0));
+      setVal('editIngPackPrice', Number(item.packPrice ?? 0).toFixed(2));
+      setVal('editIngPackSize', Number(item.packSize ?? 1));
+      setVal('editIngThreshold', Number(item.threshold ?? 0));
+      setVal('editIngBrand', item.brand || '');
+      setVal('editIngSupplier', item.supplier || '');
+      setVal('editIngSupplierUrl', item.supplierUrl || '');
+      setVal('editIngPackDeclaration', item.packDeclaration || '');
+
+      const modal = document.getElementById('editIngredientModal');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeEditIngredientModal() {
+      const modal = document.getElementById('editIngredientModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function saveEditIngredientModal() {
+      const item = (inventory || []).find(i => i && i.id === activeActionIngId);
+      if (!item) return;
+
+      const getVal = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
+      const newName = String(getVal('editIngName') || '').trim();
+      if (!newName) return alert('Please enter an ingredient name.');
+
+      item.name = newName;
+      item.category = getVal('editIngCategory') || 'Other';
+      item.unit = getVal('editIngUnit') || 'g';
+      item.stock = Math.max(0, parseFloat(getVal('editIngStock')) || 0);
+      item.packPrice = Math.max(0, parseFloat(getVal('editIngPackPrice')) || 0);
+      item.packSize = Math.max(0.001, parseFloat(getVal('editIngPackSize')) || 1);
+      item.threshold = Math.max(0, parseFloat(getVal('editIngThreshold')) || 0);
+      item.brand = String(getVal('editIngBrand') || '').trim();
+      item.supplier = String(getVal('editIngSupplier') || '').trim();
+      item.supplierUrl = String(getVal('editIngSupplierUrl') || '').trim();
+      item.packDeclaration = String(getVal('editIngPackDeclaration') || '').trim();
+
+      closeEditIngredientModal();
+      renderInventory();
+      if (typeof renderLowStockOnly === 'function') renderLowStockOnly();
+      if (typeof renderActiveRecipe === 'function') renderActiveRecipe();
+      if (typeof syncToFirebase === 'function') syncToFirebase();
+    }
+
+    function openAmendStockModalFromMenu() {
+      closeIngredientActionModal();
+      const item = (inventory || []).find(i => i && i.id === activeActionIngId);
+      if (!item) return;
+
+      amendStockDirection = 'add';
+      const titleEl = document.getElementById('amendStockItemTitle');
+      const curEl = document.getElementById('amendStockCurrentLabel');
+      const unitEl = document.getElementById('amendStockUnitBadge');
+      const amtEl = document.getElementById('amendStockAmountInput');
+      if (titleEl) titleEl.textContent = item.name || 'Ingredient';
+      if (curEl) curEl.textContent = `Current stock: ${Number(item.stock ?? 0)} ${item.unit || ''}`;
+      if (unitEl) unitEl.textContent = item.unit || 'g';
+      if (amtEl) amtEl.value = '';
+      setAmendStockDirection('add');
+
+      const modal = document.getElementById('amendStockModal');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function setAmendStockDirection(dir) {
+      amendStockDirection = dir === 'minus' ? 'minus' : 'add';
+      const addBtn = document.getElementById('amendDirAddBtn');
+      const minBtn = document.getElementById('amendDirMinusBtn');
+      if (addBtn && minBtn) {
+        if (amendStockDirection === 'add') {
+          addBtn.className = 'py-2 px-3 rounded-lg border font-extrabold bg-emerald-700 text-white border-emerald-700 transition';
+          minBtn.className = 'py-2 px-3 rounded-lg border font-extrabold bg-white text-stone-700 border-stone-300 hover:bg-stone-50 transition';
+        } else {
+          minBtn.className = 'py-2 px-3 rounded-lg border font-extrabold bg-rose-700 text-white border-rose-700 transition';
+          addBtn.className = 'py-2 px-3 rounded-lg border font-extrabold bg-white text-stone-700 border-stone-300 hover:bg-stone-50 transition';
+        }
+      }
+      updateAmendStockPreview();
+    }
+
+    function updateAmendStockPreview() {
+      const item = (inventory || []).find(i => i && i.id === activeActionIngId);
+      const amtEl = document.getElementById('amendStockAmountInput');
+      const prevEl = document.getElementById('amendStockPreviewLabel');
+      if (!item || !prevEl) return;
+      const delta = Math.max(0, parseFloat(amtEl ? amtEl.value : '0') || 0);
+      const cur = Number(item.stock ?? 0);
+      const next = amendStockDirection === 'add' ? cur + delta : Math.max(0, cur - delta);
+      prevEl.textContent = `New stock after update: ${next} ${item.unit || ''}`;
+    }
+
+    function closeAmendStockModal() {
+      const modal = document.getElementById('amendStockModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function confirmAmendStockModal() {
+      const item = (inventory || []).find(i => i && i.id === activeActionIngId);
+      if (!item) return;
+      const amtEl = document.getElementById('amendStockAmountInput');
+      const delta = Math.max(0, parseFloat(amtEl ? amtEl.value : '0') || 0);
+      if (delta <= 0) return alert('Please enter a quantity greater than 0.');
+      const cur = Number(item.stock ?? 0);
+      item.stock = amendStockDirection === 'add' ? cur + delta : Math.max(0, cur - delta);
+
+      closeAmendStockModal();
+      renderInventory();
+      if (typeof renderLowStockOnly === 'function') renderLowStockOnly();
+      if (typeof renderActiveRecipe === 'function') renderActiveRecipe();
+      if (typeof syncToFirebase === 'function') syncToFirebase();
+    }
+
+    function openDeleteIngredientModalFromMenu() {
+      closeIngredientActionModal();
+      const item = (inventory || []).find(i => i && i.id === activeActionIngId);
+      if (!item) return;
+      const txtEl = document.getElementById('deleteIngConfirmText');
+      if (txtEl) txtEl.textContent = `Are you sure you want to delete "${item.name || 'this ingredient'}" from All Raw Stock?`;
+      const modal = document.getElementById('deleteIngredientConfirmModal');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeDeleteIngredientConfirmModal() {
+      const modal = document.getElementById('deleteIngredientConfirmModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function confirmDeleteIngredientModal() {
+      if (!activeActionIngId) return;
+      inventory = (inventory || []).filter(i => i && i.id !== activeActionIngId);
+      activeActionIngId = null;
+      closeDeleteIngredientConfirmModal();
+      renderInventory();
+      if (typeof renderLowStockOnly === 'function') renderLowStockOnly();
+      if (typeof syncToFirebase === 'function') syncToFirebase();
+    }
+
     function renderLowStockOnly() {
       const lowItems = (inventory || []).filter(item => item && Number(item.stock ?? 0) <= Number(item.threshold ?? 0));
       const badge = document.getElementById('lowStockBadge');
