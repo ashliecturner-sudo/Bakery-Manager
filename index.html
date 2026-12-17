@@ -5434,6 +5434,19 @@ function initSelectors() {
       syncToFirebase();
     }
 
+    function getActiveRecipeObj() {
+      if (!Array.isArray(recipes) || recipes.length === 0) return null;
+      const rSel = document.getElementById('recipeSelect');
+      const selectedVal = rSel ? String(rSel.value || '').trim() : '';
+      if (selectedVal) {
+        const byId = recipes.find(r => r && String(r.id) === selectedVal);
+        if (byId) return byId;
+        const byName = recipes.find(r => r && String(r.name || '').trim().toLowerCase() === selectedVal.toLowerCase());
+        if (byName) return byName;
+      }
+      return recipes[0];
+    }
+
     function getActiveRecipeFlavour(rec) {
       if (!rec || !Array.isArray(rec.flavours) || rec.flavours.length === 0) {
         return { name: 'Base / Plain', allergens: {} };
@@ -5840,8 +5853,8 @@ function initSelectors() {
       };
     }
 
-function refreshNatashaLabelPreview() {
-      const rec = (typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]);
+function refreshNatashaLabelPreview(recArg) {
+      const rec = recArg || ((typeof getActiveRecipeObj === 'function') ? getActiveRecipeObj() : (recipes && recipes[0]));
       if (!rec) return;
       const lbl = getActiveNatashaLabelObj(rec, false);
       const flav = (typeof getActiveRecipeFlavour === 'function') ? getActiveRecipeFlavour(rec) : null;
