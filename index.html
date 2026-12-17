@@ -5680,9 +5680,19 @@ function initSelectors() {
         }
       });
 
-      const ingLine = matchedParts.length > 0
-        ? `Ingredients: ${matchedParts.join(', ')}.`
-        : `Ingredients: ${rec.name || 'Baked goods'}.`;
+      const cleanedParts = matchedParts.map(p =>
+        String(p || '')
+          .replace(/\(\s*\d+(?:\.\d+)?\s*%\s*\)/g, '')
+          .replace(/\b\d+(?:\.\d+)?\s*%/g, '')
+          .replace(/\s{2,}/g, ' ')
+          .replace(/\(\s*,/g, '(')
+          .replace(/,\s*\)/g, ')')
+          .replace(/\(\s*\)/g, '')
+          .trim()
+      );
+      const ingLine = cleanedParts.length > 0
+        ? `Ingredients: ${cleanedParts.join(', ')}.`
+        : `Ingredients: ${stripGfPrefixFromTitle(rec.name) || 'Baked goods'}.`;
       const adviceLine = `Allergy Advice: For allergens, see ingredients in BOLD.`;
       lbl.generatedText = `${ingLine}\n${adviceLine}`;
 
@@ -5956,7 +5966,7 @@ function refreshNatashaLabelPreview(recArg) {
     function getGlutenFreeOrangeSymbolSvg(size = 24) {
       const s = (Number(size) || 24) * 1.1;
       const px = Math.round(s * 10) / 10;
-      return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 24 24" aria-label="Gluten Free"><circle cx="12" cy="12" r="10.5" fill="#ea580c" stroke="#9a3412" stroke-width="1.5"/><text x="12" y="15.5" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="9" font-weight="800">GF</text></svg>`;
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 24 24" aria-label="Gluten Free"><circle cx="12" cy="12" r="10.5" fill="#ea580c" stroke="#9a3412" stroke-width="1.5"/><path d="M12 5.5v13M12 8.5c-2-1-3.5-2.2-3.5-2.2s0 2.2 3.5 3.5M12 8.5c2-1 3.5-2.2 3.5-2.2s0 2.2-3.5 3.5M12 12c-2-1-3.5-2.2-3.5-2.2s0 2.2 3.5 3.5M12 12c2-1 3.5-2.2 3.5-2.2s0 2.2-3.5 3.5M12 15.5c-2-1-3.5-2.2-3.5-2.2s0 2.2 3.5 3.5M12 15.5c2-1 3.5-2.2 3.5-2.2s0 2.2-3.5 3.5" stroke="#ffffff" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" fill="none"/><line x1="5.5" y1="5.5" x2="18.5" y2="18.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/></svg>`;
     }
 
     var BAKERY_LABEL_ADDRESS = 'Ashlie Bakes Cakes, 11 Sycamore Drive, Bembridge, PO35 5AH';
@@ -5977,9 +5987,15 @@ function refreshNatashaLabelPreview(recArg) {
       return '';
     }
 
+    function stripGfPrefixFromTitle(str) {
+      return String(str || '')
+        .replace(/^(?:gluten[\s-]?free|gf)\b[:\s-—–]*/i, '')
+        .trim();
+    }
+
     function formatLabelProductTitleLines(rec, flav) {
-      const rName = String((rec && rec.name) || '').trim();
-      const fName = String((flav && flav.name) || '').trim();
+      const rName = stripGfPrefixFromTitle(String((rec && rec.name) || '').trim());
+      const fName = stripGfPrefixFromTitle(String((flav && flav.name) || '').trim());
       // Remove any " — " or "-" separator and split into 2 clean lines
       if (!fName || fName.toLowerCase() === 'plain / base' || fName.toLowerCase() === 'base') {
         const cleanTitle = rName.replace(/\s*[—–-]\s*/g, ' ').trim() || 'Label';
@@ -5993,7 +6009,7 @@ function refreshNatashaLabelPreview(recArg) {
         const before = rName.slice(0, idx).replace(/[—–-]/g, ' ').trim();
         const flavPart = rName.slice(idx).replace(/[—–-]/g, ' ').trim();
         if (before && flavPart) return [before, flavPart];
-        const words = rName.replace(/\s*[—–-]\s*/g, ' ').trim().split(/\s+/);
+        const words = rName.replace(/[—–-]/g, ' ').trim().split(/\s+/);
         if (words.length <= 1) return [rName];
         const mid = Math.ceil(words.length / 2);
         return [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
@@ -6005,8 +6021,19 @@ function refreshNatashaLabelPreview(recArg) {
       return formatLabelProductTitleLines(rec, flav).join(' ');
     }
 
+    function stripPercentagesFromLabelText(text) {
+      return String(text || '')
+        .replace(/\(\s*\d+(?:\.\d+)?\s*%\s*\)/g, '')
+        .replace(/\b\d+(?:\.\d+)?\s*%/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .replace(/\(\s*,/g, '(')
+        .replace(/,\s*\)/g, ')')
+        .replace(/\(\s*\)/g, '')
+        .trim();
+    }
+
     function emphasizeUkAllergensHtml(text) {
-      const raw = String(text || '');
+      const raw = stripPercentagesFromLabelText(String(text || ''));
       const allergens = [
         'GLUTEN', 'WHEAT', 'RYE', 'BARLEY', 'OATS', 'SPELT', 'KAMUT',
         'CRUSTACEANS', 'EGGS', 'EGG', 'FISH', 'PEANUTS', 'PEANUT',
