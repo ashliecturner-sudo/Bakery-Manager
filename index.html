@@ -5964,7 +5964,7 @@ function refreshNatashaLabelPreview(recArg) {
     }
 
     function getGlutenFreeOrangeSymbolSvg(size = 24) {
-      const s = (Number(size) || 24) * 1.1;
+      const s = (Number(size) || 24) * 1.1 * 2.5;
       const px = Math.round(s * 10) / 10;
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 64 64" aria-label="Gluten Free">
         <defs>
@@ -6155,7 +6155,7 @@ function refreshNatashaLabelPreview(recArg) {
           .join('');
         return `
           <div style="display:flex;align-items:stretch;width:100%;min-height:195px;box-sizing:border-box;border:1.5px solid #111;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;overflow:visible;">
-            <div style="width:24%;min-width:64px;max-width:86px;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 4px;box-sizing:border-box;background:#fff;overflow:hidden;">
+            <div style="width:26%;min-width:74px;max-width:110px;border-right:1.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 4px;box-sizing:border-box;background:#fff;overflow:visible;">
               ${gfBadge}
               <div style="flex:1 1 auto;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;">
                 <div style="writing-mode:vertical-rl;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;">
@@ -6175,7 +6175,7 @@ function refreshNatashaLabelPreview(recArg) {
                   <div style="font-weight:700;word-break:break-word;">${escHtml(addrText)}</div>
                   ${bbText ? `<div style="font-weight:800;word-break:break-word;">BBE: ${escHtml(bbText)}</div>` : `<div style="font-weight:700;color:#555;">BBE: —</div>`}
                 </div>
-                <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:84px;height:84px;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
+                <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:58.8px;height:58.8px;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
               </div>
             </div>
           </div>
@@ -6207,7 +6207,7 @@ function refreshNatashaLabelPreview(recArg) {
                 <div style="font-weight:700;word-break:break-word;">${escHtml(addrText)}</div>
                 ${bbText ? `<div style="font-weight:800;word-break:break-word;">BBE: ${escHtml(bbText)}</div>` : `<div style="font-weight:700;color:#555;">BBE: —</div>`}
               </div>
-              <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:24mm;height:24mm;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
+              <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:16.8mm;height:16.8mm;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
             </div>
           </div>
         </div>
