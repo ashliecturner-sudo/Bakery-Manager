@@ -28,6 +28,14 @@
       }
     };
   }
-
+if (typeof window.populateBakeSelectors !== 'function') {
+    window.populateBakeSelectors = function () {
+      if (typeof window.renderBakeSelectors === 'function') {
+        window.renderBakeSelectors();
+      } else if (typeof window.populateRecipeSelectors === 'function') {
+        window.populateRecipeSelectors();
+      }
+    };
+  }
   window.BAKERY_MAIN_TABS = MAIN_TABS;
 })();
