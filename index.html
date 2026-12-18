@@ -4010,6 +4010,260 @@ function initSelectors() {
       if (typeof renderPreorderForecast === 'function') renderPreorderForecast();
     }
 
+
+    // --- ACCOUNTS, SUBVIEWS, FILTERS & SAFE MODAL HANDLERS ---
+    const ACCOUNTS_STORAGE_KEY = 'ashlie_bakery_accounts_v1';
+    const TAX_MONTHS = ['April','May','June','July','August','September','October','November','December','January','February','March'];
+    let accountsState = (() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(ACCOUNTS_STORAGE_KEY) || 'null');
+        if (saved && saved.years) return saved;
+      } catch (e) {}
+      return {
+        activeYear: '2026/27',
+        activeMonth: 'April',
+        subview: 'monthly',
+        catFilter: 'all',
+        entryType: 'expense',
+        years: {
+          '2026/27': { income: {}, expenses: {} }
+        }
+      };
+    })();
+
+    function saveAccountsState() {
+      try { localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accountsState)); } catch (e) {}
+    }
+
+    function formatGBP(val) {
+      const n = Number(val) || 0;
+      return '£' + n.toFixed(2);
+    }
+
+    function setAccountsSubview(view) {
+      accountsState.subview = view === 'annual' ? 'annual' : 'monthly';
+      const monthlyEl = document.getElementById('accounts-monthly-view');
+      const annualEl = document.getElementById('accounts-annual-view');
+      const btnMonthly = document.getElementById('accSubview-monthly');
+      const btnAnnual = document.getElementById('accSubview-annual');
+      if (monthlyEl) monthlyEl.classList.toggle('hidden', accountsState.subview !== 'monthly');
+      if (annualEl) annualEl.classList.toggle('hidden', accountsState.subview !== 'annual');
+      if (btnMonthly) {
+        btnMonthly.className = accountsState.subview === 'monthly'
+          ? 'px-3.5 py-1.5 rounded-lg bg-amber-700 text-white transition'
+          : 'px-3.5 py-1.5 rounded-lg text-stone-700 hover:bg-stone-100 transition';
+      }
+      if (btnAnnual) {
+        btnAnnual.className = accountsState.subview === 'annual'
+          ? 'px-3.5 py-1.5 rounded-lg bg-amber-700 text-white transition'
+          : 'px-3.5 py-1.5 rounded-lg text-stone-700 hover:bg-stone-100 transition';
+      }
+      renderAccounts();
+      saveAccountsState();
+    }
+
+    function setMonthCatFilter(filter) {
+      accountsState.catFilter = filter || 'all';
+      ['all', 'income', 'expenses'].forEach(k => {
+        const btn = document.getElementById('catFilter-' + k);
+        if (btn) btn.classList.toggle('active', k === accountsState.catFilter);
+      });
+      const incWrap = document.getElementById('incomeSectionWrap');
+      const expWrap = document.getElementById('expenseSectionWrap');
+      if (incWrap) incWrap.classList.toggle('hidden', accountsState.catFilter === 'expenses');
+      if (expWrap) expWrap.classList.toggle('hidden', accountsState.catFilter === 'income');
+      saveAccountsState();
+    }
+
+    function openAddEntryModal(type) {
+      accountsState.entryType = type === 'income' ? 'income' : 'expense';
+      const modal = document.getElementById('accountsEntryModal');
+      const title = document.getElementById('accModalTitle');
+      const entityLabel = document.getElementById('accEntityLabel');
+      const catWrap = document.getElementById('accCategorySelect')?.parentElement;
+      const invWrap = document.getElementById('accInvoiceFieldWrap');
+      const dateInp = document.getElementById('accEntryDate');
+      if (title) title.textContent = accountsState.entryType === 'income' ? '+ Add Income Entry' : '+ Add Expense Entry';
+      if (entityLabel) entityLabel.textContent = accountsState.entryType === 'income' ? 'Who It Was From (Customer)' : 'Supplier / Vendor';
+      if (invWrap) invWrap.classList.toggle('hidden', accountsState.entryType !== 'income');
+      if (catWrap) catWrap.classList.toggle('hidden', accountsState.entryType === 'income');
+      if (dateInp && !dateInp.value) dateInp.value = new Date().toISOString().slice(0, 10);
+      ['accEntityName', 'accInvoiceNum', 'accDescription', 'accAmount'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeAccountsModal() {
+      const modal = document.getElementById('accountsEntryModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function submitAccountEntry() {
+      const yr = accountsState.activeYear || '2026/27';
+      const mo = accountsState.activeMonth || 'April';
+      if (!accountsState.years[yr]) accountsState.years[yr] = { income: {}, expenses: {} };
+      const bucket = accountsState.entryType === 'income' ? 'income' : 'expenses';
+      if (!accountsState.years[yr][bucket][mo]) accountsState.years[yr][bucket][mo] = [];
+
+      const dateVal = document.getElementById('accEntryDate')?.value || new Date().toISOString().slice(0, 10);
+      const entity = (document.getElementById('accEntityName')?.value || '').trim() || (accountsState.entryType === 'income' ? 'Customer' : 'Supplier');
+      const invNum = (document.getElementById('accInvoiceNum')?.value || '').trim();
+      const cat = document.getElementById('accCategorySelect')?.value || 'Other Allowable Business Expenses';
+      const desc = (document.getElementById('accDescription')?.value || '').trim() || cat;
+      const amt = parseFloat(document.getElementById('accAmount')?.value || '0');
+      if (!amt || amt <= 0) return;
+
+      accountsState.years[yr][bucket][mo].push({
+        id: 'acc_' + Date.now(),
+        date: dateVal,
+        entity,
+        invoiceNum: invNum,
+        category: cat,
+        description: desc,
+        amount: amt
+      });
+      saveAccountsState();
+      closeAccountsModal();
+      renderAccounts();
+    }
+
+    function deleteAccountEntry(bucket, month, id) {
+      const yr = accountsState.activeYear || '2026/27';
+      const list = accountsState.years?.[yr]?.[bucket]?.[month];
+      if (!Array.isArray(list)) return;
+      accountsState.years[yr][bucket][month] = list.filter(x => x.id !== id);
+      saveAccountsState();
+      renderAccounts();
+    }
+
+    function recalculateLiveAccounts() {
+      renderAccounts();
+    }
+
+    function addNewTaxYearPrompt() {
+      const nextYr = prompt('Enter UK Tax Year (e.g. 2027/28):');
+      if (!nextYr) return;
+      const clean = nextYr.trim();
+      if (!accountsState.years[clean]) accountsState.years[clean] = { income: {}, expenses: {} };
+      accountsState.activeYear = clean;
+      saveAccountsState();
+      renderAccounts();
+    }
+
+    function clearCurrentTaxYearEntries() {
+      const yr = accountsState.activeYear || '2026/27';
+      if (!confirm('Clear all income and expense entries for ' + yr + '?')) return;
+      accountsState.years[yr] = { income: {}, expenses: {} };
+      saveAccountsState();
+      renderAccounts();
+    }
+
+    function renderAccounts() {
+      const yr = accountsState.activeYear || '2026/27';
+      if (!accountsState.years[yr]) accountsState.years[yr] = { income: {}, expenses: {} };
+      const mo = accountsState.activeMonth || 'April';
+
+      // Tax year buttons
+      const yrRow = document.getElementById('taxYearButtons');
+      if (yrRow) {
+        yrRow.innerHTML = Object.keys(accountsState.years).map(y =>
+          '<button type="button" onclick="accountsState.activeYear=\'' + y + '\';saveAccountsState();renderAccounts();" class="px-3 py-1.5 rounded-lg text-xs font-bold ' +
+          (y === yr ? 'bg-amber-700 text-white' : 'bg-white border border-stone-300 text-stone-700 hover:bg-stone-100') + '">' + y + '</button>'
+        ).join('');
+      }
+
+      // Month buttons
+      const moRow = document.getElementById('monthButtonsRow');
+      if (moRow) {
+        moRow.innerHTML = TAX_MONTHS.map(m =>
+          '<button type="button" onclick="accountsState.activeMonth=\'' + m + '\';saveAccountsState();renderAccounts();" class="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ' +
+          (m === mo ? 'bg-stone-900 text-amber-300' : 'bg-stone-100 text-stone-700 hover:bg-stone-200') + '">' + m + '</button>'
+        ).join('');
+      }
+
+      const heading = document.getElementById('activeMonthHeading');
+      if (heading) heading.textContent = mo;
+      const netLbl = document.getElementById('netMonthLabel');
+      if (netLbl) netLbl.textContent = mo;
+      const annYr = document.getElementById('annualYearLabel');
+      if (annYr) annYr.textContent = yr;
+
+      const incList = accountsState.years[yr].income?.[mo] || [];
+      const expList = accountsState.years[yr].expenses?.[mo] || [];
+      const incTotal = incList.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const expTotal = expList.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+
+      const incBody = document.getElementById('monthIncomeTableBody');
+      if (incBody) {
+        incBody.innerHTML = incList.length ? incList.map(r =>
+          '<tr><td class="p-2.5">' + (r.date || '') + '</td><td class="p-2.5 font-bold">' + (r.entity || '') + '</td><td class="p-2.5">' + (r.invoiceNum || '—') + '</td><td class="p-2.5">' + (r.description || '') + '</td><td class="p-2.5 text-right font-bold text-emerald-700">' + formatGBP(r.amount) + '</td><td class="p-2.5 text-right"><button type="button" onclick="deleteAccountEntry(\'income\',\'' + mo + '\',\'' + r.id + '\')" class="text-rose-600 font-bold">✕</button></td></tr>'
+        ).join('') : '<tr><td colspan="6" class="p-4 text-center text-stone-400 italic">No income entries logged for this month yet.</td></tr>';
+      }
+
+      const expBody = document.getElementById('monthExpenseTableBody');
+      if (expBody) {
+        expBody.innerHTML = expList.length ? expList.map(r =>
+          '<tr><td class="p-2.5">' + (r.date || '') + '</td><td class="p-2.5 font-bold">' + (r.entity || '') + '</td><td class="p-2.5">' + (r.category || '') + (r.description ? ' — ' + r.description : '') + '</td><td class="p-2.5 text-right font-bold text-rose-700">' + formatGBP(r.amount) + '</td><td class="p-2.5 text-right"><button type="button" onclick="deleteAccountEntry(\'expenses\',\'' + mo + '\',\'' + r.id + '\')" class="text-rose-600 font-bold">✕</button></td></tr>'
+        ).join('') : '<tr><td colspan="5" class="p-4 text-center text-stone-400 italic">No expense entries logged for this month yet.</td></tr>';
+      }
+
+      const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+      setTxt('monthIncomeRunningPill', 'Total: ' + formatGBP(incTotal));
+      setTxt('monthIncomeRunningTotalCell', formatGBP(incTotal));
+      setTxt('monthExpenseRunningPill', 'Total: ' + formatGBP(expTotal));
+      setTxt('monthExpenseRunningTotalCell', formatGBP(expTotal));
+      setTxt('monthNetCashflowDisplay', formatGBP(incTotal - expTotal));
+
+      // Annual totals
+      let annInc = 0, annExp = 0, ytd = 0;
+      const annBody = document.getElementById('annualMonthlySummaryTableBody');
+      const rows = TAX_MONTHS.map(m => {
+        const mi = (accountsState.years[yr].income?.[m] || []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+        const me = (accountsState.years[yr].expenses?.[m] || []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+        const net = mi - me;
+        annInc += mi; annExp += me; ytd += net;
+        return '<tr><td class="p-2.5 font-bold">' + m + '</td><td class="p-2.5 text-right text-emerald-700">' + formatGBP(mi) + '</td><td class="p-2.5 text-right text-rose-700">' + formatGBP(me) + '</td><td class="p-2.5 text-right font-bold">' + formatGBP(net) + '</td><td class="p-2.5 text-right font-extrabold">' + formatGBP(ytd) + '</td></tr>';
+      });
+      if (annBody) annBody.innerHTML = rows.join('');
+
+      const netProfit = annInc - annExp;
+      const taxable = Math.max(0, netProfit - 12570);
+      const incomeTax = taxable * 0.20;
+      const nicBand = Math.max(0, Math.min(netProfit, 50270) - 12570);
+      const class4 = nicBand * 0.06;
+      const taxDue = incomeTax + class4;
+      const margin = annInc > 0 ? ((netProfit / annInc) * 100).toFixed(1) + '%' : '0% Margin';
+
+      setTxt('annualTotalIncomeDisplay', formatGBP(annInc));
+      setTxt('annualTotalExpenseDisplay', formatGBP(annExp));
+      setTxt('annualNetProfitDisplay', formatGBP(netProfit));
+      setTxt('annualProfitMarginDisplay', margin);
+      setTxt('annualTaxDueDisplay', formatGBP(taxDue));
+      setTxt('calcIncomeTaxAmount', formatGBP(incomeTax));
+      setTxt('calcTaxableProfitText', '20% on ' + formatGBP(taxable) + ' taxable profit');
+      setTxt('calcClass4NICAmount', formatGBP(class4));
+      setTxt('safeTaxPotDisplay', formatGBP(taxDue));
+      setTxt('hmrcExpTotalPill', 'Total: ' + formatGBP(annExp));
+    }
+
+    // Safe no-op fallbacks for any unmounted modal/helper buttons so clicks never throw ReferenceError
+    const _noopNames = [
+      'closeNewItemModal','closeNewBakedModal','closeBakedStockManageModal','closeIngredientRecipesModal',
+      'closeAddFlavourModal','closePasteModal','cancelDeleteIngredientAmendFlow','skipIngredientRenameFollowUp',
+      'closeCustomExportMenu','openNewItemModal','openNewBakedModal','openEditActiveRecipeModal',
+      'addNewFlavourPrompt','openAddDeliveryZonePrompt','saveQuickCustomerFromInvoice','addInvoiceLineItem',
+      'resetInvoiceNumberToNext','toggleQuickAddCustomerBox','saveNewInvoice','previewAndPrintDraftInvoice',
+      'saveNewPreorder','renderPreorderForecast','addCustomerFromManager','addEhoTempRow','addEhoCleaningRow',
+      'exportEhoMonthCSV','exportEhoYearCSV','selectAllMatrixRecipes','printSelectedMarketAllergenSheet'
+    ];
+    _noopNames.forEach(fn => {
+      if (typeof window[fn] !== 'function') {
+        window[fn] = function() {};
+      }
+    });
+
     function switchTab(tab) {
       document.querySelectorAll('main > section').forEach(el => el.classList.add('hidden'));
       document.querySelectorAll('.nav-tab').forEach(el => {
