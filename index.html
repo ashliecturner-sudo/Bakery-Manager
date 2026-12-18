@@ -6204,18 +6204,18 @@ function refreshNatashaLabelPreview(recArg) {
             </div>
           </div>
           <div style="flex:1;padding:1.8mm 2.5mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;min-width:0;background:#fff;overflow:hidden;">
-            <div style="font-size:7.6pt;line-height:1.16;color:#111;overflow:hidden;">
+            <div style="font-size:5.6pt;line-height:1.06;color:#111;overflow:hidden;">
               <div>${ingHtml}</div>
               <div style="margin-top:1.5pt;">${adviceHtml}</div>
               ${mayHtml ? `<div style="margin-top:1.5pt;">${mayHtml}</div>` : ''}
               ${gfNoteHtml}
             </div>
             <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:2.5mm;margin-top:1mm;flex-shrink:0;">
-              <div style="flex:1;min-width:0;font-size:7.2pt;line-height:1.18;color:#111;">
+              <div style="flex:1;min-width:0;font-size:5.6pt;line-height:1.18;color:#111;">
                 <div style="font-weight:700;word-break:break-word;">${escHtml(addrText)}</div>
                 ${bbText ? `<div style="font-weight:800;word-break:break-word;">BBE: ${escHtml(bbText)}</div>` : `<div style="font-weight:700;color:#555;">BBE: —</div>`}
               </div>
-              <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:16.8mm;height:16.8mm;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
+              <img src="${escHtml(logoSrc)}" alt="Ashlie Bakes Cakes" style="width:13mm;height:13mm;object-fit:contain;flex-shrink:0;display:block;" onerror="this.style.display='none'">
             </div>
           </div>
         </div>
@@ -7005,7 +7005,52 @@ function refreshNatashaLabelPreview(recArg) {
     }
 
     // --- SINGLE & BULK PDF RECIPE IMPORTER (MULTI-BATCH / MULTI-TIN TABLE PARSER + EDITABLE REVIEW MODAL) ---
-        </script>
+        </sc
+    function ensureEhoDiaryBucket() {
+      if (typeof ehoData !== 'object' || !ehoData) return null;
+      const yr = (typeof activeEhoTaxYear !== 'undefined' && activeEhoTaxYear) ? activeEhoTaxYear : '2026/27';
+      const mo = (typeof activeEhoMonth !== 'undefined' && activeEhoMonth) ? activeEhoMonth : 'April';
+      if (!ehoData[yr]) ehoData[yr] = {};
+      if (!ehoData[yr][mo]) ehoData[yr][mo] = { diary: [], temps: [], cleaning: [] };
+      if (!Array.isArray(ehoData[yr][mo].diary)) ehoData[yr][mo].diary = [];
+      return ehoData[yr][mo].diary;
+    }
+
+    function addEhoDiaryEntry() {
+      const diary = ensureEhoDiaryBucket();
+      if (!diary) {
+        alert('EHO diary data is still loading. Please try again in a moment.');
+        return;
+      }
+      const today = new Date();
+      const dd = String(today.getDate()).padStart(2, '0');
+      const mm = String(today.getMonth() + 1).padStart(2, '0');
+      const yyyy = today.getFullYear();
+      const defaultDate = `${dd}/${mm}/${yyyy}`;
+      const entered = prompt('Enter Week Commencing date (DD/MM/YYYY):', defaultDate);
+      if (entered === null) return;
+      const weekCommencing = String(entered || defaultDate).trim() || defaultDate;
+      const entry = {
+        id: 'diary_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        weekCommencing,
+        checkedBy: 'AT',
+        notes: 'Safe methods checked - no issues observed.',
+        days: {
+          mon: { ok: true, note: '' },
+          tue: { ok: true, note: '' },
+          wed: { ok: true, note: '' },
+          thu: { ok: true, note: '' },
+          fri: { ok: true, note: '' },
+          sat: { ok: true, note: '' },
+          sun: { ok: true, note: '' }
+        }
+      };
+      diary.push(entry);
+      if (typeof saveAllData === 'function') saveAllData();
+      if (typeof renderEhoCompliance === 'function') renderEhoCompliance();
+    }
+
+  ript>
   <!-- COMMON TIN SIZES DATALIST -->
   <datalist id="commonTinSizesDatalist">
     <option value="9&quot; x 9&quot; Square Tray Bake">
