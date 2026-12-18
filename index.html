@@ -3988,6 +3988,16 @@ function initSelectors() {
 
 
 
+    function renderInvoicing() {
+      if (typeof setInvoicingSubtab === 'function') {
+        setInvoicingSubtab(typeof activeInvoicingSubtab !== 'undefined' ? activeInvoicingSubtab : 'create');
+      }
+      if (typeof renderInvoicesList === 'function') renderInvoicesList();
+      if (typeof renderCustomersTable === 'function') renderCustomersTable();
+      if (typeof renderPreordersList === 'function') renderPreordersList();
+      if (typeof renderPreorderForecast === 'function') renderPreorderForecast();
+    }
+
     function switchTab(tab) {
       document.querySelectorAll('main > section').forEach(el => el.classList.add('hidden'));
       document.querySelectorAll('.nav-tab').forEach(el => {
@@ -4009,7 +4019,10 @@ function initSelectors() {
       }
       if (tab === 'baked') renderBakedStock();
       if (tab === 'accounts') renderAccounts();
-      if (tab === 'invoicing') renderInvoicing();
+      if (tab === 'invoicing') {
+        if (typeof renderInvoicing === 'function') renderInvoicing();
+        else if (typeof setInvoicingSubtab === 'function') setInvoicingSubtab(activeInvoicingSubtab || 'create');
+      }
       if (tab === 'eho') renderEhoCompliance();
     }
 
