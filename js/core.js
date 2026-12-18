@@ -1,0 +1,34 @@
+// Shared core helpers & tab-switching guards (safe alongside index.html)
+(function () {
+  var MAIN_TABS = ['recipes', 'baking', 'inventory', 'baked', 'accounts', 'invoicing', 'eho'];
+
+  if (typeof window.switchTab !== 'function') {
+    window.switchTab = function (tab) {
+      var active = MAIN_TABS.indexOf(tab) !== -1 ? tab : 'recipes';
+      MAIN_TABS.forEach(function (key) {
+        var sec = document.getElementById('tab-' + key);
+        var btn = document.getElementById('tabBtn-' + key);
+        if (sec) sec.classList.toggle('hidden', key !== active);
+        if (btn) {
+          btn.classList.toggle('active', key === active);
+          btn.classList.toggle('text-stone-300', key !== active);
+        }
+      });
+      if (active === 'baked' && typeof window.renderBakedStock === 'function') {
+        window.renderBakedStock();
+      }
+      if (active === 'accounts' && typeof window.renderAccounts === 'function') {
+        window.renderAccounts();
+      }
+      if (active === 'invoicing' && typeof window.renderInvoicing === 'function') {
+        window.renderInvoicing();
+      }
+      if (active === 'eho' && typeof window.renderEhoCompliance === 'function') {
+        window.renderEhoCompliance();
+      }
+    };
+  }
+window.BAKERY_MAIN_TABS = MAIN_TABS;
+})();
+  window.BAKERY_MAIN_TABS = MAIN_TABS;
+})();
