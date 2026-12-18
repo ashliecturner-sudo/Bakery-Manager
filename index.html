@@ -3916,16 +3916,20 @@ function initSelectors() {
     function syncToFirebase() {
       if (isRemoteUpdate || !bakeryRef) return;
       try {
+        const safeInventory = sanitizeObjectForFirebase(inventory);
+        const safeBakedStock = sanitizeObjectForFirebase(bakedStock);
         const safeRecipes = sanitizeObjectForFirebase(recipes);
+        const safeAccountsData = sanitizeObjectForFirebase(accountsData);
         const safeInvoicesData = sanitizeObjectForFirebase(invoicesData);
+        const safeEhoData = sanitizeObjectForFirebase(ehoData);
         bakeryRef.set({
-          inventory: inventory,
-          bakedStock: bakedStock,
+          inventory: safeInventory,
+          bakedStock: safeBakedStock,
           recipes: safeRecipes,
-          accountsData: accountsData,
+          accountsData: safeAccountsData,
           invoicesData: safeInvoicesData,
-          bakeLogs: Array.isArray(window.bakeLogs) ? window.bakeLogs : [],
-          ehoData: ehoData,
+          bakeLogs: Array.isArray(window.bakeLogs) ? sanitizeObjectForFirebase(window.bakeLogs) : [],
+          ehoData: safeEhoData,
           lastUpdated: new Date().toISOString()
         }).catch(err => console.error("Firebase write error:", err));
       } catch (err) {
