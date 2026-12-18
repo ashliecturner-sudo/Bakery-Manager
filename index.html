@@ -6070,12 +6070,22 @@ function refreshNatashaLabelPreview(recArg) {
         'SESAME SEEDS', 'SESAME', 'SULPHUR DIOXIDE', 'SULPHITES',
         'LUPIN', 'MOLLUSCS', 'MOLLUSC'
       ];
-      let htmlOut = escHtml(raw);
+      // Protect "gluten free" / "gluten-free" phrases so "gluten" is not highlighted as an allergen
+      const gfTokens = [];
+      const protectedRaw = raw.replace(/gluten[\s-]+free/gi, (match) => {
+        const tok = `__GF_FREE_${gfTokens.length}__`;
+        gfTokens.push(match);
+        return tok;
+      });
+      let htmlOut = escHtml(protectedRaw);
       for (const word of allergens) {
-        const escapedWord = word.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+        const escapedWord = word.replace(/[-/\^$*+?.()|[\]{}]/g, '\\$&');
         const re = new RegExp(`\\b(${escapedWord})\\b`, 'gi');
         htmlOut = htmlOut.replace(re, (_, match) => `<strong style="font-weight:900;text-transform:uppercase;color:#111;">${match.toUpperCase()}</strong>`);
       }
+      gfTokens.forEach((orig, i) => {
+        htmlOut = htmlOut.replace(new RegExp(`__GF_FREE_${i}__`, 'g'), escHtml(orig));
+      });
       return htmlOut;
     }
 
