@@ -4258,6 +4258,178 @@ function initSelectors() {
       'saveNewPreorder','renderPreorderForecast','addCustomerFromManager','addEhoTempRow','addEhoCleaningRow',
       'exportEhoMonthCSV','exportEhoYearCSV','selectAllMatrixRecipes','printSelectedMarketAllergenSheet'
     ];
+
+    // --- BAKED STOCK FILTER & MANAGE MODAL ---
+    let _bakedManageState = {
+      itemId: null,
+      itemName: '',
+      fresh: 0,
+      frozen: 0,
+      adjCat: 'fresh',
+      adjDir: 'add',
+      moveDir: 'freshToFrozen'
+    };
+
+    function setBakedFilter(mode) {
+      bakedFilter = mode || 'all';
+      ['all', 'fresh', 'frozen'].forEach(k => {
+        const btn = document.getElementById('bakedFilter-' + k);
+        if (btn) {
+          btn.classList.toggle('active', k === bakedFilter);
+          if (k === bakedFilter) {
+            btn.classList.remove('text-stone-700');
+          } else {
+            btn.classList.add('text-stone-700');
+          }
+        }
+      });
+      if (typeof renderBakedStock === 'function') renderBakedStock();
+    }
+
+    function _findBakedItem(idOrName) {
+      if (!Array.isArray(bakedStock)) return null;
+      return bakedStock.find(b => b.id === idOrName || b.name === idOrName) || null;
+    }
+
+    function _syncBakedManageModalUI() {
+      const st = _bakedManageState;
+      const titleEl = document.getElementById('bakedManageTitle');
+      const subEl = document.getElementById('bakedManageCountsSub');
+      if (titleEl) titleEl.textContent = st.itemName || 'Baked Item';
+      if (subEl) subEl.textContent = '☀️ Fresh: ' + st.fresh + ' • ❄️ Frozen: ' + st.frozen;
+
+      const fBtn = document.getElementById('bakedAdjCatFresh');
+      const zBtn = document.getElementById('bakedAdjCatFrozen');
+      if (fBtn && zBtn) {
+        fBtn.className = st.adjCat === 'fresh'
+          ? 'py-1.5 px-2.5 rounded-lg border font-extrabold bg-emerald-700 text-white border-emerald-700 transition'
+          : 'py-1.5 px-2.5 rounded-lg border font-extrabold bg-white text-stone-700 border-stone-300 hover:bg-stone-100 transition';
+        zBtn.className = st.adjCat === 'frozen'
+          ? 'py-1.5 px-2.5 rounded-lg border font-extrabold bg-sky-700 text-white border-sky-700 transition'
+          : 'py-1.5 px-2.5 rounded-lg border font-extrabold bg-white text-stone-700 border-stone-300 hover:bg-stone-100 transition';
+      }
+
+      const addBtn = document.getElementById('bakedAdjDirAdd');
+      const minBtn = document.getElementById('bakedAdjDirMinus');
+      if (addBtn && minBtn) {
+        addBtn.className = st.adjDir === 'add'
+          ? 'py-1.5 px-2.5 rounded-lg border font-extrabold bg-stone-800 text-white border-stone-800 transition'
+          : 'py-1.5 px-2.5 rounded-lg border font-extrabold bg-white text-stone-700 border-stone-300 hover:bg-stone-100 transition';
+        minBtn.className = st.adjDir === 'minus'
+          ? 'py-1.5 px-2.5 rounded-lg border font-extrabold bg-stone-800 text-white border-stone-800 transition'
+          : 'py-1.5 px-2.5 rounded-lg border font-extrabold bg-white text-stone-700 border-stone-300 hover:bg-stone-100 transition';
+      }
+
+      const toFrz = document.getElementById('bakedMoveDirToFrozen');
+      const toFsh = document.getElementById('bakedMoveDirToFresh');
+      if (toFrz && toFsh) {
+        toFrz.className = st.moveDir === 'freshToFrozen'
+          ? 'py-1.5 px-2 rounded-lg border font-extrabold bg-amber-700 text-white border-amber-700 transition text-[11px]'
+          : 'py-1.5 px-2 rounded-lg border font-extrabold bg-white text-stone-700 border-stone-300 hover:bg-amber-50 transition text-[11px]';
+        toFsh.className = st.moveDir === 'frozenToFresh'
+          ? 'py-1.5 px-2 rounded-lg border font-extrabold bg-amber-700 text-white border-amber-700 transition text-[11px]'
+          : 'py-1.5 px-2 rounded-lg border font-extrabold bg-white text-stone-700 border-stone-300 hover:bg-amber-50 transition text-[11px]';
+      }
+      updateBakedManagePreview();
+    }
+
+    function openBakedStockManageModal(idOrName) {
+      let item = _findBakedItem(idOrName);
+      if (!item && typeof idOrName === 'string' && idOrName.trim()) {
+        item = { id: 'b_' + Date.now(), name: idOrName.trim(), fresh: 0, frozen: 0 };
+        bakedStock.push(item);
+      }
+      _bakedManageState = {
+        itemId: item ? item.id : null,
+        itemName: item ? item.name : (String(idOrName || 'Baked Item')),
+        fresh: Number(item?.fresh) || 0,
+        frozen: Number(item?.frozen) || 0,
+        adjCat: 'fresh',
+        adjDir: 'add',
+        moveDir: 'freshToFrozen'
+      };
+      const adjQty = document.getElementById('bakedManageAdjustQty');
+      const moveQty = document.getElementById('bakedManageMoveQty');
+      if (adjQty) adjQty.value = '1';
+      if (moveQty) moveQty.value = '1';
+      _syncBakedManageModalUI();
+      const modal = document.getElementById('bakedStockManageModal');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeBakedStockManageModal() {
+      const modal = document.getElementById('bakedStockManageModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function setBakedManageCategory(cat) {
+      _bakedManageState.adjCat = cat === 'frozen' ? 'frozen' : 'fresh';
+      _syncBakedManageModalUI();
+    }
+
+    function setBakedManageDirection(dir) {
+      _bakedManageState.adjDir = dir === 'minus' ? 'minus' : 'add';
+      _syncBakedManageModalUI();
+    }
+
+    function setBakedManageMoveDir(dir) {
+      _bakedManageState.moveDir = dir === 'frozenToFresh' ? 'frozenToFresh' : 'freshToFrozen';
+      _syncBakedManageModalUI();
+    }
+
+    function updateBakedManagePreview() {
+      const st = _bakedManageState;
+      const adjQ = Math.max(0, parseInt(document.getElementById('bakedManageAdjustQty')?.value || '0', 10) || 0);
+      const delta = st.adjDir === 'minus' ? -adjQ : adjQ;
+      const nextFresh = Math.max(0, st.fresh + (st.adjCat === 'fresh' ? delta : 0));
+      const nextFrozen = Math.max(0, st.frozen + (st.adjCat === 'frozen' ? delta : 0));
+      const el = document.getElementById('bakedManagePreviewText');
+      if (el) {
+        el.textContent = 'Updated totals: ☀️ Fresh: ' + nextFresh + ' • ❄️ Frozen: ' + nextFrozen;
+      }
+    }
+
+    function _persistBakedItemCounts(fresh, frozen) {
+      const st = _bakedManageState;
+      st.fresh = Math.max(0, fresh);
+      st.frozen = Math.max(0, frozen);
+      const item = _findBakedItem(st.itemId) || _findBakedItem(st.itemName);
+      if (item) {
+        item.fresh = st.fresh;
+        item.frozen = st.frozen;
+      }
+      _syncBakedManageModalUI();
+      if (typeof saveAllData === 'function') {
+        try { saveAllData(); } catch (e) {}
+      }
+      if (typeof renderBakedStock === 'function') {
+        try { renderBakedStock(); } catch (e) {}
+      }
+    }
+
+    function applyBakedManageAdjust() {
+      const st = _bakedManageState;
+      const qty = Math.max(0, parseInt(document.getElementById('bakedManageAdjustQty')?.value || '0', 10) || 0);
+      if (!qty) return;
+      const delta = st.adjDir === 'minus' ? -qty : qty;
+      const nextFresh = st.adjCat === 'fresh' ? Math.max(0, st.fresh + delta) : st.fresh;
+      const nextFrozen = st.adjCat === 'frozen' ? Math.max(0, st.frozen + delta) : st.frozen;
+      _persistBakedItemCounts(nextFresh, nextFrozen);
+    }
+
+    function applyBakedManageMove() {
+      const st = _bakedManageState;
+      const qty = Math.max(0, parseInt(document.getElementById('bakedManageMoveQty')?.value || '0', 10) || 0);
+      if (!qty) return;
+      if (st.moveDir === 'freshToFrozen') {
+        const moved = Math.min(st.fresh, qty);
+        _persistBakedItemCounts(st.fresh - moved, st.frozen + moved);
+      } else {
+        const moved = Math.min(st.frozen, qty);
+        _persistBakedItemCounts(st.fresh + moved, st.frozen - moved);
+      }
+    }
+
     _noopNames.forEach(fn => {
       if (typeof window[fn] !== 'function') {
         window[fn] = function() {};
