@@ -28,7 +28,6 @@
       }
     };
   }
-window.BAKERY_MAIN_TABS = MAIN_TABS;
-})();
+
   window.BAKERY_MAIN_TABS = MAIN_TABS;
 })();
