@@ -4264,9 +4264,18 @@ function initSelectors() {
     ];
 
     function openEditActiveRecipeModal() {
-  const rec = (typeof getActiveRecipe === 'function')
+  const id = (typeof currentRecipeId !== 'undefined' && currentRecipeId)
+    || (typeof selectedRecipeId !== 'undefined' && selectedRecipeId)
+    || (typeof appState !== 'undefined' && appState.activeRecipeId)
+    || (typeof state !== 'undefined' && state.activeRecipeId);
+  let rec = (typeof getActiveRecipe === 'function')
     ? getActiveRecipe()
-    : (Array.isArray(recipes) ? recipes.find(r => r.id === activeRecipeId) : null);
+    : (Array.isArray(recipes) && id ? recipes.find(r => r.id === id) : null);
+  if (!rec && Array.isArray(recipes)) {
+    const titleEl = document.querySelector('h2, h3, #activeRecipeTitle, #recipeTitle');
+    const titleTxt = titleEl ? titleEl.textContent.trim().toLowerCase() : '';
+    if (titleTxt) rec = recipes.find(r => (r.name || '').trim().toLowerCase() === titleTxt);
+  }
   if (!rec) return alert('Please select a recipe first.');
   openRecipeEditModalWithData(rec);
 }
