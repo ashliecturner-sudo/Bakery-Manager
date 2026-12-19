@@ -4263,6 +4263,13 @@ function initSelectors() {
       'exportEhoMonthCSV','exportEhoYearCSV','selectAllMatrixRecipes','printSelectedMarketAllergenSheet'
     ];
 
+    function openEditActiveRecipeModal() {
+  const rec = (typeof getActiveRecipe === 'function')
+    ? getActiveRecipe()
+    : (Array.isArray(recipes) ? recipes.find(r => r.id === activeRecipeId) : null);
+  if (!rec) return alert('Please select a recipe first.');
+  openRecipeEditModalWithData(rec);
+}
     // --- BAKED STOCK FILTER & MANAGE MODAL ---
     let _bakedManageState = {
       itemId: null,
