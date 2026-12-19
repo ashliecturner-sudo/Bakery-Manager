@@ -4986,7 +4986,7 @@ function initSelectors() {
       const bakeTime = document.getElementById('newRecTime').value.trim() || '20-30 mins';
       const defaultBakeItems = Math.max(1, parseInt(document.getElementById('newRecDefaultBakeItems').value) || 16);
       const shelfLifeRaw = (document.getElementById('newRecShelfLife')?.value || '').trim();
-const const shelfLifeDays = shelfLifeRaw === '' ? '' : parseInt(shelfLifeRaw, 10);
+      const shelfLifeDays = shelfLifeRaw === '' ? '' : parseInt(shelfLifeRaw, 10);
       const ratePerHour = Math.max(0, parseFloat(document.getElementById('newRecRate').value) || 0);
       const hours = Math.max(0, parseFloat(document.getElementById('newRecHours').value) || 0);
       const overheads = Math.max(0, parseFloat(document.getElementById('newRecOverheads').value) || 0);
