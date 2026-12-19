@@ -1,6 +1,7 @@
-// Self-contained Per-Recipe BBE Shelf Life manager (no changes to existing index.html logic)
+// Per-Recipe BBE Shelf Life (locked on recipe screen; auto-fills PPDS label)
 (function () {
   var STORAGE_KEY = 'ashlie_bbe_shelf_life_days_v1';
+  var isEditingShelfLife = false;
 
   function loadShelfLives() {
     try {
@@ -17,7 +18,6 @@
   }
 
   function getSelectedRecipeName() {
-    // Tries common recipe dropdowns / headings on the Recipes screen
     var sel =
       document.querySelector('#recipeSelect') ||
       document.querySelector('select[onchange*="Recipe"]') ||
@@ -29,145 +29,210 @@
     return h ? h.textContent.trim() : '';
   }
 
-  function calcBBEDateString(days) {
+  function calcBBEDateSlash(days) {
     var n = parseInt(days, 10);
     if (isNaN(n) || n < 0) return '';
     var d = new Date();
     d.setDate(d.getDate() + n);
-    return d.toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric'
-    });
+    var dd = String(d.getDate()).padStart(2, '0');
+    var mm = String(d.getMonth() + 1).padStart(2, '0');
+    var yyyy = d.getFullYear();
+    return dd + '/' + mm + '/' + yyyy;
   }
 
-  function findAutoGenerateButton() {
-    var btns = document.querySelectorAll('button');
-    for (var i = 0; i < btns.length; i++) {
-      if (/auto\s*generate\s*label/i.test(btns[i].textContent || '')) {
-        return btns[i];
+  function findBestBeforeInput() {
+    var inputs = document.querySelectorAll('input[type="text"], input:not([type])');
+    for (var i = 0; i < inputs.length; i++) {
+      var ph = (inputs[i].getAttribute('placeholder') || '').toLowerCase();
+      var aria = (inputs[i].getAttribute('aria-label') || '').toLowerCase();
+      var id = (inputs[i].id || '').toLowerCase();
+      if (ph.indexOf('best before') !== -1 || aria.indexOf('best before') !== -1 || id.indexOf('bestbefore') !== -1 || id.indexOf('bbe') !== -1) {
+        return inputs[i];
+      }
+    }
+    var labels = document.querySelectorAll('label');
+    for (var j = 0; j < labels.length; j++) {
+      if (/best\s*before/i.test(labels[j].textContent || '')) {
+        var parent = labels[j].parentElement;
+        var inp = parent ? parent.querySelector('input') : null;
+        if (inp) return inp;
       }
     }
     return null;
   }
 
-  function ensureShelfLifeControl() {
-    var btn = findAutoGenerateButton();
-    if (!btn || document.getElementById('bbeShelfLifeWrap')) return;
-
-    var wrap = document.createElement('div');
-    wrap.id = 'bbeShelfLifeWrap';
-    wrap.style.cssText =
-      'margin: 12px 0; padding: 10px 12px; border: 1px solid #d6d3d1; border-radius: 10px; background: #fafaf9; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px;';
-
-    var label = document.createElement('label');
-    label.setAttribute('for', 'bbeShelfLifeInput');
-    label.textContent = 'BBE Shelf Life (days for this recipe):';
-    label.style.cssText = 'font-weight: 700; color: #292524;';
-
-    var input = document.createElement('input');
-    input.id = 'bbeShelfLifeInput';
-    input.type = 'number';
-    input.min = '0';
-    input.max = '365';
-    input.placeholder = 'e.g. 7';
-    input.style.cssText =
-      'width: 80px; padding: 5px 8px; border: 1px solid #a8a29e; border-radius: 6px; background: #fff;';
-
-    var preview = document.createElement('span');
-    preview.id = 'bbeShelfLifePreview';
-    preview.style.cssText = 'color: #57534e; font-weight: 600;';
-
-    function syncPreview() {
-      var recipe = getSelectedRecipeName();
-      var days = input.value.trim();
-      if (days !== '') {
-        var bbe = calcBBEDateString(days);
-        preview.textContent = bbe ? '→ BBE: ' + bbe : '';
-      } else {
-        preview.textContent = recipe ? '(No shelf life set for ' + recipe + ')' : '';
+  function findLabelTextarea() {
+    var areas = document.querySelectorAll('textarea');
+    for (var i = 0; i < areas.length; i++) {
+      var ph = (areas[i].getAttribute('placeholder') || '').toLowerCase();
+      var id = (areas[i].id || '').toLowerCase();
+      if (ph.indexOf('ppds') !== -1 || ph.indexOf('label') !== -1 || id.indexOf('label') !== -1 || id.indexOf('ppds') !== -1) {
+        return areas[i];
       }
     }
-
-    input.addEventListener('input', function () {
-      var recipe = getSelectedRecipeName();
-      if (!recipe) return;
-      var map = loadShelfLives();
-      if (input.value.trim() === '') {
-        delete map[recipe];
-      } else {
-        map[recipe] = parseInt(input.value, 10);
-      }
-      saveShelfLives(map);
-      syncPreview();
-    });
-
-    wrap.appendChild(label);
-    wrap.appendChild(input);
-    wrap.appendChild(preview);
-
-    btn.parentNode.insertBefore(wrap, btn);
-    refreshInputForCurrentRecipe();
+    return areas[0] || null;
   }
 
-  function refreshInputForCurrentRecipe() {
-    var input = document.getElementById('bbeShelfLifeInput');
-    var preview = document.getElementById('bbeShelfLifePreview');
-    if (!input || !preview) return;
+  function setNativeValue(el, value) {
+    if (!el) return;
+    el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function findRecipeHeaderAnchor() {
+    // Anchors right next to the Manage Recipes / Delete / Bake This Now row
+    var btns = document.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) {
+      if (/manage\s*recipes/i.test(btns[i].textContent || '')) {
+        return btns[i].parentElement;
+      }
+    }
+    return null;
+  }
+
+  function renderRecipeShelfLifeBadge() {
+    var anchor = findRecipeHeaderAnchor();
+    if (!anchor) return;
+
+    var existing = document.getElementById('recipeBbeLockBar');
+    if (existing) existing.remove();
+
     var recipe = getSelectedRecipeName();
     var map = loadShelfLives();
-    if (recipe && map[recipe] !== undefined) {
-      input.value = map[recipe];
-      preview.textContent = '→ BBE: ' + calcBBEDateString(map[recipe]);
+    var savedDays = recipe && map[recipe] !== undefined && !isNaN(map[recipe]) ? map[recipe] : '';
+    var bbePreview = savedDays !== '' ? calcBBEDateSlash(savedDays) : '';
+
+    var bar = document.createElement('div');
+    bar.id = 'recipeBbeLockBar';
+    bar.style.cssText =
+      'margin-top: 10px; padding: 8px 12px; border: 1px solid #d6d3d1; border-radius: 10px; background: #fafaf9; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: #292524;';
+
+    if (!isEditingShelfLife) {
+      var text = document.createElement('span');
+      text.innerHTML =
+        savedDays !== ''
+          ? '🔒 <strong>BBE Shelf Life:</strong> ' + savedDays + ' days (→ ' + bbePreview + ')'
+          : '🔒 <strong>BBE Shelf Life:</strong> Not set for this recipe';
+      bar.appendChild(text);
+
+      var editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.textContent = savedDays !== '' ? 'Edit Shelf Life' : 'Set Shelf Life';
+      editBtn.style.cssText =
+        'margin-left: auto; padding: 4px 10px; border: 1px solid #a8a29e; border-radius: 6px; background: #fff; font-weight: 600; font-size: 12px; cursor: pointer;';
+      editBtn.addEventListener('click', function () {
+        isEditingShelfLife = true;
+        renderRecipeShelfLifeBadge();
+      });
+      bar.appendChild(editBtn);
     } else {
-      input.value = '';
-      preview.textContent = recipe ? '(No shelf life set for ' + recipe + ')' : '';
+      var lbl = document.createElement('span');
+      lbl.innerHTML = '<strong>BBE Shelf Life (days):</strong>';
+      bar.appendChild(lbl);
+
+      var inp = document.createElement('input');
+      inp.type = 'number';
+      inp.min = '0';
+      inp.max = '365';
+      inp.value = savedDays;
+      inp.placeholder = 'e.g. 14';
+      inp.style.cssText =
+        'width: 80px; padding: 4px 8px; border: 1px solid #78716c; border-radius: 6px; background: #fff;';
+      bar.appendChild(inp);
+
+      var saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.textContent = 'Save & Lock';
+      saveBtn.style.cssText =
+        'padding: 4px 10px; border: none; border-radius: 6px; background: #b45309; color: #fff; font-weight: 600; font-size: 12px; cursor: pointer;';
+      saveBtn.addEventListener('click', function () {
+        var r = getSelectedRecipeName();
+        if (r) {
+          var m = loadShelfLives();
+          var raw = inp.value.trim();
+          if (raw === '') {
+            delete m[r];
+          } else {
+            m[r] = parseInt(raw, 10);
+          }
+          saveShelfLives(m);
+        }
+        isEditingShelfLife = false;
+        renderRecipeShelfLifeBadge();
+        applyBBEFields();
+      });
+      bar.appendChild(saveBtn);
+
+      var cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.style.cssText =
+        'padding: 4px 10px; border: 1px solid #d6d3d1; border-radius: 6px; background: #fff; font-size: 12px; cursor: pointer;';
+      cancelBtn.addEventListener('click', function () {
+        isEditingShelfLife = false;
+        renderRecipeShelfLifeBadge();
+      });
+      bar.appendChild(cancelBtn);
     }
+
+    anchor.parentNode.insertBefore(bar, anchor.nextSibling);
   }
 
-  function injectBBEIntoLabelPreview() {
+  function applyBBEFields() {
     var recipe = getSelectedRecipeName();
     var map = loadShelfLives();
     var days = recipe ? map[recipe] : undefined;
-    if (days === undefined) return;
+    if (days === undefined || isNaN(days)) return;
 
-    var bbeText = 'BBE: ' + calcBBEDateString(days);
-    // Avoid duplicates
-    var existing = document.getElementById('autoBbeLabelLine');
-    if (existing) {
-      existing.textContent = bbeText;
-      return;
+    var bbeDate = calcBBEDateSlash(days);
+    if (!bbeDate) return;
+
+    var bbInput = findBestBeforeInput();
+    if (bbInput) {
+      var current = (bbInput.value || '').trim();
+      var batchPart = '';
+      var match = current.match(/•\s*Batch\s*#?\S*/i);
+      if (match) batchPart = ' ' + match[0];
+      var nextVal = 'Best Before: ' + bbeDate + batchPart;
+      if (current !== nextVal) {
+        setNativeValue(bbInput, nextVal);
+      }
     }
 
-    // Look for common label modal / container IDs or classes
-    var labelBox =
-      document.querySelector('#ppdsLabelPreview') ||
-      document.querySelector('#labelPreview') ||
-      document.querySelector('.ppds-label') ||
-      document.querySelector('[id*="label" i][id*="preview" i]');
+    var area = findLabelTextarea();
+    if (area && area.value && !/best\s*before|bbe\s*:/i.test(area.value)) {
+      setNativeValue(area, area.value.trim() + '\nBest Before: ' + bbeDate);
+    }
 
-    if (!labelBox) return;
-
-    var line = document.createElement('div');
-    line.id = 'autoBbeLabelLine';
-    line.textContent = bbeText;
-    line.style.cssText = 'font-weight: 800; font-size: 11pt; margin-top: 4px; color: #000;';
-    labelBox.appendChild(line);
+    var nodes = document.querySelectorAll('div, p, span');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.children.length === 0 && /Best Before\s*\/\s*Batch:\s*—/i.test(el.textContent || '')) {
+        el.textContent = 'Best Before / Batch: ' + bbeDate;
+      }
+    }
   }
 
   document.addEventListener('change', function () {
-    setTimeout(refreshInputForCurrentRecipe, 50);
+    isEditingShelfLife = false;
+    setTimeout(function () {
+      renderRecipeShelfLifeBadge();
+      applyBBEFields();
+    }, 80);
   });
 
   document.addEventListener('click', function (e) {
     var btn = e.target && e.target.closest ? e.target.closest('button') : null;
-    if (btn && /auto\s*generate\s*label/i.test(btn.textContent || '')) {
-      setTimeout(injectBBEIntoLabelPreview, 150);
-    } else {
-      setTimeout(ensureShelfLifeControl, 150);
+    if (!btn) return;
+    if (/auto[\s-]*generate/i.test(btn.textContent || '')) {
+      setTimeout(applyBBEFields, 180);
+    } else if (/recipes/i.test(btn.textContent || '')) {
+      setTimeout(renderRecipeShelfLifeBadge, 150);
     }
   });
 
-  // Initial check after load
-  setTimeout(ensureShelfLifeControl, 600);
+  setTimeout(function () {
+    renderRecipeShelfLifeBadge();
+  }, 600);
 })();
