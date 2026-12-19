@@ -171,4 +171,3 @@
   // Initial check after load
   setTimeout(ensureShelfLifeControl, 600);
 })();
-})();
