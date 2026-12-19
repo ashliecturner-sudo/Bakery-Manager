@@ -214,13 +214,14 @@
     }
   }
 
-  document.addEventListener('change', function () {
+  document.addEventListener('change', function (e) {
+  if (e.target && e.target.tagName === 'SELECT') {
     isEditingShelfLife = false;
     setTimeout(function () {
       renderRecipeShelfLifeBadge();
-      applyBBEFields();
     }, 80);
-  });
+  }
+});
 
   document.addEventListener('click', function (e) {
     var btn = e.target && e.target.closest ? e.target.closest('button') : null;
