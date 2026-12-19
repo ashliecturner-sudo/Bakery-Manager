@@ -2355,6 +2355,10 @@
             <label for="newRecDefaultBakeItems" class="block font-bold text-stone-700 mb-1">Default Bake Items / Slices</label>
             <input type="number" step="1" min="1" id="newRecDefaultBakeItems" value="16" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500">
           </div>
+          <div>
+          <label for="newRecShelfLife" class="block font-bold text-stone-700 mb-1">Shelf Life / BBE (days)</label>
+          <input type="number" step="1" min="0" max="365" id="newRecShelfLife" placeholder="e.g. 14" class="w-full border border-stone-300 rounded-lg p-2" />
+        </div>
         </div>
 
         <!-- COSTING PARAMETERS (MATCHING BROWNIE) -->
@@ -4942,6 +4946,7 @@ function initSelectors() {
       document.getElementById('newRecOven').value = data.ovenTemp || '160°C Fan';
       document.getElementById('newRecTime').value = data.bakeTime || '20-30 mins';
       document.getElementById('newRecDefaultBakeItems').value = (data.tins && data.tins[0] && data.tins[0].slicesPerBake) || 9;
+      document.getElementById('newRecShelfLife').value = (data.shelfLifeDays !== undefined && data.shelfLifeDays !== null) ? data.shelfLifeDays : '';
       document.getElementById('newRecRate').value = (data.ratePerHour || 12).toFixed(2);
       document.getElementById('newRecHours').value = data.hours || 1.5;
       document.getElementById('newRecOverheads').value = (data.overheads || 2.5).toFixed(2);
@@ -4954,7 +4959,7 @@ function initSelectors() {
       if (Array.isArray(data.tins) && data.tins.length > 0) {
         data.tins.forEach(t => {
           addNewRecipeTinBlock(t.name, t.slicesPerBake || 9, t.ingredientsText || '', t.bakeTime || data.bakeTime);
-        });
+        })
       } else {
         addNewRecipeTinBlock('Standard Batch', 9, data.ingredientsText || '', data.bakeTime);
       }
@@ -4980,6 +4985,8 @@ function initSelectors() {
       const ovenTemp = document.getElementById('newRecOven').value.trim() || '160°C Fan';
       const bakeTime = document.getElementById('newRecTime').value.trim() || '20-30 mins';
       const defaultBakeItems = Math.max(1, parseInt(document.getElementById('newRecDefaultBakeItems').value) || 16);
+      const shelfLifeRaw = (document.getElementById('newRecShelfLife')?.value || '').trim();
+const const shelfLifeDays = shelfLifeRaw === '' ? '' : parseInt(shelfLifeRaw, 10);
       const ratePerHour = Math.max(0, parseFloat(document.getElementById('newRecRate').value) || 0);
       const hours = Math.max(0, parseFloat(document.getElementById('newRecHours').value) || 0);
       const overheads = Math.max(0, parseFloat(document.getElementById('newRecOverheads').value) || 0);
@@ -5065,6 +5072,7 @@ function initSelectors() {
         name,
         ovenTemp,
         bakeTime,
+        shelfLifeDays,
         ratePerHour,
         hours,
         overheads,
@@ -6890,9 +6898,18 @@ function refreshNatashaLabelPreview(recArg) {
       const emptyEl = document.getElementById('previewLabelEmptyState');
 
       if (sizeTag) sizeTag.textContent = sizeText;
+     
       const cleanBb = sanitizeBestBeforeValue(lbl && lbl.bestBefore);
       if (bbEl) bbEl.textContent = cleanBb ? `Best Before / Batch: ${cleanBb}` : 'Best Before / Batch: —';
-
+if (rec && rec.shelfLifeDays !== undefined && rec.shelfLifeDays !== '' && !isNaN(rec.shelfLifeDays)) {
+    const d = new Date();
+    d.setDate(d.getDate() + parseInt(rec.shelfLifeDays, 10));
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    const autoBbe = `Best Before: ${dd}/${mm}/${yyyy}`;
+    if (bbEl) bbEl.textContent = `Best Before / Batch: ${autoBbe}`;
+  }
       if (genTa && document.activeElement !== genTa) {
         genTa.value = lbl.generatedText || '';
       }
@@ -6900,6 +6917,7 @@ function refreshNatashaLabelPreview(recArg) {
       const scopeIngs = getRecipeAllIngredientsForScope(rec, flav);
       const specCheck = computeSupplierSpecAllergensForIngredients(scopeIngs);
       if (missingBox) {
+        
         if (specCheck.missingSpecItems.length > 0) {
           missingBox.classList.remove('hidden');
           missingBox.innerHTML = `<span class="font-extrabold">⚠️ Missing Stock Label Spec (${specCheck.missingSpecItems.length}):</span> ${escHtml(specCheck.missingSpecItems.join(', '))} — add its packaging ingredients in <strong>All Raw Stock → Manage → Edit</strong>.`;
