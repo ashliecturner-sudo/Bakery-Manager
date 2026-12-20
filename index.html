@@ -6077,36 +6077,56 @@ function setRecipeAllergen(allergenName, status) {
       const flav = getActiveRecipeFlavour(rec);
       const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
 const state = Object.assign({}, (rec && rec.allergens) || {}, (flav && flav.allergens) || {});
- if (typeof detectAllergensFromLabelText === 'function' && rec) {
-  const tin = (Array.isArray(rec.tinSizes) && typeof activeTinIdx !== 'undefined' && rec.tinSizes[activeTinIdx])
-      ? rec.tinSizes[activeTinIdx]
-      : (Array.isArray(rec.tinSizes) ? rec.tinSizes[0] : null);
-    const ingItems = []
-      .concat((tin && Array.isArray(tin.ingredients)) ? tin.ingredients : [])
-      .concat(rec.ingredients || [])
-      .concat((flav && flav.ingredients) || [])
-      .concat((flav && flav.inclusions) || []);
-   const stockList = (typeof rawStock !== 'undefined' && Array.isArray(rawStock))
-     ? rawStock
-     : ((typeof ingredients !== 'undefined' && Array.isArray(ingredients)) ? ingredients : []);
-   const scanText = ingItems.map(item => {
-     const name = (item && (item.name || item.ingredient || item.label)) || '';
-     const match = stockList.find(s => s && (
-       (item.id && String(s.id) === String(item.id)) ||
-       (name && String(s.name || '').toLowerCase() === String(name).toLowerCase())
-     ));
-     return [
-       name,
-       item && (item.labelSpec || item.ingredientsText || item.declaration || ''),
-       match && (match.labelSpec || match.ingredientsText || match.declaration || match.fullIngredients || match.allergens || '')
-     ].join(' ');
-   }).join(' ');
-   if (scanText.trim()) {
-     detectAllergensFromLabelText(scanText).forEach(a => {
-       if (!state[a] || state[a] === 'none') state[a] = 'contains';
-     });
-   }
- }      const grid = document.getElementById('recipeAllergenGrid');
+ if (rec) {
+      const tin = (Array.isArray(rec.tinSizes) && typeof activeTinIdx !== 'undefined' && rec.tinSizes[activeTinIdx])
+        ? rec.tinSizes[activeTinIdx]
+        : (Array.isArray(rec.tinSizes) ? rec.tinSizes[0] : null);
+      const ingItems = []
+        .concat((tin && Array.isArray(tin.ingredients)) ? tin.ingredients : [])
+        .concat(rec.ingredients || [])
+        .concat((flav && flav.ingredients) || [])
+        .concat((flav && flav.inclusions) || []);
+      const stockList = (typeof rawStock !== 'undefined' && Array.isArray(rawStock))
+        ? rawStock
+        : ((typeof ingredients !== 'undefined' && Array.isArray(ingredients)) ? ingredients : []);
+      const scanText = ingItems.map(item => {
+        const name = (item && (item.name || item.ingredient || item.label)) || '';
+        const match = stockList.find(s => s && (
+          (item.id && String(s.id) === String(item.id)) ||
+          (name && String(s.name || '').toLowerCase() === String(name).toLowerCase())
+        ));
+        return [
+          name,
+          item && (item.labelSpec || item.ingredientsText || item.declaration || ''),
+          match && (match.labelSpec || match.ingredientsText || match.declaration || match.fullIngredients || match.allergens || '')
+        ].join(' ');
+      }).join(' ').toLowerCase();
+
+      const rules = {
+        'Celery': /\b(celery|celeriac)\b/,
+        'Cereals containing gluten': /\b(wheat|barley|rye|oat|oats|spelt|kamut|gluten|flour)\b/,
+        'Crustaceans': /\b(prawn|prawns|shrimp|crab|lobster|crayfish|crustacean)\b/,
+        'Eggs': /\b(egg|eggs|albumen|albumin|mayonnaise)\b/,
+        'Fish': /\b(fish|cod|salmon|tuna|anchov|gelatine)\b/,
+        'Lupin': /\b(lupin)\b/,
+        'Milk': /\b(milk|butter|cream|cheese|whey|casein|lactose|yoghurt|yogurt|buttermilk)\b/,
+        'Molluscs': /\b(mollusc|mussel|oyster|squid|octopus|scallop)\b/,
+        'Mustard': /\b(mustard)\b/,
+        'Peanuts': /\b(peanut|peanuts|groundnut)\b/,
+        'Sesame': /\b(sesame|tahini)\b/,
+        'Soya': /\b(soya|soy|lecithin|lecithins|tofu|edamame)\b/,
+        'Sulphur dioxide / sulphites': /\b(sulphite|sulphites|sulfite|sulfites|sulphur dioxide)\b/,
+        'Tree nuts': /\b(almond|hazelnut|walnut|cashew|pecan|brazil nut|pistachio|macadamia|praline|marzipan)\b/
+      };
+
+      Object.keys(rules).forEach(allName => {
+        if (rules[allName].test(scanText) && (!state[allName] || state[allName] === 'no' || state[allName] === 'none')) {
+          state[allName] = 'contains';
+        }
+      });
+    }
+   
+       const grid = document.getElementById('recipeAllergenGrid');
       const badges = document.getElementById('recipeAllergenSummaryBadges');
       const scopeBadge = document.getElementById('allergenFlavourScopeBadge');
       const copyBtn = document.getElementById('copyBaseAllergensBtn');
