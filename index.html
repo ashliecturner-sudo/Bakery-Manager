@@ -6064,8 +6064,33 @@ if (methodPanelEl) {
     function renderRecipeAllergensAndLabel(rec) {
       const flav = getActiveRecipeFlavour(rec);
       const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
-      const state = (flav && flav.allergens) || (rec && rec.allergens) || {};
-      const grid = document.getElementById('recipeAllergenGrid');
+const state = Object.assign({}, (rec && rec.allergens) || {}, (flav && flav.allergens) || {});
+ if (typeof detectAllergensFromLabelText === 'function' && rec) {
+   const ingItems = []
+     .concat(rec.ingredients || [])
+     .concat((flav && flav.ingredients) || [])
+     .concat((flav && flav.inclusions) || []);
+   const stockList = (typeof rawStock !== 'undefined' && Array.isArray(rawStock))
+     ? rawStock
+     : ((typeof ingredients !== 'undefined' && Array.isArray(ingredients)) ? ingredients : []);
+   const scanText = ingItems.map(item => {
+     const name = (item && (item.name || item.ingredient || item.label)) || '';
+     const match = stockList.find(s => s && (
+       (item.id && String(s.id) === String(item.id)) ||
+       (name && String(s.name || '').toLowerCase() === String(name).toLowerCase())
+     ));
+     return [
+       name,
+       item && (item.labelSpec || item.ingredientsText || item.declaration || ''),
+       match && (match.labelSpec || match.ingredientsText || match.declaration || match.fullIngredients || match.allergens || '')
+     ].join(' ');
+   }).join(' ');
+   if (scanText.trim()) {
+     detectAllergensFromLabelText(scanText).forEach(a => {
+       if (!state[a] || state[a] === 'none') state[a] = 'contains';
+     });
+   }
+ }      const grid = document.getElementById('recipeAllergenGrid');
       const badges = document.getElementById('recipeAllergenSummaryBadges');
       const scopeBadge = document.getElementById('allergenFlavourScopeBadge');
       const copyBtn = document.getElementById('copyBaseAllergensBtn');
