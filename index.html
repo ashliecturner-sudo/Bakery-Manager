@@ -4503,7 +4503,23 @@ function initSelectors() {
       }
       if (formulaPanel) formulaPanel.classList.toggle('hidden', subtab !== 'formula');
       if (methodPanel) methodPanel.classList.toggle('hidden', subtab !== 'method');
-
+if (subtab === 'method') {
+    const rec = (typeof getActiveRecipe === 'function')
+      ? getActiveRecipe()
+      : (Array.isArray(recipes) && recipes.find(r => r.id === (document.getElementById('recipeSelect')?.value)));
+    const methodBadge = document.getElementById('methodShelfLifeBadge');
+    const methodVal = document.getElementById('methodShelfLifeValue');
+    if (methodBadge && methodVal) {
+      if (rec && rec.shelfLifeDays !== undefined && rec.shelfLifeDays !== '' && !isNaN(rec.shelfLifeDays)) {
+        const days = parseInt(rec.shelfLifeDays, 10);
+        methodVal.textContent = `${days} day${days === 1 ? '' : 's'}`;
+      } else {
+        methodVal.textContent = 'Not set';
+      }
+      methodBadge.classList.remove('hidden');
+    }
+  }
+      
       [
         [btnFormula, subtab === 'formula'],
         [btnMethod, subtab === 'method'],
@@ -5108,8 +5124,20 @@ function initSelectors() {
       if (window._editingRecipeId) {
     const idx = recipes.findIndex(r => r.id === window._editingRecipeId);
     if (idx !== -1) {
+      const existing = recipes[idx];
       newRec.id = window._editingRecipeId;
-      recipes[idx] = { ...recipes[idx], ...newRec };
+      recipes[idx] = {
+        ...existing,
+        ...newRec,
+        tinSizes: (newRec.tinSizes && newRec.tinSizes.some(t => t.ingredients && t.ingredients.length > 0))
+          ? newRec.tinSizes
+          : existing.tinSizes,
+        flavours: (newRec.flavours && newRec.flavours.length > 0) ? newRec.flavours : existing.flavours,
+        steps: (newRec.steps && newRec.steps.length > 0 && newRec.steps[0] !== 'Bake according to oven temperature and time.')
+          ? newRec.steps
+          : existing.steps,
+        bakingNotes: newRec.bakingNotes || existing.bakingNotes
+      };
     } else {
       recipes.push(newRec);
     }
