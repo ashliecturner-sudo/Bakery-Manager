@@ -4518,6 +4518,20 @@ if (subtab === 'method') {
       }
       methodBadge.classList.remove('hidden');
     }
+  const methodPanelEl = document.getElementById('recipe-subtab-method');
+if (methodPanelEl) {
+  methodPanelEl.querySelectorAll('textarea, input[type="text"], input[type="number"]').forEach(el => {
+    if (el.id === 'methodShelfLifeValue') return;
+    el.readOnly = true;
+    el.classList.add('bg-stone-100', 'cursor-default');
+  });
+  methodPanelEl.querySelectorAll('button').forEach(btn => {
+    const txt = (btn.textContent || '').toLowerCase();
+    if (txt.includes('save') || txt.includes('reset') || txt.includes('clear')) {
+      btn.classList.add('hidden');
+    }
+  });
+}
   }
       
       [
