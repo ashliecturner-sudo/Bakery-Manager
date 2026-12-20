@@ -6310,7 +6310,9 @@ if (sizeSel) {
           warnBox.innerHTML = '';
         }
       }
-
+lbl.bestBefore = '';
+  const bbInp = document.getElementById('natashaBatchBestBeforeInput');
+  if (bbInp) bbInp.value = '';
       refreshNatashaLabelPreview(rec);
       if (typeof syncToFirebase === 'function') syncToFirebase();
       if (showToast) {
