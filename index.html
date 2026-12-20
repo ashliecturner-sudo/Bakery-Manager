@@ -4262,16 +4262,18 @@ function initSelectors() {
       'exportEhoMonthCSV','exportEhoYearCSV','selectAllMatrixRecipes','printSelectedMarketAllergenSheet'
     ];
 function openNewItemModal() {
-  const modal = document.getElementById('newIngredientModal');
+  const modal = document.getElementById('newIngModal');
   if (!modal) return;
   const form = document.getElementById('newIngredientForm');
   if (form) form.reset();
   modal.classList.remove('hidden');
+  modal.classList.add('flex');
 }
 
 function closeNewItemModal() {
-  const modal = document.getElementById('newIngredientModal');
+  const modal = document.getElementById('newIngModal');
   if (modal) modal.classList.add('hidden');
+  modal.classList.remove('flex');
 }
 
 function saveNewIngredientFromModal(e) {
