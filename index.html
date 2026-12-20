@@ -4310,6 +4310,24 @@ function saveNewIngredientFromModal(e) {
 
   closeNewItemModal();
 }
+    function toTitleCaseIngredient(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\b([a-z])/g, (_, ch) => ch.toUpperCase());
+}
+
+function formatIngredientInputCasing(input) {
+  if (!input) return;
+  const start = input.selectionStart;
+  const end = input.selectionEnd;
+  const formatted = input.value.replace(/\b([a-z])/g, (_, ch) => ch.toUpperCase());
+  if (formatted !== input.value) {
+    input.value = formatted;
+    if (typeof start === 'number' && typeof end === 'number') {
+      input.setSelectionRange(start, end);
+    }
+  }
     function openEditActiveRecipeModal() {
   const id = (typeof currentRecipeId !== 'undefined' && currentRecipeId)
     || (typeof selectedRecipeId !== 'undefined' && selectedRecipeId)
@@ -7873,52 +7891,6 @@ if (rec && rec.shelfLifeDays !== undefined && rec.shelfLifeDays !== '' && !isNaN
 <script src="js/accounts.js" defer></script>
 <script src="js/invoicing.js" defer></script>
 <script src="js/eho.js" defer></script>
-  function openNewItemModal() {
-  const modal = document.getElementById('newIngredientModal');
-  if (!modal) return;
-  const form = document.getElementById('newIngredientForm');
-  if (form) form.reset();
-  modal.classList.remove('hidden');
-}
 
-function closeNewItemModal() {
-  const modal = document.getElementById('newIngredientModal');
-  if (modal) modal.classList.add('hidden');
-}
-
-function saveNewIngredientFromModal(e) {
-  e.preventDefault();
-  const name = (document.getElementById('niName')?.value || '').trim();
-  if (!name) return;
-
-  const list = Array.isArray(window.inventory)
-    ? window.inventory
-    : (typeof inventory !== 'undefined' ? inventory : null);
-
-  if (Array.isArray(list)) {
-    const rawBases = (document.getElementById('niBaseIngredients')?.value || '').trim();
-    const baseIngredients = rawBases
-      ? rawBases.split(',').map(s => s.trim()).filter(Boolean)
-      : [];
-
-    list.push({
-      name,
-      category: (document.getElementById('niCategory')?.value || 'Other').trim(),
-      unit: document.getElementById('niUnit')?.value || 'g',
-      stock: Number(document.getElementById('niStock')?.value || 0),
-      packPrice: Number(document.getElementById('niPackPrice')?.value || 0),
-      packSize: Number(document.getElementById('niPackSize')?.value || 100) || 100,
-      threshold: Number(document.getElementById('niThreshold')?.value || 0),
-      supplier: (document.getElementById('niSupplier')?.value || '').trim(),
-      manufacturer: (document.getElementById('niManufacturer')?.value || '').trim(),
-      baseIngredients
-    });
-
-    if (typeof saveData === 'function') saveData();
-    if (typeof renderInventory === 'function') renderInventory();
-  }
-
-  closeNewItemModal();
-}
 </body>
 </html>
