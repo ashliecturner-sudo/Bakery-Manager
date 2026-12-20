@@ -258,7 +258,10 @@
 
         <!-- SUB-TAB B: DEDICATED PRODUCTION METHOD, BAKING NOTES, ALLERGENS & LABELS -->
         <div id="recipe-subtab-method" class="hidden p-6 space-y-6">
-
+<div id="methodShelfLifeBadge" class="hidden inline-flex items-center gap-2 bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold px-3 py-2 rounded-xl">
+  <span>Shelf Life / BBE:</span>
+  <span id="methodShelfLifeValue">—</span>
+</div>
           <!-- 1. FLAVOUR & TIN TARGET INDICATOR + READ ALOUD -->
           <div class="flex flex-wrap justify-between items-center gap-3 bg-stone-50 border border-stone-200 rounded-xl p-4">
             <div>
@@ -4277,6 +4280,7 @@ function initSelectors() {
     if (titleTxt) rec = recipes.find(r => (r.name || '').trim().toLowerCase() === titleTxt);
   }
   if (!rec) return alert('Please select a recipe first.');
+     window._editingRecipeId = rec.id; 
   openRecipeEditModalWithData(rec);
 }
     // --- BAKED STOCK FILTER & MANAGE MODAL ---
@@ -5101,7 +5105,18 @@ function initSelectors() {
         steps: steps.length > 0 ? steps : ['Bake according to oven temperature and time.']
       };
 
+      if (window._editingRecipeId) {
+    const idx = recipes.findIndex(r => r.id === window._editingRecipeId);
+    if (idx !== -1) {
+      newRec.id = window._editingRecipeId;
+      recipes[idx] = { ...recipes[idx], ...newRec };
+    } else {
       recipes.push(newRec);
+    }
+    window._editingRecipeId = null;
+  } else {
+    recipes.push(newRec);
+  }
       activeTinIdx = 0;
       initSelectors();
       const rSelEl = document.getElementById('recipeSelect');
@@ -6925,6 +6940,18 @@ if (rec && rec.shelfLifeDays !== undefined && rec.shelfLifeDays !== '' && !isNaN
     const yyyy = d.getFullYear();
     const autoBbe = `Best Before: ${dd}/${mm}/${yyyy}`;
     if (bbEl) bbEl.textContent = `Best Before / Batch: ${autoBbe}`;
+  }
+      const methodBadge = document.getElementById('methodShelfLifeBadge');
+  const methodVal = document.getElementById('methodShelfLifeValue');
+  if (methodBadge && methodVal) {
+    if (rec && rec.shelfLifeDays !== undefined && rec.shelfLifeDays !== '' && !isNaN(rec.shelfLifeDays)) {
+      const days = parseInt(rec.shelfLifeDays, 10);
+      methodVal.textContent = `${days} day${days === 1 ? '' : 's'}`;
+      methodBadge.classList.remove('hidden');
+    } else {
+      methodVal.textContent = 'Not set';
+      methodBadge.classList.remove('hidden');
+    }
   }
       if (genTa && document.activeElement !== genTa) {
         genTa.value = lbl.generatedText || '';
