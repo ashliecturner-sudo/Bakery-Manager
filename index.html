@@ -4255,13 +4255,35 @@ function initSelectors() {
     const _noopNames = [
       'closeNewItemModal','closeNewBakedModal','closeBakedStockManageModal','closeIngredientRecipesModal',
       'closeAddFlavourModal','closePasteModal','cancelDeleteIngredientAmendFlow','skipIngredientRenameFollowUp',
-      'closeCustomExportMenu','openNewItemModal','openNewBakedModal','openEditActiveRecipeModal',
+      'closeCustomExportMenu','openNewBakedModal','openEditActiveRecipeModal',
       'addNewFlavourPrompt','openAddDeliveryZonePrompt','saveQuickCustomerFromInvoice','addInvoiceLineItem',
       'resetInvoiceNumberToNext','toggleQuickAddCustomerBox','saveNewInvoice','previewAndPrintDraftInvoice',
       'saveNewPreorder','renderPreorderForecast','addCustomerFromManager','addEhoTempRow','addEhoCleaningRow',
       'exportEhoMonthCSV','exportEhoYearCSV','selectAllMatrixRecipes','printSelectedMarketAllergenSheet'
     ];
-
+function openNewItemModal() {
+    const modal = document.getElementById('newItemModal') || document.getElementById('addIngredientModal');
+    if (modal) {
+      modal.classList.remove('hidden');
+      return;
+    }
+    const name = prompt('New ingredient name:');
+    if (!name || !name.trim()) return;
+    const list = Array.isArray(window.inventory) ? window.inventory : (typeof inventory !== 'undefined' ? inventory : null);
+    if (Array.isArray(list)) {
+      list.push({
+        name: name.trim(),
+        category: 'Other',
+        stock: 0,
+        unit: 'g',
+        packPrice: 0,
+        packSize: 100,
+        threshold: 0
+      });
+      if (typeof saveData === 'function') saveData();
+      if (typeof renderInventory === 'function') renderInventory();
+    }
+  }
     function openEditActiveRecipeModal() {
   const id = (typeof currentRecipeId !== 'undefined' && currentRecipeId)
     || (typeof selectedRecipeId !== 'undefined' && selectedRecipeId)
