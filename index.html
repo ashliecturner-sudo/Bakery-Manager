@@ -6121,7 +6121,7 @@ const lbl = (typeof getActiveNatashaLabelObj === 'function') ? getActiveNatashaL
       };
 
       Object.keys(rules).forEach(allName => {
-        if (rules[allName].test(fullscanText) && (!state[allName] || state[allName] === 'no' || state[allName] === 'none')) {
+        if (rules[allName].test(fullScanText) && (!state[allName] || state[allName] === 'no' || state[allName] === 'none')) {
           state[allName] = 'contains';
         }
       });
