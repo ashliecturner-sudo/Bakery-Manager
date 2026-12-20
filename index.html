@@ -304,10 +304,7 @@
             </div>
 
             <div class="bg-stone-50 border border-stone-200 rounded-2xl p-4 space-y-2">
-              <div class="flex flex-wrap justify-between items-center gap-2">
-                <label for="recipeMethodStepsInput" class="text-sm font-bold text-stone-900">✏️ Edit Method Steps (Bullet Points)</label>
-                <span class="text-[11px] text-amber-800 font-semibold">Press Enter for next bullet • Auto-saves to Firebase</span>
-              </div>
+              
               <textarea id="recipeMethodStepsInput" rows="6" onkeydown="handleMethodTextareaKeyDown(event)" oninput="updateActiveScopeMethodSteps()" class="w-full border border-stone-300 rounded-xl p-3 text-sm bg-white text-stone-800 outline-none focus:ring-2 focus:ring-amber-500" placeholder="• Step 1...&#10;• Step 2..."></textarea>
             </div>
           </div>
@@ -316,7 +313,7 @@
           <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2">
             <div class="flex justify-between items-center">
               <label for="recipeBakingNotesInput" class="text-sm font-bold text-stone-900">📝 Baking &amp; Tin Notes</label>
-              <span class="text-[11px] text-amber-800 font-semibold">Auto-saves to Firebase</span>
+             <span class="text-[11px] text-stone-500 font-semibold">Edit in Edit Recipe</span>
             </div>
            <div id="recipeBakingNotesDisplay" class="w-full rounded-xl p-3 text-sm bg-white/60 text-stone-800 whitespace-pre-wrap"></div>
 <textarea id="recipeBakingNotesInput" class="hidden" readonly></textarea>
