@@ -4519,6 +4519,9 @@ if (subtab === 'method') {
       }
       methodBadge.classList.remove('hidden');
     }
+  if (rec && typeof renderRecipeAllergensAndLabel === 'function') {
+      renderRecipeAllergensAndLabel(rec);
+    }
   const methodPanelEl = document.getElementById('recipe-subtab-method');
 if (methodPanelEl) {
   methodPanelEl.querySelectorAll('textarea, input[type="text"], input[type="number"]').forEach(el => {
