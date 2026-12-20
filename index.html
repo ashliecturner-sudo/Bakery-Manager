@@ -6310,9 +6310,18 @@ if (sizeSel) {
           warnBox.innerHTML = '';
         }
       }
-lbl.bestBefore = '';
+if (rec.shelfLifeDays !== undefined && rec.shelfLifeDays !== '' && !isNaN(rec.shelfLifeDays)) {
+    const d = new Date();
+    d.setDate(d.getDate() + parseInt(rec.shelfLifeDays, 10));
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    lbl.bestBefore = `Best Before: ${dd}/${mm}/${yyyy}`;
+  } else {
+    lbl.bestBefore = '';
+  }
   const bbInp = document.getElementById('natashaBatchBestBeforeInput');
-  if (bbInp) bbInp.value = '';
+  if (bbInp) bbInp.value = lbl.bestBefore;
       refreshNatashaLabelPreview(rec);
       if (typeof syncToFirebase === 'function') syncToFirebase();
       if (showToast) {
