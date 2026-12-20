@@ -6101,7 +6101,8 @@ const state = Object.assign({}, (rec && rec.allergens) || {}, (flav && flav.alle
           match && (match.labelSpec || match.ingredientsText || match.declaration || match.fullIngredients || match.allergens || '')
         ].join(' ');
       }).join(' ').toLowerCase();
-
+const lbl = (typeof getActiveNatashaLabelObj === 'function') ? getActiveNatashaLabelObj(rec, false) : null;
+   const fullScanText = (scanText + ' ' + ((lbl && lbl.generatedText) || '') + ' ' + ((lbl && lbl.ingredientsText) || '')).toLowerCase();
       const rules = {
         'Celery': /\b(celery|celeriac)\b/,
         'Cereals containing gluten': /\b(wheat|barley|rye|oat|oats|spelt|kamut|gluten|flour)\b/,
@@ -6120,7 +6121,7 @@ const state = Object.assign({}, (rec && rec.allergens) || {}, (flav && flav.alle
       };
 
       Object.keys(rules).forEach(allName => {
-        if (rules[allName].test(scanText) && (!state[allName] || state[allName] === 'no' || state[allName] === 'none')) {
+        if (rules[allName].test(fullscanText) && (!state[allName] || state[allName] === 'no' || state[allName] === 'none')) {
           state[allName] = 'contains';
         }
       });
