@@ -6078,10 +6078,10 @@ if (methodPanelEl) {
         copyBtn.classList.toggle('hidden', isBase);
       }
 
-      if (!grid || !badges) return;
+      if (!grid) return;
 
       grid.innerHTML = '';
-      badges.innerHTML = '';
+      if (badges) badges.innerHTML = '';
 
       const presentList = [];
       const mayContainList = [];
