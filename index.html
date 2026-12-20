@@ -318,7 +318,8 @@
               <label for="recipeBakingNotesInput" class="text-sm font-bold text-stone-900">📝 Baking &amp; Tin Notes</label>
               <span class="text-[11px] text-amber-800 font-semibold">Auto-saves to Firebase</span>
             </div>
-            <textarea id="recipeBakingNotesInput" rows="4" oninput="updateActiveScopeBakingNotes()" class="w-full border border-amber-300 rounded-xl p-3 text-sm bg-white text-stone-800 outline-none focus:ring-2 focus:ring-amber-500" placeholder="Add specific tin prep tips, cooling instructions, or shelf-life reminders..."></textarea>
+           <div id="recipeBakingNotesDisplay" class="w-full rounded-xl p-3 text-sm bg-white/60 text-stone-800 whitespace-pre-wrap"></div>
+<textarea id="recipeBakingNotesInput" class="hidden" readonly></textarea>
           </div>
 
           <!-- 5. ALLERGEN TRACKING (14 UK ALLERGENS) - NOW UNDERNEATH METHOD & NOTES -->
