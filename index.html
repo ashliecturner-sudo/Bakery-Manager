@@ -6064,8 +6064,7 @@ if (methodPanelEl) {
     function renderRecipeAllergensAndLabel(rec) {
       const flav = getActiveRecipeFlavour(rec);
       const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
-      const state = getFlavourAllergenState(rec, flav);
-
+      const state = (flav && flav.allergens) || (rec && rec.allergens) || {};
       const grid = document.getElementById('recipeAllergenGrid');
       const badges = document.getElementById('recipeAllergenSummaryBadges');
       const scopeBadge = document.getElementById('allergenFlavourScopeBadge');
