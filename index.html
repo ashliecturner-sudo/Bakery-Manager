@@ -6189,12 +6189,15 @@ const lbl = (typeof getActiveNatashaLabelObj === 'function') ? getActiveNatashaL
 
       const sizes = getAvailableLabelSizes();
       const activeLbl = getActiveNatashaLabelObj(rec, false);
-      const chosenSize = sizes.includes(activeLbl.munbynSize) ? activeLbl.munbynSize : sizes[0];
-
-      const sizeSel = document.getElementById('munbynLabelSizeSelect');
-      if (sizeSel) {
-sizeSel.innerHTML = sizes.map(sz => `<option value="${String(sz || '').replace(/"/g, '&quot;')}">${String(sz || '')}</option>`).join('');      }
-
+      const chosenKey = (activeLbl && (activeLbl.sizeKey || activeLbl.munbynSize)) || (sizes[0] && (sizes[0].key || sizes[0]));
+const sizeSel = document.getElementById('munbynLabelSizeSelect');
+if (sizeSel) {
+  sizeSel.innerHTML = sizes.map(s => {
+    const k = typeof s === 'object' ? s.key : s;
+    const lblText = typeof s === 'object' ? s.label : s;
+    return `<option value="${escHtml(k)}" ${String(k) === String(chosenKey) ? 'selected' : ''}>${escHtml(lblText)}</option>`;
+  }).join('');
+}
       const bbInp = document.getElementById('natashaBatchBestBeforeInput');
       if (bbInp && document.activeElement !== bbInp) {
         bbInp.value = activeLbl.bestBefore || '';
