@@ -6060,7 +6060,19 @@ if (methodPanelEl) {
         syncToFirebase();
       }
     }
-
+function setRecipeAllergen(allergenName, status) {
+  const rec = (typeof getActiveRecipeObj === 'function')
+    ? getActiveRecipeObj()
+    : (typeof getActiveRecipe === 'function' ? getActiveRecipe() : null);
+  if (!rec) return;
+  const flav = (typeof getActiveRecipeFlavour === 'function') ? getActiveRecipeFlavour(rec) : null;
+  const target = flav || rec;
+  if (!target.allergens) target.allergens = {};
+  target.allergens[allergenName] = status;
+  if (typeof renderRecipeAllergensAndLabel === 'function') renderRecipeAllergensAndLabel(rec);
+  if (typeof renderEhoAllergenMatrix === 'function') renderEhoAllergenMatrix();
+  if (typeof syncToFirebase === 'function') syncToFirebase();
+}
     function renderRecipeAllergensAndLabel(rec) {
       const flav = getActiveRecipeFlavour(rec);
       const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
