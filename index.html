@@ -6078,10 +6078,14 @@ function setRecipeAllergen(allergenName, status) {
       const isBase = (!rec.flavours || rec.flavours.length === 0 || flav === rec.flavours[0]);
 const state = Object.assign({}, (rec && rec.allergens) || {}, (flav && flav.allergens) || {});
  if (typeof detectAllergensFromLabelText === 'function' && rec) {
-   const ingItems = []
-     .concat(rec.ingredients || [])
-     .concat((flav && flav.ingredients) || [])
-     .concat((flav && flav.inclusions) || []);
+  const tin = (Array.isArray(rec.tinSizes) && typeof activeTinIdx !== 'undefined' && rec.tinSizes[activeTinIdx])
+      ? rec.tinSizes[activeTinIdx]
+      : (Array.isArray(rec.tinSizes) ? rec.tinSizes[0] : null);
+    const ingItems = []
+      .concat((tin && Array.isArray(tin.ingredients)) ? tin.ingredients : [])
+      .concat(rec.ingredients || [])
+      .concat((flav && flav.ingredients) || [])
+      .concat((flav && flav.inclusions) || []);
    const stockList = (typeof rawStock !== 'undefined' && Array.isArray(rawStock))
      ? rawStock
      : ((typeof ingredients !== 'undefined' && Array.isArray(ingredients)) ? ingredients : []);
