@@ -6932,7 +6932,7 @@ function refreshNatashaLabelPreview(recArg) {
       const lbl = getActiveNatashaLabelObj(rec, false);
       const sizeSel = document.getElementById('munbynLabelSizeSelect');
       const selectedOpt = (sizeSel && sizeSel.options && sizeSel.selectedIndex >= 0) ? sizeSel.options[sizeSel.selectedIndex] : null;
-      const sizeText = (selectedOpt && selectedOpt.textContent) || (sizeSel && sizeSel.value) || (lbl && lbl.munbynSize) || '4" (101mm) x 2" (50mm)';      const dims = parseMunbynPageDimensions(sizeText);
+      const sizeText = (selectedOpt && selectedOpt.textContent) || (sizeSel && sizeSel.value) || (lbl && lbl.munbynSize) || '4" (101mm) x 2" (50mm)';
       const dims = parseMunbynPageDimensions(sizeText);
       const pageW = dims.width || '4in';
       const pageH = dims.height || '2in';
