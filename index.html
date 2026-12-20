@@ -6131,8 +6131,7 @@ if (methodPanelEl) {
 
       const sizeSel = document.getElementById('munbynLabelSizeSelect');
       if (sizeSel) {
-        sizeSel.innerHTML = sizes.map(sz => `<option value="${String(sz || '').replace((/"/g, '&quot;')}">${sz}</option>`).join('');
-        sizeSel.value = chosenSize;
+sizesSel.innerHTML = sizes.map(sz => `<option value="${String(sz || '').replace(/"/g, '&quot;')}">${String(sz || '')}</option>`).join('');        sizeSel.value = chosenSize;
       }
 
       const bbInp = document.getElementById('natashaBatchBestBeforeInput');
