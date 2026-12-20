@@ -6276,7 +6276,12 @@ if (sizeSel) {
           missingItems.push(cleanName);
         }
       });
-
+function titleCaseIngredientWords(str) {
+  return String(str || '').replace(/\b([a-zA-Z]+)\b/g, (word) => {
+    if (word === word.toUpperCase() && word.length > 1) return word;
+    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+  });
+}
       const cleanedParts = matchedParts.map(p =>
         String(p || '')
           .replace(/\(\s*\d+(?:\.\d+)?\s*%\s*\)/g, '')
@@ -6287,10 +6292,11 @@ if (sizeSel) {
           .replace(/\(\s*\)/g, '')
           .trim()
       );
-      const ingLine = cleanedParts.length > 0
-        ? `Ingredients: ${cleanedParts.join(', ')}.`
-        : `Ingredients: ${stripGfPrefixFromTitle(rec.name) || 'Baked goods'}.`;
-      const adviceLine = `Allergy Advice: For allergens, see ingredients in BOLD.`;
+const titledParts = cleanedParts.map(part => titleCaseIngredientWords(part));
+    const ingLine = titledParts.length > 0
+      ? `Ingredients: ${titledParts.join(', ')}.`
+      : `Ingredients: ${titleCaseIngredientWords(stripGfPrefixFromTitle(rec.name) || 'Baked goods')}.`;
+ const adviceLine = `Allergy Advice: For allergens, see ingredients in BOLD.`;
       lbl.generatedText = `${ingLine}\n${adviceLine}`;
 
       const ta = document.getElementById('natashaGeneratedTextInput');
