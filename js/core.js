@@ -39,3 +39,19 @@ if (typeof window.populateBakeSelectors !== 'function') {
   }
   window.BAKERY_MAIN_TABS = MAIN_TABS;
 })();
+
+window.addNewFlavourPrompt = function addNewFlavourPrompt() {
+  const name = prompt('Enter new flavour name:');
+  if (!name || !name.trim()) return;
+  const clean = name.trim();
+  const sel = document.querySelector('select[id*="flavour" i], select[id*="flavor" i]');
+  if (sel && !Array.from(sel.options).some(o => o.value === clean || o.textContent.trim() === clean)) {
+    const opt = document.createElement('option');
+    opt.value = clean;
+    opt.textContent = clean;
+    sel.appendChild(opt);
+    sel.value = clean;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  if (typeof saveData === 'function') saveData();
+};
