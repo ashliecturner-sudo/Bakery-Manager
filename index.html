@@ -2864,11 +2864,18 @@ const attachBakeryListener = () => {
     });
 };
 
-firebase.auth().onAuthStateChanged((user) => {
-  if (user) {
-    attachBakeryListener();
+function bindBakeryAuthListener() {
+  if (window.firebase && typeof firebase.auth === 'function') {
+    firebase.auth().onAuthStateChanged((user) => {
+      if (user) {
+        attachBakeryListener();
+      }
+    });
+  } else {
+    setTimeout(bindBakeryAuthListener, 100);
   }
-});
+}
+bindBakeryAuthListener();
       }
      catch (err) {
       console.error("Firebase init failed:", err);
