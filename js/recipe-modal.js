@@ -147,4 +147,125 @@
   });
 
   window.BakeryRecipeModal = { syncEditRecipeTinTextareas };
+  // --- Custom "+ Tin" Picker (replaces browser prompt without editing index.html) ---
+  function getAllKnownTinSizes() {
+    const seen = new Set();
+    const list = [];
+    const recipes = Array.isArray(window.recipes) ? window.recipes : [];
+    recipes.forEach((r) => {
+      const tins = r?.tins || r?.tinSizes || [];
+      if (!Array.isArray(tins)) return;
+      tins.forEach((t) => {
+        const name = (typeof t === 'string' ? t : (t?.name || t?.label || t?.size || '')).trim();
+        const key = name.toLowerCase();
+        if (name && !seen.has(key)) {
+          seen.add(key);
+          list.push(name);
+        }
+      });
+    });
+    return list;
+  }
+
+  function triggerNativeAddTin(btn, chosenName) {
+    const originalPrompt = window.prompt;
+    window.__bypassTinPicker = true;
+    window.prompt = () => chosenName;
+    try {
+      btn.click();
+    } finally {
+      window.prompt = originalPrompt;
+      window.__bypassTinPicker = false;
+    }
+  }
+
+  function openTinPicker(btn) {
+    const existing = document.getElementById('bakeryTinPickerOverlay');
+    if (existing) existing.remove();
+
+    const sizes = getAllKnownTinSizes();
+    const overlay = document.createElement('div');
+    overlay.id = 'bakeryTinPickerOverlay';
+    overlay.className = 'fixed inset-0 z-[9999] bg-stone-900/70 flex items-center justify-center p-4';
+
+    const optionsHtml = sizes.length
+      ? sizes
+          .map(
+            (s) =>
+              `<button type="button" data-tin-choice="${s.replace(/"/g, '&quot;')}" class="w-full text-left px-3 py-2 rounded-lg border border-stone-200 hover:bg-amber-50 hover:border-amber-400 text-sm text-stone-800 transition">${s}</button>`
+          )
+          .join('')
+      : '<p class="text-xs text-stone-400 italic">No existing tin sizes found yet.</p>';
+
+    overlay.innerHTML = `
+      <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-stone-200 space-y-4">
+        <div>
+          <h3 class="text-lg font-bold text-stone-900">Add Tin Size</h3>
+          <p class="text-xs text-stone-500 mt-0.5">Choose an existing tin from your build or enter a new one.</p>
+        </div>
+
+        <div class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+          ${optionsHtml}
+        </div>
+
+        <div class="border-t border-stone-200 pt-3 space-y-2">
+          <label class="block text-xs font-semibold text-stone-600">Or enter a new tin size:</label>
+          <input id="bakeryCustomTinInput" type="text" placeholder="e.g. 8-inch Round" class="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" id="bakeryTinCancelBtn" class="px-3 py-1.5 rounded-lg border border-stone-300 text-sm text-stone-700 hover:bg-stone-50">Cancel</button>
+          <button type="button" id="bakeryTinAddBtn" class="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold">Add Tin</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    const close = () => overlay.remove();
+    overlay.querySelector('#bakeryTinCancelBtn').addEventListener('click', close);
+    overlay.addEventListener('click', (ev) => {
+      if (ev.target === overlay) close();
+    });
+
+    overlay.querySelectorAll('[data-tin-choice]').forEach((choiceBtn) => {
+      choiceBtn.addEventListener('click', () => {
+        const chosen = choiceBtn.getAttribute('data-tin-choice');
+        close();
+        if (chosen) triggerNativeAddTin(btn, chosen);
+      });
+    });
+
+    const customInput = overlay.querySelector('#bakeryCustomTinInput');
+    const submitCustom = () => {
+      const val = (customInput.value || '').trim();
+      if (!val) {
+        customInput.focus();
+        return;
+      }
+      close();
+      triggerNativeAddTin(btn, val);
+    };
+
+    overlay.querySelector('#bakeryTinAddBtn').addEventListener('click', submitCustom);
+    customInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') submitCustom();
+    });
+  }
+
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (window.__bypassTinPicker) return;
+      const btn = e.target && e.target.closest('button, [role="button"]');
+      if (!btn) return;
+      const label = (btn.textContent || '').replace(/\s+/g, ' ').trim();
+      if (/^\+\s*tin$/i.test(label)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        openTinPicker(btn);
+      }
+    },
+    true
+  );
 })();
