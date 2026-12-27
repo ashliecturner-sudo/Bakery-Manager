@@ -63,12 +63,7 @@
   auth.onAuthStateChanged(function (user) {
       if (user && user.uid) {
         overlay.classList.add('hidden');
-        if (!sessionStorage.getItem('bakeryAuthReloaded')) {
-          sessionStorage.setItem('bakeryAuthReloaded', '1');
-          location.reload();
-        }
       } else {
-        sessionStorage.removeItem('bakeryAuthReloaded');
         overlay.classList.remove('hidden');
       }
     });
