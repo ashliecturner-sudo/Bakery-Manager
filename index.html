@@ -7992,11 +7992,22 @@ function fillBaseIngredientRows(items) {
   const rowSel = '[data-base-ingredient-row], .base-ingredient-row, :scope > div, :scope > tr';
   let rows = [...container.querySelectorAll(rowSel)].filter((el) => el.querySelector('input, select'));
 
-  if (rows.length < items.length && typeof window.addFlavourBaseIngredientRow === 'function') {
-    const needed = items.length - rows.length;
-    for (let i = 0; i < needed; i++) window.addFlavourBaseIngredientRow();
-    rows = [...container.querySelectorAll(rowSel)].filter((el) => el.querySelector('input, select'));
+  if (rows.length < items.length) {
+  const addBaseBtn = [...modal.querySelectorAll('button')].find(
+    (b) => /base\s*ingredient/i.test(b.textContent || '')
+  );
+  const needed = items.length - rows.length;
+  for (let i = 0; i < needed; i++) {
+    if (typeof window.addFlavourBaseIngredientRow === 'function') {
+      window.addFlavourBaseIngredientRow();
+    } else if (addBaseBtn) {
+      addBaseBtn.click();
+    } else {
+      break;
+    }
   }
+  rows = [...container.querySelectorAll(rowSel)].filter((el) => el.querySelector('input, select'));
+}
 
   items.forEach((item, idx) => {
     const row = rows[idx];
@@ -8029,7 +8040,11 @@ function fillBaseIngredientRows(items) {
     const tin = getFirstTin(recipe, base);
     const costing = Object.assign({}, recipe.costing || {}, base.costing || {}, tin.costing || {});
 
-    const tinName = tin.name || tin.tinName || tin.label || tin.size || tin.title || recipe.tinName || recipe.activeTin || '';
+    const headingTinMatch = document.body.innerText.match(/Formula Ingredients & Cost \(([^)]+)\)/i);
+    const fallbackTin = headingTinMatch ? headingTinMatch[1].trim() : '';
+    const tinName =
+      tin.name || tin.tinName || tin.label || tin.size || tin.title ||
+      recipe.tinName || recipe.activeTin || fallbackTin;
     const slices = tin.slices ?? tin.yieldSlices ?? tin.items ?? base.slices ?? recipe.slices ?? recipe.defaultSlices ?? '';
     const profit = costing.profit ?? costing.profitPct ?? costing.profitPercent ?? costing.markup ?? costing.margin ?? recipe.profit ?? recipe.profitPct ?? recipe.profitPercent ?? recipe.markup ?? '';
 
