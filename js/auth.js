@@ -9,7 +9,7 @@
 
     const overlay = document.createElement('div');
     overlay.id = 'authGateOverlay';
-    overlay.className = 'fixed inset-0 z-[9999] bg-stone-900/95 flex items-center justify-center p-4';
+    overlay.className = 'hidden fixed inset-0 z-[9999] bg-stone-900/95 flex items-center justify-center p-4';
     overlay.innerHTML = `
       <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-stone-200 space-y-4">
         <div>
