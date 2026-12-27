@@ -7939,7 +7939,7 @@ if (typeof window.addFlavourBaseIngredientRow !== 'function') {
 if (typeof addFlavourBaseIngredientRow !== 'function') {
   globalThis.addFlavourBaseIngredientRow = window.addFlavourBaseIngredientRow;
 }
-  }
+  })();
 
   function setValueQuietly(id, value) {
     const el = document.getElementById(id);
