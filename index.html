@@ -7934,12 +7934,14 @@ if (rec && rec.shelfLifeDays !== undefined && rec.shelfLifeDays !== '' && !isNaN
     window.snapshotCurrentFlavourMethodFields = function () {};
 }
 if (typeof window.addFlavourBaseIngredientRow !== 'function') {
-  window.addFlavourBaseIngredientRow = function () {};
-}
-if (typeof addFlavourBaseIngredientRow !== 'function') {
-  globalThis.addFlavourBaseIngredientRow = window.addFlavourBaseIngredientRow;
-}
-  })();
+  const noop = function () {};
+  noop.__isNoop = true;
+  window.addFlavourBaseIngredientRow = noop;
+  }
+  if (typeof addFlavourBaseIngredientRow !== 'function') {
+    globalThis.addFlavourBaseIngredientRow = window.addFlavourBaseIngredientRow;
+  }
+});
 
   function setValueQuietly(id, value) {
     const el = document.getElementById(id);
@@ -7989,7 +7991,54 @@ if (typeof addFlavourBaseIngredientRow !== 'function') {
     null
   );
 }
+function ensureBaseIngredientRow(modal, container, rowSel) {
+  const beforeCount = [...container.querySelectorAll(rowSel)].filter((el) =>
+    el.querySelector('input, select')
+  ).length;
 
+  const candidateFn =
+    (typeof globalThis.addFlavourBaseIngredientRow === 'function' &&
+      !globalThis.addFlavourBaseIngredientRow.__isNoop &&
+      globalThis.addFlavourBaseIngredientRow) ||
+    (typeof window.addFlavourBaseIngredientRow === 'function' &&
+      !window.addFlavourBaseIngredientRow.__isNoop &&
+      window.addFlavourBaseIngredientRow) ||
+    null;
+
+  if (candidateFn) {
+    try {
+      candidateFn();
+    } catch (_) {}
+  }
+
+  let rows = [...container.querySelectorAll(rowSel)].filter((el) =>
+    el.querySelector('input, select')
+  );
+  if (rows.length > beforeCount) return rows;
+
+  if (rows.length > 0) {
+    const clone = rows[rows.length - 1].cloneNode(true);
+    clone.querySelectorAll('input').forEach((inp) => {
+      inp.value = '';
+    });
+    container.appendChild(clone);
+    return [...container.querySelectorAll(rowSel)].filter((el) =>
+      el.querySelector('input, select')
+    );
+  }
+
+  const row = document.createElement('div');
+  row.className = 'grid grid-cols-3 gap-2 items-center';
+  row.innerHTML =
+    '<input type="text" placeholder="Ingredient" class="border rounded px-2 py-1 text-sm" />' +
+    '<input type="text" placeholder="Qty" class="border rounded px-2 py-1 text-sm" />' +
+    '<input type="text" placeholder="Unit" class="border rounded px-2 py-1 text-sm" />';
+  container.appendChild(row);
+
+  return [...container.querySelectorAll(rowSel)].filter((el) =>
+    el.querySelector('input, select')
+  );
+}
 function fillBaseIngredientRows(items) {
   if (!Array.isArray(items) || !items.length) return;
   const modal = document.getElementById('addFlavourModal') || document;
@@ -8002,14 +8051,10 @@ function fillBaseIngredientRows(items) {
 if (rows.length < items.length) {
     const needed = items.length - rows.length;
     for (let i = 0; i < needed; i++) {
-      if (typeof window.addFlavourBaseIngredientRow === 'function') {
-        window.addFlavourBaseIngredientRow();
-      } else {
-        break;
-      }
+      rows = ensureBaseIngredientRow(modal, container, rowSel);
     }
-    rows = [...container.querySelectorAll(rowSel)].filter((el) => el.querySelector('input, select'));
   }
+
   items.forEach((item, idx) => {
     const row = rows[idx];
     if (!row) return;
