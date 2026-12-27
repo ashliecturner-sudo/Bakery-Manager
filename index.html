@@ -2838,10 +2838,25 @@ Cool completely before slicing.</textarea>
         badge.innerHTML = '<span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span> 🟢 Live Synced';
         badge.className = 'px-3 py-1.5 rounded-lg font-bold bg-emerald-950/60 text-emerald-300 border border-emerald-700/60 flex items-center gap-1.5';
       }, (error) => {
-        console.error("Firebase listen error:", error);
-        const badge = document.getElementById('syncIndicator');
+       console.error("Firebase listen error:", error);
+      const isSignedIn = !!(window.firebase && firebase.auth && firebase.auth().currentUser);
+      if (!isSignedIn) {
+        if (!window.__bakeryAuthRetryBound && window.firebase && firebase.auth) {
+          window.__bakeryAuthRetryBound = true;
+          firebase.auth().onAuthStateChanged(function (user) {
+            if (user && !window.__bakeryAuthReloaded) {
+              window.__bakeryAuthReloaded = true;
+              location.reload();
+            }
+          });
+        }
+        return;
+      }
+      const badge = document.getElementById('syncIndicator');
+      if (badge) {
         badge.innerHTML = '⚠️ Sync Issue';
-        badge.className = 'px-3 py-1.5 rounded-lg font-bold bg-rose-950/60 text-rose-300 border border-rose-700/60 flex items-center gap-1.5';
+        badge.className = 'px-3 py-1.5 rounded-lg font-bold bg-rose-950/60 text-rose-300 border border-rose-700/50';
+      }
       });
     } catch (err) {
       console.error("Firebase init failed:", err);
