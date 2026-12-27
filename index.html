@@ -2861,7 +2861,15 @@ const attachBakeryListener = () => {
         badge.innerHTML = '⚠️ Sync Issue';
         badge.className = 'px-3 py-1.5 rounded-lg font-bold bg-rose-950/60 text-rose-300 border border-rose-700/50';
       }
-      });
+    });
+};
+
+firebase.auth().onAuthStateChanged((user) => {
+  if (user) {
+    attachBakeryListener();
+  }
+});
+      }
     } catch (err) {
       console.error("Firebase init failed:", err);
     }
