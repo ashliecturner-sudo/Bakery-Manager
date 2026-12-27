@@ -7928,7 +7928,7 @@ if (rec && rec.shelfLifeDays !== undefined && rec.shelfLifeDays !== '' && !isNaN
 <script src="js/eho.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="js/auth.js" defer></script>
- <script>
+<script>
 (function () {
   if (typeof window.snapshotCurrentFlavourMethodFields !== 'function') {
     window.snapshotCurrentFlavourMethodFields = function () {};
@@ -7943,26 +7943,88 @@ if (rec && rec.shelfLifeDays !== undefined && rec.shelfLifeDays !== '' && !isNaN
     }
   }
 
+  function getFirstTin(recipe, base) {
+    if (Array.isArray(recipe.tins) && recipe.tins.length) return recipe.tins[0];
+    if (Array.isArray(base.tins) && base.tins.length) return base.tins[0];
+    if (recipe.tins && typeof recipe.tins === 'object') {
+      const k = Object.keys(recipe.tins)[0];
+      if (k) return Object.assign({ name: k }, recipe.tins[k]);
+    }
+    return {};
+  }
+
+  function findBaseIngredients(recipe, base, tin) {
+    if (typeof window.getRecipeAllIngredientsForScope === 'function') {
+      const scoped = window.getRecipeAllIngredientsForScope(recipe);
+      if (Array.isArray(scoped) && scoped.length) return scoped;
+    }
+    const candidates = [
+      tin.ingredients, tin.baseIngredients,
+      base.baseIngredients, base.ingredients,
+      recipe.baseIngredients, recipe.ingredients
+    ];
+    for (const c of candidates) {
+      if (Array.isArray(c) && c.length) return c;
+    }
+    return [];
+  }
+
+  function fillBaseIngredientRows(items) {
+    if (!items.length) return;
+    const modal = document.getElementById('addFlavourModal') || document;
+    const rowSel = '[data-base-ingredient-row], .base-ingredient-row, [id*="baseIng" i] > div, [id*="baseIngredient" i] > div';
+    let rows = [...modal.querySelectorAll(rowSel)];
+
+    if (!rows.length && typeof window.addFlavourBaseIngredientRow === 'function') {
+      for (let i = 0; i < items.length; i++) window.addFlavourBaseIngredientRow();
+      rows = [...modal.querySelectorAll(rowSel)];
+    }
+
+    items.forEach((item, idx) => {
+      const row = rows[idx];
+      if (!row) return;
+      const inputs = row.querySelectorAll('input, select');
+      if (inputs[0] && !inputs[0].value) {
+        inputs[0].value = item.name || item.ingredient || item.label || '';
+        inputs[0].dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (inputs[1] && !inputs[1].value) {
+        inputs[1].value = item.qty ?? item.quantity ?? item.amount ?? '';
+        inputs[1].dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+  }
+
   function prefillAddFlavourModal() {
     const recipe = typeof window.getActiveRecipeObj === 'function' ? window.getActiveRecipeObj() : null;
     if (!recipe) return;
 
     const base = (typeof window.getActiveRecipeFlavour === 'function' && window.getActiveRecipeFlavour()) || recipe.base || {};
-    const tin = (recipe.tins && recipe.tins[0]) || (base.tins && base.tins[0]) || {};
-    const costing = base.costing || recipe.costing || {};
+    const tin = getFirstTin(recipe, base);
+    const costing = Object.assign({}, recipe.costing || {}, base.costing || {}, tin.costing || {});
 
-    setValueQuietly('addFlavTinNameInput', tin.name || tin.tinName || recipe.tinName || '');
-    setValueQuietly('addFlavSlicesInput', tin.slices || base.slices || recipe.slices || '');
+    const tinName = tin.name || tin.tinName || tin.label || tin.size || tin.title || recipe.tinName || recipe.activeTin || '';
+    const slices = tin.slices ?? tin.yieldSlices ?? tin.items ?? base.slices ?? recipe.slices ?? recipe.defaultSlices ?? '';
+    const profit = costing.profit ?? costing.profitPct ?? costing.profitPercent ?? costing.markup ?? costing.margin ?? recipe.profit ?? recipe.profitPct ?? recipe.profitPercent ?? recipe.markup ?? '';
+
+    setValueQuietly('addFlavTinNameInput', tinName);
+    setValueQuietly('addFlavSlicesInput', slices);
     setValueQuietly('addFlavRateInput', costing.ratePerHour ?? costing.rate ?? recipe.ratePerHour ?? recipe.rate);
     setValueQuietly('addFlavHoursInput', costing.hoursWorked ?? costing.hours ?? recipe.hoursWorked ?? recipe.hours);
     setValueQuietly('addFlavOverheadsInput', costing.overheads ?? recipe.overheads);
-    setValueQuietly('addFlavProfitInput', costing.profit ?? recipe.profit);
+    setValueQuietly('addFlavProfitInput', profit);
     setValueQuietly('addFlavOvenInput', base.ovenTemp ?? tin.ovenTemp ?? recipe.ovenTemp ?? base.oven ?? '');
     setValueQuietly('addFlavBakeTimeInput', base.bakeTime ?? tin.bakeTime ?? recipe.bakeTime ?? base.time ?? '');
 
     const steps = base.method || base.steps || tin.method || tin.steps || recipe.method || recipe.steps;
     setValueQuietly('addFlavStepsInput', Array.isArray(steps) ? steps.join('\n') : (steps || ''));
-    setValueQuietly('addFlavNotesInput', base.notes || tin.notes || recipe.notes || '');
+
+    const notes = base.notes ?? tin.notes ?? recipe.notes ?? '';
+    if (String(notes).trim() !== '') {
+      setValueQuietly('addFlavNotesInput', notes);
+    }
+
+    fillBaseIngredientRows(findBaseIngredients(recipe, base, tin));
   }
 
   function hookFlavourPrefill() {
