@@ -2843,11 +2843,6 @@ window.attachBakeryListener = () => {
         badge.className = 'px-3 py-1.5 rounded-lg font-bold bg-emerald-950/60 text-emerald-300 border border-emerald-700/60 flex items-center gap-1.5';
       }, (error) => {
        console.error("Firebase listen error:", error);
-            }
-          });
-        }
-        return;
-      }
       const badge = document.getElementById('syncIndicator');
       if (badge) {
         badge.innerHTML = '⚠️ Sync Issue';
