@@ -165,36 +165,53 @@
       }
     };
 
-    const scanObject = (obj) => {
-      if (!obj || typeof obj !== 'object') return;
-      const arr = obj.tins || obj.tinSizes || obj.sizes || obj.batches;
-      if (Array.isArray(arr)) {
-        arr.forEach(addName);
-      }
-      if (Array.isArray(obj.flavours)) {
-        obj.flavours.forEach(scanObject);
+    const scanTinCollection = (col) => {
+      if (!col) return;
+      if (Array.isArray(col)) {
+        col.forEach((item) => {
+          if (typeof item === 'string') addName(item);
+          else if (item && typeof item === 'object') {
+            addName(item.name || item.label || item.size || item.tinName || item.title);
+          }
+        });
+      } else if (typeof col === 'object') {
+        Object.entries(col).forEach(([key, val]) => {
+          if (val && typeof val === 'object') {
+            addName(val.name || val.label || val.size || val.tinName || key);
+          } else {
+            addName(key);
+          }
+        });
       }
     };
 
-    // Read top-level `recipes` directly (let/const don't live on window)
+    const scanRecipe = (obj) => {
+      if (!obj || typeof obj !== 'object') return;
+      scanTinCollection(obj.tinSizes);
+      scanTinCollection(obj.tins);
+      scanTinCollection(obj.sizes);
+      scanTinCollection(obj.batches);
+
+      const flavours = obj.flavours;
+      if (Array.isArray(flavours)) {
+        flavours.forEach(scanRecipe);
+      } else if (flavours && typeof flavours === 'object') {
+        Object.values(flavours).forEach(scanRecipe);
+      }
+    };
+
     let recipeList = [];
     try {
       if (typeof recipes !== 'undefined' && Array.isArray(recipes)) {
         recipeList = recipes;
       } else if (Array.isArray(window.recipes)) {
         recipeList = window.recipes;
+      } else if (recipes && typeof recipes === 'object') {
+        recipeList = Object.values(recipes);
       }
     } catch (_) {}
 
-    recipeList.forEach(scanObject);
-
-    // Fallback: also include any tin buttons currently visible on the page
-    document.querySelectorAll('button').forEach((b) => {
-      const t = (b.textContent || '').replace(/\s+/g, ' ').trim();
-      if (/\b(inch|tray|round|square|loaf|batch|tin)\b/i.test(t) && !/^\+?\s*tin$/i.test(t) && !/^×\s*tin$/i.test(t) && t.length < 40) {
-        addName(t);
-      }
-    });
+    recipeList.forEach(scanRecipe);
 
     return list.sort((a, b) => a.localeCompare(b));
   }
