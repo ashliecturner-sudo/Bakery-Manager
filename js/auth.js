@@ -60,13 +60,21 @@
       if (e.key === 'Enter') doSignIn();
     });
 
-    auth.onAuthStateChanged(function (user) {
-      if (user) {
-        overlay.classList.add('hidden');
-      } else {
-        overlay.classList.remove('hidden');
+   var hadUser = false;
+auth.onAuthStateChanged(function (user) {
+  if (user && user.uid) {
+    overlay.classList.add('hidden');
+    if (!hadUser && window.__bakeryAuthReloaded !== true) {
+      hadUser = true;
+      window.__bakeryAuthReloaded = true;
+      if (typeof firebase.database === 'function') {
+        try { firebase.database().goOnline(); } catch (e) {}
       }
-    });
+    }
+  } else {
+    overlay.classList.remove('hidden');
+  }
+});
   }
 
   if (document.readyState === 'loading') {
