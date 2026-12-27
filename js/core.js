@@ -41,17 +41,28 @@ if (typeof window.populateBakeSelectors !== 'function') {
 })();
 
 window.addNewFlavourPrompt = function addNewFlavourPrompt() {
-  const name = prompt('Enter new flavour name:');
-  if (!name || !name.trim()) return;
-  const clean = name.trim();
-  const sel = document.querySelector('select[id*="flavour" i], select[id*="flavor" i]');
-  if (sel && !Array.from(sel.options).some(o => o.value === clean || o.textContent.trim() === clean)) {
-    const opt = document.createElement('option');
-    opt.value = clean;
-    opt.textContent = clean;
-    sel.appendChild(opt);
-    sel.value = clean;
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  const modal =
+    document.getElementById('addFlavourModal') ||
+    document.getElementById('addFlavourModalTitle')?.closest('.fixed, [id*="Modal"]');
+
+  if (modal) {
+    modal.classList.remove('hidden');
+    if (!modal.classList.contains('flex')) {
+      modal.classList.add('flex');
+    }
+    return;
   }
-  if (typeof saveData === 'function') saveData();
+
+  console.warn('Could not find addFlavourModal wrapper');
+};
+
+window.closeAddFlavourModal = function closeAddFlavourModal() {
+  const modal =
+    document.getElementById('addFlavourModal') ||
+    document.getElementById('addFlavourModalTitle')?.closest('.fixed, [id*="Modal"]');
+
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
 };
