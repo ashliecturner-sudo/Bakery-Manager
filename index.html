@@ -2709,7 +2709,7 @@ Cool completely before slicing.</textarea>
       db = firebase.database();
       bakeryRef = db.ref('bakeryMasterData');
 let bakeryListenerAttached = false;
-const attachBakeryListener = () => {
+window.attachBakeryListener = () => {
   if (bakeryListenerAttached) return;
   bakeryListenerAttached = true;
 
@@ -2843,14 +2843,6 @@ const attachBakeryListener = () => {
         badge.className = 'px-3 py-1.5 rounded-lg font-bold bg-emerald-950/60 text-emerald-300 border border-emerald-700/60 flex items-center gap-1.5';
       }, (error) => {
        console.error("Firebase listen error:", error);
-      const isSignedIn = !!(window.firebase && firebase.auth && firebase.auth().currentUser);
-      if (!isSignedIn) {
-        if (!window.__bakeryAuthRetryBound && window.firebase && firebase.auth) {
-          window.__bakeryAuthRetryBound = true;
-          firebase.auth().onAuthStateChanged(function (user) {
-            if (user && !window.__bakeryAuthReloaded) {
-              window.__bakeryAuthReloaded = true;
-              location.reload();
             }
           });
         }
