@@ -63,6 +63,10 @@
   auth.onAuthStateChanged(function (user) {
       if (user && user.uid) {
         overlay.classList.add('hidden');
+        if (typeof window.bindBakeryAuthListener === 'function' && !window.__bakeryAuthBound) {
+          window.__bakeryAuthBound = true;
+          try { window.bindBakeryAuthListener(); } catch (_) {}
+        }
       } else {
         overlay.classList.remove('hidden');
       }
