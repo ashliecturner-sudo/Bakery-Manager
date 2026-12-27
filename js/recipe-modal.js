@@ -1,7 +1,12 @@
 (() => {
   function getIngredientLines(tin) {
     if (!tin) return [];
-    const raw = tin.ingredients ?? tin.baseIngredients ?? tin.items ?? [];
+    const raw =
+      tin.ingredients ??
+      tin.baseIngredients ??
+      tin.tinIngredients ??
+      tin.items ??
+      [];
     if (typeof raw === 'string') {
       return raw.split('\n').map((s) => s.trim()).filter(Boolean);
     }
@@ -20,6 +25,20 @@
     return [];
   }
 
+  function getActiveRecipe() {
+    if (typeof window.getActiveRecipeObj === 'function') {
+      try {
+        const r = window.getActiveRecipeObj();
+        if (r) return r;
+      } catch (_) {}
+    }
+    return (
+      window.currentRecipe ||
+      window.activeRecipe ||
+      (Array.isArray(window.recipes) ? window.recipes[0] : null)
+    );
+  }
+
   function syncEditRecipeTinTextareas(modal) {
     const root = modal || document;
     const textareas = [...root.querySelectorAll('textarea')].filter((ta) =>
@@ -27,10 +46,7 @@
     );
     if (!textareas.length) return;
 
-    const recipe =
-      window.currentRecipe ||
-      window.activeRecipe ||
-      (Array.isArray(window.recipes) ? window.recipes[0] : null);
+    const recipe = getActiveRecipe();
     const tins = recipe?.tins || recipe?.tinSizes || [];
 
     textareas.forEach((ta, idx) => {
