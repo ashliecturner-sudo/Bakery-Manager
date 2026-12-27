@@ -148,25 +148,56 @@
 
   window.BakeryRecipeModal = { syncEditRecipeTinTextareas };
   // --- Custom "+ Tin" Picker (replaces browser prompt without editing index.html) ---
-  function getAllKnownTinSizes() {
+ function getAllKnownTinSizes() {
     const seen = new Set();
     const list = [];
-    const recipes = Array.isArray(window.recipes) ? window.recipes : [];
-    recipes.forEach((r) => {
-      const tins = r?.tins || r?.tinSizes || [];
-      if (!Array.isArray(tins)) return;
-      tins.forEach((t) => {
-        const name = (typeof t === 'string' ? t : (t?.name || t?.label || t?.size || '')).trim();
-        const key = name.toLowerCase();
-        if (name && !seen.has(key)) {
-          seen.add(key);
-          list.push(name);
-        }
-      });
-    });
-    return list;
-  }
 
+    const addName = (raw) => {
+      if (!raw) return;
+      const name = (typeof raw === 'string'
+        ? raw
+        : (raw.name || raw.label || raw.size || raw.tinName || raw.title || '')
+      ).trim();
+      const key = name.toLowerCase();
+      if (name && !seen.has(key)) {
+        seen.add(key);
+        list.push(name);
+      }
+    };
+
+    const scanObject = (obj) => {
+      if (!obj || typeof obj !== 'object') return;
+      const arr = obj.tins || obj.tinSizes || obj.sizes || obj.batches;
+      if (Array.isArray(arr)) {
+        arr.forEach(addName);
+      }
+      if (Array.isArray(obj.flavours)) {
+        obj.flavours.forEach(scanObject);
+      }
+    };
+
+    // Read top-level `recipes` directly (let/const don't live on window)
+    let recipeList = [];
+    try {
+      if (typeof recipes !== 'undefined' && Array.isArray(recipes)) {
+        recipeList = recipes;
+      } else if (Array.isArray(window.recipes)) {
+        recipeList = window.recipes;
+      }
+    } catch (_) {}
+
+    recipeList.forEach(scanObject);
+
+    // Fallback: also include any tin buttons currently visible on the page
+    document.querySelectorAll('button').forEach((b) => {
+      const t = (b.textContent || '').replace(/\s+/g, ' ').trim();
+      if (/\b(inch|tray|round|square|loaf|batch|tin)\b/i.test(t) && !/^\+?\s*tin$/i.test(t) && !/^×\s*tin$/i.test(t) && t.length < 40) {
+        addName(t);
+      }
+    });
+
+    return list.sort((a, b) => a.localeCompare(b));
+  }
   function triggerNativeAddTin(btn, chosenName) {
     const originalPrompt = window.prompt;
     window.__bypassTinPicker = true;
