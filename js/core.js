@@ -45,15 +45,64 @@ window.addNewFlavourPrompt = function addNewFlavourPrompt() {
     document.getElementById('addFlavourModal') ||
     document.getElementById('addFlavourModalTitle')?.closest('.fixed, [id*="Modal"]');
 
-  if (modal) {
-    modal.classList.remove('hidden');
-    if (!modal.classList.contains('flex')) {
-      modal.classList.add('flex');
-    }
+  if (!modal) {
+    console.warn('Could not find addFlavourModal wrapper');
     return;
   }
 
-  console.warn('Could not find addFlavourModal wrapper');
+  modal.classList.remove('hidden');
+  if (!modal.classList.contains('flex')) {
+    modal.classList.add('flex');
+  }
+
+  const recipeSelect = document.getElementById('recipeSelect');
+  const selectedRecipeName =
+    (recipeSelect && recipeSelect.value) ||
+    document.querySelector('#tab-recipes h2, #tab-recipes h1')?.textContent?.trim() ||
+    '';
+
+  const candidates = [
+    window.currentRecipe,
+    window.activeRecipe,
+    window.selectedRecipe,
+    window.bakeryMasterData && window.bakeryMasterData.activeRecipe,
+    Array.isArray(window.recipes)
+      ? window.recipes.find(function (r) {
+          return r && (r.name === selectedRecipeName || r.id === selectedRecipeName);
+        })
+      : null
+  ].filter(Boolean);
+
+  const base = candidates[0] || null;
+  const firstTin =
+    (base && Array.isArray(base.tins) && base.tins[0]) ||
+    (base && base.defaultTin) ||
+    null;
+
+  function fillIfEmpty(selectors, value) {
+    if (value === undefined || value === null || value === '') return;
+    for (let i = 0; i < selectors.length; i++) {
+      const el = modal.querySelector(selectors[i]) || document.getElementById(selectors[i].replace(/^#/, ''));
+      if (el && !String(el.value || '').trim()) {
+        el.value = String(value);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        return;
+      }
+    }
+  }
+
+  // Leave #newFlavNameInput blank for the new flavour name, pre-fill base details if blank
+  fillIfEmpty(['#newFlavTinNameInput', '#flavTinNameInput', '[name*="tin" i]'], firstTin && (firstTin.name || firstTin.tinName));
+  fillIfEmpty(['#newFlavYieldInput', '#flavYieldInput', '[name*="yield" i]', '[name*="slice" i]'], (firstTin && firstTin.slices) || base?.slices);
+  fillIfEmpty(['#newFlavRateInput', '[name*="rate" i]'], base?.costing?.ratePerHour ?? base?.ratePerHour);
+  fillIfEmpty(['#newFlavHoursInput', '[name*="hour" i]'], base?.costing?.hours ?? base?.hours);
+  fillIfEmpty(['#newFlavOverheadsInput', '[name*="overhead" i]'], base?.costing?.overheads ?? base?.overheads);
+  fillIfEmpty(['#newFlavProfitInput', '[name*="profit" i]'], base?.costing?.profit ?? base?.profit);
+
+  if (!base && typeof window.populateAddFlavourFromBase === 'function') {
+    window.populateAddFlavourFromBase(selectedRecipeName);
+  }
 };
 
 window.closeAddFlavourModal = function closeAddFlavourModal() {
