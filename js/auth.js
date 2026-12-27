@@ -63,10 +63,11 @@
   auth.onAuthStateChanged(function (user) {
       if (user && user.uid) {
         overlay.classList.add('hidden');
-        if (typeof window.bindBakeryAuthListener === 'function' && !window.__bakeryAuthBound) {
-          window.__bakeryAuthBound = true;
-          try { window.bindBakeryAuthListener(); } catch (_) {}
-        }
+        const startListener = window.bindBakeryAuthListener || window.attachBakeryListener;
+      if (typeof startListener === 'function' && !window.__bakeryAuthBound) {
+        window.__bakeryAuthBound = true;
+        try { startListener(); } catch (_) { window.__bakeryAuthBound = false; }
+      }
       } else {
         overlay.classList.remove('hidden');
       }
