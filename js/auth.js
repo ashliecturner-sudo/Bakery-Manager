@@ -60,21 +60,18 @@
       if (e.key === 'Enter') doSignIn();
     });
 
-   var hadUser = false;
-auth.onAuthStateChanged(function (user) {
-  if (user && user.uid) {
-    overlay.classList.add('hidden');
-    if (!hadUser && window.__bakeryAuthReloaded !== true) {
-      hadUser = true;
-      window.__bakeryAuthReloaded = true;
-      if (typeof firebase.database === 'function') {
-        try { firebase.database().goOnline(); } catch (e) {}
+  auth.onAuthStateChanged(function (user) {
+      if (user && user.uid) {
+        overlay.classList.add('hidden');
+        if (!sessionStorage.getItem('bakeryAuthReloaded')) {
+          sessionStorage.setItem('bakeryAuthReloaded', '1');
+          location.reload();
+        }
+      } else {
+        sessionStorage.removeItem('bakeryAuthReloaded');
+        overlay.classList.remove('hidden');
       }
-    }
-  } else {
-    overlay.classList.remove('hidden');
-  }
-});
+    });
   }
 
   if (document.readyState === 'loading') {
