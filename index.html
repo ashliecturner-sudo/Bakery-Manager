@@ -7969,31 +7969,57 @@ if (rec && rec.shelfLifeDays !== undefined && rec.shelfLifeDays !== '' && !isNaN
     return [];
   }
 
-  function fillBaseIngredientRows(items) {
-    if (!items.length) return;
-    const modal = document.getElementById('addFlavourModal') || document;
-    const rowSel = '[data-base-ingredient-row], .base-ingredient-row, [id*="baseIng" i] > div, [id*="baseIngredient" i] > div';
-    let rows = [...modal.querySelectorAll(rowSel)];
+  function findBaseIngredientContainer(modal) {
+  return (
+    modal.querySelector('[id*="baseIng" i], [id*="baseIngredient" i]') ||
+    modal.querySelector('.bg-amber-50\\/50.border-amber-200') ||
+    [...modal.querySelectorAll('div')].find(
+      (d) =>
+        d.className &&
+        String(d.className).includes('bg-amber-50/50') &&
+        String(d.className).includes('overflow-y-auto')
+    ) ||
+    null
+  );
+}
 
-    if (!rows.length && typeof window.addFlavourBaseIngredientRow === 'function') {
-      for (let i = 0; i < items.length; i++) window.addFlavourBaseIngredientRow();
-      rows = [...modal.querySelectorAll(rowSel)];
-    }
+function fillBaseIngredientRows(items) {
+  if (!Array.isArray(items) || !items.length) return;
+  const modal = document.getElementById('addFlavourModal') || document;
+  const container = findBaseIngredientContainer(modal);
+  if (!container) return;
 
-    items.forEach((item, idx) => {
-      const row = rows[idx];
-      if (!row) return;
-      const inputs = row.querySelectorAll('input, select');
-      if (inputs[0] && !inputs[0].value) {
-        inputs[0].value = item.name || item.ingredient || item.label || '';
-        inputs[0].dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      if (inputs[1] && !inputs[1].value) {
-        inputs[1].value = item.qty ?? item.quantity ?? item.amount ?? '';
-        inputs[1].dispatchEvent(new Event('change', { bubbles: true }));
-      }
-    });
+  const rowSel = '[data-base-ingredient-row], .base-ingredient-row, > div, > tr';
+  let rows = [...container.querySelectorAll(rowSel)].filter((el) => el.querySelector('input, select'));
+
+  if (rows.length < items.length && typeof window.addFlavourBaseIngredientRow === 'function') {
+    const needed = items.length - rows.length;
+    for (let i = 0; i < needed; i++) window.addFlavourBaseIngredientRow();
+    rows = [...container.querySelectorAll(rowSel)].filter((el) => el.querySelector('input, select'));
   }
+
+  items.forEach((item, idx) => {
+    const row = rows[idx];
+    if (!row) return;
+    const fields = [...row.querySelectorAll('input, select')];
+    const name = typeof item === 'string' ? item : (item.name || item.ingredient || item.label || '');
+    const qty = typeof item === 'string' ? '' : (item.qty ?? item.quantity ?? item.amount ?? '');
+    const unit = typeof item === 'string' ? '' : (item.unit ?? '');
+
+    if (fields[0] && !String(fields[0].value || '').trim()) {
+      fields[0].value = name;
+      fields[0].dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (fields[1] && !String(fields[1].value || '').trim() && qty !== '') {
+      fields[1].value = qty;
+      fields[1].dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (fields[2] && !String(fields[2].value || '').trim() && unit) {
+      fields[2].value = unit;
+      fields[2].dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+}
 
   function prefillAddFlavourModal() {
     const recipe = typeof window.getActiveRecipeObj === 'function' ? window.getActiveRecipeObj() : null;
