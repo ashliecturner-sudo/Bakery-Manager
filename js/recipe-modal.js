@@ -25,6 +25,31 @@
     return [];
   }
 
+  function getMethodLines(recipe) {
+    if (!recipe || typeof recipe !== 'object') return [];
+    const raw =
+      recipe.methodSteps ??
+      recipe.method ??
+      recipe.steps ??
+      recipe.instructions ??
+      recipe.directions ??
+      recipe.bakingMethod ??
+      '';
+    if (Array.isArray(raw)) {
+      return raw
+        .map((step) => {
+          if (typeof step === 'string') return step.trim();
+          if (!step || typeof step !== 'object') return '';
+          return String(step.text ?? step.step ?? step.description ?? '').trim();
+        })
+        .filter(Boolean);
+    }
+    if (typeof raw === 'string') {
+      return raw.split('\n').map((s) => s.trim()).filter(Boolean);
+    }
+    return [];
+  }
+
   function getActiveRecipe() {
     if (typeof window.getActiveRecipeObj === 'function') {
       try {
@@ -39,14 +64,64 @@
     );
   }
 
+  function findRecipeModalRoot(start) {
+    const candidates = [
+      start,
+      document.querySelector('[role="dialog"]'),
+      ...[...document.querySelectorAll('div, section, form')].filter((el) =>
+        /method steps \(one per line\)/i.test(el.textContent || '') &&
+        el.querySelector('textarea')
+      ),
+    ].filter(Boolean);
+    return candidates[0] || document;
+  }
+
+  function relabelEditModal(root) {
+    const headings = root.querySelectorAll('h1, h2, h3, [data-modal-title]');
+    headings.forEach((h) => {
+      if (/create new recipe/i.test((h.textContent || '').trim())) {
+        h.textContent = 'Edit Recipe';
+      }
+    });
+
+    const buttons = root.querySelectorAll('button, [role="button"]');
+    buttons.forEach((btn) => {
+      if (/save new recipe/i.test((btn.textContent || '').trim())) {
+        btn.textContent = 'Save Changes';
+      }
+    });
+  }
+
+  function syncMethodTextarea(root, recipe) {
+    const textareas = [...root.querySelectorAll('textarea')];
+    const methodTa = textareas.find((ta) => {
+      const labelText = [
+        ta.getAttribute('aria-label') || '',
+        ta.getAttribute('placeholder') || '',
+        ta.id || '',
+        ta.name || '',
+        ta.closest('div')?.textContent || '',
+      ].join(' ');
+      return /method steps/i.test(labelText);
+    });
+
+    if (!methodTa || methodTa.value.trim()) return;
+    const lines = getMethodLines(recipe);
+    if (!lines.length) return;
+
+    methodTa.value = lines.join('\n');
+    methodTa.dispatchEvent(new Event('input', { bubbles: true }));
+    methodTa.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
   function syncEditRecipeTinTextareas(modal) {
-    const root = modal || document;
+    const root = findRecipeModalRoot(modal);
+    const recipe = getActiveRecipe();
+    relabelEditModal(root);
+
     const textareas = [...root.querySelectorAll('textarea')].filter((ta) =>
       /456g butter|546ml double cream/i.test(ta.placeholder || '')
     );
-    if (!textareas.length) return;
-
-    const recipe = getActiveRecipe();
     const tins = recipe?.tins || recipe?.tinSizes || [];
 
     textareas.forEach((ta, idx) => {
@@ -57,6 +132,8 @@
         ta.dispatchEvent(new Event('change', { bubbles: true }));
       }
     });
+
+    syncMethodTextarea(root, recipe);
   }
 
   document.addEventListener('click', (e) => {
