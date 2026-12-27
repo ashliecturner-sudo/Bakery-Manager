@@ -7989,7 +7989,7 @@ function fillBaseIngredientRows(items) {
   const container = findBaseIngredientContainer(modal);
   if (!container) return;
 
-  const rowSel = '[data-base-ingredient-row], .base-ingredient-row, > div, > tr';
+  const rowSel = '[data-base-ingredient-row], .base-ingredient-row, :scope > div, :scope > tr';
   let rows = [...container.querySelectorAll(rowSel)].filter((el) => el.querySelector('input, select'));
 
   if (rows.length < items.length && typeof window.addFlavourBaseIngredientRow === 'function') {
