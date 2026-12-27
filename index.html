@@ -8084,19 +8084,18 @@ if (rows.length < items.length) {
   }
 
   window.addEventListener('DOMContentLoaded', () => {
-    hookFlavourPrefill();
-    setTimeout(hookFlavourPrefill, 500);
-  });
+  hookFlavourPrefill();
+  setTimeout(hookFlavourPrefill, 500);
+});
 
-  document.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest('button, [role="button"]');
-    if (btn && /add\s*flavour/i.test(btn.textContent)) {
-      hookFlavourPrefill();
-      setTimeout(prefillAddFlavourModal, 100);
-      setTimeout(prefillAddFlavourModal, 350);
-    }
-  });
-})();
+document.addEventListener('click', (e) => {
+  const btn = e.target && e.target.closest('button, [role="button"]');
+  if (btn && /add\s*flavour/i.test(btn.textContent)) {
+    hookFlavourPrefill();
+    setTimeout(prefillAddFlavourModal, 100);
+    setTimeout(prefillAddFlavourModal, 350);
+  }
+});
 </script>
   
 </body>
