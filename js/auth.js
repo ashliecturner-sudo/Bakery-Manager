@@ -98,6 +98,7 @@ let logoutBtn = document.getElementById('authLogoutBtn');
       } else {
         overlay.classList.remove('hidden');
         logoutBtn.classList.add('hidden');
+        if (window.bakeryRef && typeof window.bakeryRef.off === 'function') { window.bakeryRef.off(); }
 window.__bakeryAuthBound = false;
       }
     });

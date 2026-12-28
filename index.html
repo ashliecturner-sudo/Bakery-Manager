@@ -2710,6 +2710,7 @@ Cool completely before slicing.</textarea>
       bakeryRef = db.ref('bakeryMasterData');
 let bakeryListenerAttached = false;
 window.attachBakeryListener = () => {
+  if (!firebase.auth().currentUser) return;
   if (bakeryListenerAttached) return;
   bakeryListenerAttached = true;
 
