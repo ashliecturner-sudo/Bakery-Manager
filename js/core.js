@@ -350,10 +350,13 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
   function init() {
     const select = document.getElementById(SELECT_ID);
     if (select) {
-      select.addEventListener('change', (e) => {
-        activeSupplier = (e.target.value || '').trim();
-        applySupplierFilter();
-      });
+    select.addEventListener('change', (e) => {
+      activeSupplier = (e.target.value || '').trim();
+      if (typeof window.renderInventory === 'function') {
+        window.renderInventory();
+      }
+      applySupplierFilter();
+    });
     }
     if (!bindFirebase()) setTimeout(bindFirebase, 1200);
     attachObserver();
