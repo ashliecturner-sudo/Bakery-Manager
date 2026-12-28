@@ -8278,36 +8278,68 @@ function populateAddFlavTinDropdown(selectedValue) {
   const sel = document.getElementById('addFlavTinNameSelect');
   const customInput = document.getElementById('addFlavTinNameInput');
   if (!sel) return;
-  const tinSet = new Set();
-  const sourceData = window.bakeryMasterData || {};
-  const recipeList = Array.isArray(sourceData.recipes) ? sourceData.recipes : [];
-  recipeList.forEach((rec) => {
-    const flavours = rec && rec.flavours ? Object.values(rec.flavours) : [];
-    flavours.forEach((flav) => {
-      const tins = flav && flav.tins ? Object.keys(flav.tins) : [];
-      tins.forEach((t) => { if (t && t.trim()) tinSet.add(t.trim()); });
+
+  const fillSelect = (tinSet) => {
+    sel.innerHTML = '<option value="">Select existing tin size...</option>';
+    Array.from(tinSet)
+      .sort((a, b) => a.localeCompare(b))
+      .forEach((tin) => {
+        const opt = document.createElement('option');
+        opt.value = tin;
+        opt.textContent = tin;
+        sel.appendChild(opt);
+      });
+    const newOpt = document.createElement('option');
+    newOpt.value = '__new__';
+    newOpt.textContent = '+ Add New Tin Size...';
+    sel.appendChild(newOpt);
+
+    if (selectedValue && tinSet.has(selectedValue)) {
+      sel.value = selectedValue;
+      if (customInput) {
+        customInput.value = selectedValue;
+        customInput.classList.add('hidden');
+      }
+    } else if (selectedValue) {
+      sel.value = '__new__';
+      if (customInput) {
+        customInput.value = selectedValue;
+        customInput.classList.remove('hidden');
+      }
+    } else {
+      sel.value = '';
+      if (customInput) customInput.classList.add('hidden');
+    }
+  };
+
+  const collectTins = (node, tinSet) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.tins && typeof node.tins === 'object') {
+      Object.keys(node.tins).forEach((k) => {
+        const clean = String(k || '').trim();
+        if (clean) tinSet.add(clean);
+      });
+    }
+    Object.values(node).forEach((child) => {
+      if (child && typeof child === 'object') collectTins(child, tinSet);
     });
-  });
-  sel.innerHTML = '<option value="">Select existing tin size...</option>';
-  Array.from(tinSet).sort((a, b) => a.localeCompare(b)).forEach((tin) => {
-    const opt = document.createElement('option');
-    opt.value = tin;
-    opt.textContent = tin;
-    sel.appendChild(opt);
-  });
-  const newOpt = document.createElement('option');
-  newOpt.value = '__new__';
-  newOpt.textContent = '+ Add New Tin Size...';
-  sel.appendChild(newOpt);
-  if (selectedValue && tinSet.has(selectedValue)) {
-    sel.value = selectedValue;
-    if (customInput) { customInput.value = selectedValue; customInput.classList.add('hidden'); }
-  } else if (selectedValue) {
-    sel.value = '__new__';
-    if (customInput) { customInput.value = selectedValue; customInput.classList.remove('hidden'); }
-  } else {
-    sel.value = '';
-    if (customInput) { customInput.classList.add('hidden'); }
+  };
+
+  if (typeof firebase !== 'undefined' && firebase.database) {
+    firebase
+      .database()
+      .ref('/bakeryMasterData')
+      .once('value')
+      .then((snap) => {
+        const data = snap.val() || {};
+        const tinSet = new Set();
+        collectTins(data, tinSet);
+        console.log('Loaded tin sizes for dropdown:', Array.from(tinSet));
+        fillSelect(tinSet);
+      })
+      .catch((err) => {
+        console.warn('Could not load tin sizes:', err);
+      });
   }
 }
 
