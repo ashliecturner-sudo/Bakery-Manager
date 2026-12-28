@@ -8150,17 +8150,17 @@ document.addEventListener('click', (e) => {
     if (!looksInvalid(clean)) set.add(clean);
   }
 
-  function scanInventoryOnly(node, set, depth = 0) {
-    if (!node || typeof node !== 'object' || depth > 4) return;
+  function scanInventory(node, set, depth = 0) {
+    if (!node || typeof node !== 'object' || depth > 5) return;
     if (Array.isArray(node)) {
-      for (const item of node) scanInventoryOnly(item, set, depth + 1);
+      for (const item of node) scanInventory(item, set, depth + 1);
       return;
     }
     for (const [k, v] of Object.entries(node)) {
       if ((k === 'supplier' || k === 'supplierName') && typeof v === 'string') {
         addSupplier(set, v);
       } else if (v && typeof v === 'object' && k !== 'recipes' && k !== 'tins' && k !== 'sizes') {
-        scanInventoryOnly(v, set, depth + 1);
+        scanInventory(v, set, depth + 1);
       }
     }
   }
@@ -8168,20 +8168,12 @@ document.addEventListener('click', (e) => {
   function getSuppliers() {
     const found = new Set();
     try {
-      const invRaw = localStorage.getItem('abc_inv_v13');
-      if (invRaw) scanInventoryOnly(JSON.parse(invRaw), found);
+      const stateRaw = localStorage.getItem('ashlie_bakery_state_v1');
+      if (stateRaw) {
+        const parsed = JSON.parse(stateRaw);
+        if (parsed && parsed.inventory) scanInventory(parsed.inventory, found);
+      }
     } catch (_) {}
-
-    if (found.size === 0) {
-      try {
-        const stateRaw = localStorage.getItem('ashlie_bakery_state_v1');
-        if (stateRaw) {
-          const parsed = JSON.parse(stateRaw);
-          if (parsed && parsed.inventory) scanInventoryOnly(parsed.inventory, found);
-        }
-      } catch (_) {}
-    }
-
     return [...found].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
   }
 
