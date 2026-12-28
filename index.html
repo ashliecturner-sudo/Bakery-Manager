@@ -8130,7 +8130,7 @@ document.addEventListener('click', (e) => {
   }
 });
 </script>
- <script>
+<script>
 (() => {
   const SELECT_ID = 'rawStockSupplierFilterSelect';
   let lastSignature = '';
@@ -8150,40 +8150,28 @@ document.addEventListener('click', (e) => {
     if (!looksInvalid(clean)) set.add(clean);
   }
 
-  function scanInventory(node, set, depth = 0) {
+  function scanNode(node, set, depth = 0) {
     if (!node || typeof node !== 'object' || depth > 5) return;
     if (Array.isArray(node)) {
-      for (const item of node) scanInventory(item, set, depth + 1);
+      for (const item of node) scanNode(item, set, depth + 1);
       return;
     }
     for (const [k, v] of Object.entries(node)) {
       if ((k === 'supplier' || k === 'supplierName') && typeof v === 'string') {
         addSupplier(set, v);
       } else if (v && typeof v === 'object' && k !== 'recipes' && k !== 'tins' && k !== 'sizes') {
-        scanInventory(v, set, depth + 1);
+        scanNode(v, set, depth + 1);
       }
     }
   }
 
-  function getSuppliers() {
-    const found = new Set();
-    try {
-      const stateRaw = localStorage.getItem('ashlie_bakery_state_v1');
-      if (stateRaw) {
-        const parsed = JSON.parse(stateRaw);
-        if (parsed && parsed.inventory) scanInventory(parsed.inventory, found);
-      }
-    } catch (_) {}
-    return [...found].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-  }
-
-  function syncSupplierFilter() {
+  function renderSelect(suppliers) {
     const select = document.getElementById(SELECT_ID);
     if (!select) return;
 
-    const suppliers = getSuppliers();
-    const signature = suppliers.join('|');
-    if (signature === lastSignature && select.options.length === suppliers.length + 1) return;
+    const sorted = [...suppliers].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+    const signature = sorted.join('|');
+    if (signature === lastSignature && select.options.length === sorted.length + 1) return;
 
     const previousValue = select.value;
     select.innerHTML = '';
@@ -8193,7 +8181,7 @@ document.addEventListener('click', (e) => {
     allOption.textContent = 'All Suppliers';
     select.appendChild(allOption);
 
-    for (const name of suppliers) {
+    for (const name of sorted) {
       const opt = document.createElement('option');
       opt.value = name;
       opt.textContent = name;
@@ -8206,11 +8194,30 @@ document.addEventListener('click', (e) => {
     lastSignature = signature;
   }
 
-  document.addEventListener('DOMContentLoaded', syncSupplierFilter);
-  window.addEventListener('storage', syncSupplierFilter);
-  setInterval(syncSupplierFilter, 2000);
-  window.syncRawStockSuppliers = syncSupplierFilter;
-  syncSupplierFilter();
+  function syncFromFirebase() {
+    if (typeof firebase === 'undefined' || !firebase.database) return;
+    firebase.database().ref('/bakeryMasterData').once('value').then(snap => {
+      const found = new Set();
+      scanNode(snap.val(), found);
+      renderSelect(found);
+    }).catch(() => {});
+  }
+
+  function attachLiveListener() {
+    if (typeof firebase === 'undefined' || !firebase.database) return;
+    firebase.database().ref('/bakeryMasterData').on('value', snap => {
+      const found = new Set();
+      scanNode(snap.val(), found);
+      renderSelect(found);
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    attachLiveListener();
+    syncFromFirebase();
+  });
+  setTimeout(syncFromFirebase, 1500);
+  window.syncRawStockSuppliers = syncFromFirebase;
 })();
 </script>
 </body>
