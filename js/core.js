@@ -296,14 +296,17 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
   }
 
   function processData(data) {
-    const suppliers = new Set();
-    const nameMap = new Map();
-    const idMap = new Map();
-    scanNode(data, suppliers, nameMap, idMap);
+  if (!data || typeof data !== 'object') return;
+  const suppliers = new Set();
+  const nameMap = new Map();
+  const idMap = new Map();
+  scanNode(data, suppliers, nameMap, idMap);
+  if (suppliers.size > 0) {
     supplierByName = nameMap;
     supplierById = idMap;
-    renderSelect(suppliers);
   }
+  renderSelect(suppliers);
+}
 
   function bindFirebase() {
     if (typeof firebase === 'undefined' || !firebase.database) return false;
