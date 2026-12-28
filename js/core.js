@@ -28,7 +28,7 @@
       }
     };
   }
-if (typeof window.populateBakeSelectors !== 'function') {
+  if (typeof window.populateBakeSelectors !== 'function') {
     window.populateBakeSelectors = function () {
       if (typeof window.renderBakeSelectors === 'function') {
         window.renderBakeSelectors();
@@ -92,7 +92,6 @@ window.addNewFlavourPrompt = function addNewFlavourPrompt() {
     }
   }
 
-  // Leave #newFlavNameInput blank for the new flavour name, pre-fill base details if blank
   fillIfEmpty(['#newFlavTinNameInput', '#flavTinNameInput', '[name*="tin" i]'], firstTin && (firstTin.name || firstTin.tinName));
   fillIfEmpty(['#newFlavYieldInput', '#flavYieldInput', '[name*="yield" i]', '[name*="slice" i]'], (firstTin && firstTin.slices) || base?.slices);
   fillIfEmpty(['#newFlavRateInput', '[name*="rate" i]'], base?.costing?.ratePerHour ?? base?.ratePerHour);
@@ -115,13 +114,24 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
     modal.classList.remove('flex');
   }
 };
+
 (() => {
   const SELECT_ID = 'rawStockSupplierFilterSelect';
+  const EMPTY_ROW_ID = 'rawStockSupplierEmptyRow';
   let lastSignature = '';
   let activeSupplier = '';
+  let knownSuppliers = new Set();
   let supplierByName = new Map();
   let supplierById = new Map();
   let observerAttached = false;
+  let applyingFilter = false;
+
+  function normKey(val) {
+    return String(val || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
 
   function isInvalidSupplier(val) {
     return (
@@ -133,13 +143,14 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
   }
 
   function recordMatch(map, key, supplierLower) {
-    if (!key) return;
-    if (!map.has(key)) map.set(key, new Set());
-    map.get(key).add(supplierLower);
+    const clean = normKey(key);
+    if (!clean) return;
+    if (!map.has(clean)) map.set(clean, new Set());
+    map.get(clean).add(supplierLower);
   }
 
   function scanNode(node, supplierSet, nameMap, idMap, parentKey = '', depth = 0) {
-    if (!node || typeof node !== 'object' || depth > 6) return;
+    if (!node || typeof node !== 'object' || depth > 7) return;
 
     if (Array.isArray(node)) {
       for (let i = 0; i < node.length; i++) {
@@ -148,20 +159,25 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
       return;
     }
 
-    const rawName = typeof node.name === 'string' ? node.name.trim().toLowerCase() : '';
+    const rawName =
+      typeof node.name === 'string' ? node.name :
+      typeof node.ingredientName === 'string' ? node.ingredientName :
+      typeof node.title === 'string' ? node.title : '';
+
     const rawId =
-      typeof node.id === 'string' ? node.id.trim().toLowerCase() :
-      typeof node.ingredientId === 'string' ? node.ingredientId.trim().toLowerCase() :
-      parentKey.toLowerCase();
+      typeof node.id === 'string' ? node.id :
+      typeof node.ingredientId === 'string' ? node.ingredientId :
+      parentKey;
 
     const rawSupplier =
       typeof node.supplier === 'string' ? node.supplier.trim() :
       typeof node.supplierName === 'string' ? node.supplierName.trim() : '';
 
     if (rawSupplier && !isInvalidSupplier(rawSupplier)) {
-      const supLower = rawSupplier.toLowerCase();
+      const supLower = normKey(rawSupplier);
       supplierSet.add(rawSupplier);
       recordMatch(nameMap, rawName, supLower);
+      recordMatch(nameMap, parentKey, supLower);
       recordMatch(idMap, rawId, supLower);
     }
 
@@ -176,86 +192,113 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
   function getRawStockContainer() {
     const select = document.getElementById(SELECT_ID);
     if (!select) return null;
-    const section = select.closest('section, main, [id*="rawStock"], [id*="RawStock"]') || document;
+    const section =
+      document.getElementById('tab-inventory') ||
+      select.closest('section, main, [id*="rawStock"], [id*="RawStock"]') ||
+      document;
     return section.querySelector('tbody') || section.querySelector('table') || section;
   }
 
- function rowMatchesSupplier(row, targetLower) {
-  const directSup = (
-    row.dataset.supplier ||
-    row.getAttribute('data-supplier') ||
-    ''
-  ).trim().toLowerCase();
-  if (directSup && directSup === targetLower) return true;
+  function rowMatchesSupplier(row, targetLower) {
+    if (row.id === EMPTY_ROW_ID) return true;
 
-  const datasetId = (row.dataset.id || row.dataset.ingredientId || '').trim().toLowerCase();
-  if (datasetId && supplierById.get(datasetId)?.has(targetLower)) return true;
+    const directSup = normKey(row.dataset.supplier || row.getAttribute('data-supplier') || '');
+    if (directSup && directSup === targetLower) return true;
 
-  const attrId = (row.getAttribute('data-id') || row.getAttribute('data-ing-id') || '').trim().toLowerCase();
-  if (attrId && supplierById.get(attrId)?.has(targetLower)) return true;
+    const datasetId = normKey(row.dataset.id || row.dataset.ingredientId || '');
+    if (datasetId && supplierById.get(datasetId)?.has(targetLower)) return true;
 
-  const firstCell = row.querySelector('td, [data-label]');
-  const cellText = firstCell ? (firstCell.innerText || firstCell.textContent || '') : (row.innerText || '');
-  const lines = cellText
-    .split('\n')
-    .map((s) => s.replace(/\s+/g, ' ').trim().toLowerCase())
-    .filter(Boolean);
+    const attrId = normKey(row.getAttribute('data-id') || row.getAttribute('data-ing-id') || '');
+    if (attrId && supplierById.get(attrId)?.has(targetLower)) return true;
 
-  for (const line of lines) {
-    if (supplierByName.get(line)?.has(targetLower)) return true;
-  }
+    const firstCell = row.querySelector('td, [data-label]');
+    const cellText = firstCell ? (firstCell.innerText || firstCell.textContent || '') : (row.innerText || '');
+    const lines = cellText
+      .split('\n')
+      .map((s) => normKey(s))
+      .filter(Boolean);
 
-  const rowLower = (row.innerText || '').replace(/\s+/g, ' ').toLowerCase();
-  for (const [ingName, sups] of supplierByName.entries()) {
-    const cleanName = String(ingName || '').replace(/\s+/g, ' ').trim().toLowerCase();
-    if (cleanName.length > 2 && rowLower.includes(cleanName) && sups.has(targetLower)) {
-      return true;
+    for (const line of lines) {
+      if (supplierByName.get(line)?.has(targetLower)) return true;
     }
+
+    const rowLower = normKey(row.innerText || '');
+    for (const [ingName, sups] of supplierByName.entries()) {
+      if (ingName.length > 2 && rowLower.includes(ingName) && sups.has(targetLower)) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
-  return false;
-}
+  function setEmptyRow(tbody, visible, supplierLabel) {
+    if (!tbody || tbody.tagName !== 'TBODY') return;
+    let emptyRow = document.getElementById(EMPTY_ROW_ID);
+    if (!visible) {
+      if (emptyRow) emptyRow.remove();
+      return;
+    }
+    if (!emptyRow) {
+      const colCount = Math.max(1, tbody.closest('table')?.querySelectorAll('thead th').length || 7);
+      emptyRow = document.createElement('tr');
+      emptyRow.id = EMPTY_ROW_ID;
+      const td = document.createElement('td');
+      td.colSpan = colCount;
+      td.className = 'p-6 text-center text-stone-500';
+      emptyRow.appendChild(td);
+      tbody.appendChild(emptyRow);
+    }
+    emptyRow.firstChild.textContent = `No ingredients mapped to "${supplierLabel}" in raw stock data.`;
+    emptyRow.style.removeProperty('display');
+  }
 
   function applySupplierFilter() {
-  const select = document.getElementById(SELECT_ID);
-  if (!select) return;
+    if (applyingFilter) return;
+    applyingFilter = true;
 
-  activeSupplier = (select.value || activeSupplier || '').trim();
-  const target = activeSupplier.toLowerCase();
+    try {
+      const select = document.getElementById(SELECT_ID);
+      if (!select) return;
 
-  const rows = document.querySelectorAll('#tab-inventory tbody tr, tbody tr');
-  if (!rows.length) return;
+      activeSupplier = (select.value || activeSupplier || '').trim();
+      const target = normKey(activeSupplier);
 
-  if (!target) {
-    rows.forEach((row) => row.style.removeProperty('display'));
-    return;
-  }
+      const container = getRawStockContainer();
+      const tbody = container && container.tagName === 'TBODY' ? container : document.querySelector('#tab-inventory tbody, tbody');
+      const rows = [...document.querySelectorAll('#tab-inventory tbody tr, tbody tr')].filter(
+        (r) => r.id !== EMPTY_ROW_ID
+      );
+      if (!rows.length) return;
 
-  if (supplierByName.size === 0 && supplierById.size === 0) {
-    rows.forEach((row) => row.style.removeProperty('display'));
-    return;
-  }
+      if (!target) {
+        rows.forEach((row) => row.style.removeProperty('display'));
+        setEmptyRow(tbody, false, '');
+        return;
+      }
 
-  let matchedAny = false;
-  const results = Array.from(rows).map((row) => {
-    const matches = rowMatchesSupplier(row, target);
-    if (matches) matchedAny = true;
-    return { row, matches };
-  });
+      if (knownSuppliers.size === 0) {
+        rows.forEach((row) => row.style.removeProperty('display'));
+        setEmptyRow(tbody, false, '');
+        return;
+      }
 
-  if (!matchedAny) {
-    rows.forEach((row) => row.style.removeProperty('display'));
-    return;
-  }
+      let matchedCount = 0;
+      rows.forEach((row) => {
+        const matches = rowMatchesSupplier(row, target);
+        if (matches) {
+          matchedCount++;
+          row.style.removeProperty('display');
+        } else {
+          row.style.setProperty('display', 'none', 'important');
+        }
+      });
 
-  results.forEach(({ row, matches }) => {
-    if (matches) {
-      row.style.removeProperty('display');
-    } else {
-      row.style.setProperty('display', 'none', 'important');
+      setEmptyRow(tbody, matchedCount === 0, activeSupplier);
+    } finally {
+      applyingFilter = false;
     }
-  });
-}
+  }
 
   function attachObserver() {
     if (observerAttached) return;
@@ -263,7 +306,9 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
     if (!container || typeof MutationObserver === 'undefined') return;
 
     const observer = new MutationObserver(() => {
-      if (activeSupplier) applySupplierFilter();
+      if (!applyingFilter && activeSupplier) {
+        applySupplierFilter();
+      }
     });
     observer.observe(container, { childList: true, subtree: true });
     observerAttached = true;
@@ -301,21 +346,22 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
 
     lastSignature = signature;
     attachObserver();
-    if (activeSupplier) applySupplierFilter();
+    if (activeSupplier || select.value) applySupplierFilter();
   }
 
   function processData(data) {
-  if (!data || typeof data !== 'object') return;
-  const suppliers = new Set();
-  const nameMap = new Map();
-  const idMap = new Map();
-  scanNode(data, suppliers, nameMap, idMap);
-  if (suppliers.size > 0) {
-    supplierByName = nameMap;
-    supplierById = idMap;
+    if (!data || typeof data !== 'object') return;
+    const suppliers = new Set();
+    const nameMap = new Map();
+    const idMap = new Map();
+    scanNode(data, suppliers, nameMap, idMap);
+    if (suppliers.size > 0) {
+      knownSuppliers = suppliers;
+      supplierByName = nameMap;
+      supplierById = idMap;
+    }
+    renderSelect(suppliers);
   }
-  renderSelect(suppliers);
-}
 
   function bindFirebase() {
     if (typeof firebase === 'undefined' || !firebase.database) return false;
@@ -329,6 +375,10 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
 
   window.setRawStockSupplierFilter = function setRawStockSupplierFilter(val) {
     activeSupplier = (val || '').trim();
+    const select = document.getElementById(SELECT_ID);
+    if (select && select.value !== activeSupplier) {
+      select.value = activeSupplier;
+    }
     applySupplierFilter();
   };
 
@@ -345,6 +395,17 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
         applySupplierFilter();
       });
     }
+    const inventoryTab = document.getElementById('tab-inventory') || document;
+    inventoryTab.addEventListener('input', (e) => {
+      if (e.target && e.target.matches('input, select') && e.target.id !== SELECT_ID && activeSupplier) {
+        setTimeout(applySupplierFilter, 0);
+      }
+    });
+    inventoryTab.addEventListener('change', (e) => {
+      if (e.target && e.target.matches('select') && e.target.id !== SELECT_ID && activeSupplier) {
+        setTimeout(applySupplierFilter, 0);
+      }
+    });
     if (!bindFirebase()) {
       setTimeout(bindFirebase, 1200);
     }
