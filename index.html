@@ -8289,6 +8289,7 @@ function populateAddFlavTinDropdown(selectedValue) {
         opt.textContent = tin;
         sel.appendChild(opt);
       });
+
     const newOpt = document.createElement('option');
     newOpt.value = '__new__';
     newOpt.textContent = '+ Add New Tin Size...';
@@ -8312,28 +8313,46 @@ function populateAddFlavTinDropdown(selectedValue) {
     }
   };
 
-  const collectTins = (node, tinSet) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.tins && typeof node.tins === 'object') {
-      Object.keys(node.tins).forEach((k) => {
-        const clean = String(k || '').trim();
-        if (clean) tinSet.add(clean);
-      });
-    }
-    Object.values(node).forEach((child) => {
-      if (child && typeof child === 'object') collectTins(child, tinSet);
+  const addCandidate = (tinSet, val) => {
+    if (typeof val === 'string' && val.trim()) tinSet.add(val.trim());
+  };
+
+  const collectFromRecipes = (recipes, tinSet) => {
+    if (!recipes) return;
+    const list = Array.isArray(recipes) ? recipes : Object.values(recipes);
+    list.forEach((rec) => {
+      if (!rec || typeof rec !== 'object') return;
+      const ts = rec.tinSizes;
+      if (Array.isArray(ts)) {
+        ts.forEach((item) => {
+          if (typeof item === 'string') addCandidate(tinSet, item);
+          else if (item && typeof item === 'object') {
+            addCandidate(tinSet, item.name || item.tinName || item.size || item.label);
+          }
+        });
+      } else if (ts && typeof ts === 'object') {
+        Object.entries(ts).forEach(([key, val]) => {
+          if (typeof val === 'string') addCandidate(tinSet, val);
+          else if (val && typeof val === 'object') {
+            addCandidate(tinSet, val.name || val.tinName || val.size || val.label || key);
+          } else {
+            addCandidate(tinSet, key);
+          }
+        });
+      }
     });
   };
+
+  fillSelect(new Set());
 
   if (typeof firebase !== 'undefined' && firebase.database) {
     firebase
       .database()
-      .ref('/bakeryMasterData')
+      .ref('/bakeryMasterData/recipes')
       .once('value')
       .then((snap) => {
-        const data = snap.val() || {};
         const tinSet = new Set();
-        collectTins(data, tinSet);
+        collectFromRecipes(snap.val(), tinSet);
         console.log('Loaded tin sizes for dropdown:', Array.from(tinSet));
         fillSelect(tinSet);
       })
