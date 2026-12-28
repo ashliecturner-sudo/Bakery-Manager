@@ -118,200 +118,121 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
 (() => {
   const SELECT_ID = 'rawStockSupplierFilterSelect';
   const EMPTY_ROW_ID = 'rawStockSupplierEmptyRow';
-  let lastSignature = '';
   let activeSupplier = '';
-  let knownSuppliers = new Set();
-  let supplierByName = new Map();
-  let supplierById = new Map();
+  let lastSignature = '';
   let observerAttached = false;
   let applyingFilter = false;
 
-  function normKey(val) {
-    return String(val || '')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .toLowerCase();
+  // Map normalized ingredient name & id -> Set of normalized supplier names
+  let nameToSuppliers = new Map();
+  let idToSuppliers = new Map();
+  let inventoryLoaded = false;
+
+  function norm(v) {
+    return String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
   }
 
-  function isInvalidSupplier(val) {
-    return (
-      !val ||
-      /^all suppliers$/i.test(val) ||
-      /^https?:\/\//i.test(val) ||
-      /\b(inch|in|cm|mm|tin|tray|round|square|loaf|standard batch)\b/i.test(val)
-    );
+  function addMap(map, key, supplier) {
+    const k = norm(key);
+    const s = norm(supplier);
+    if (!k || !s) return;
+    if (!map.has(k)) map.set(k, new Set());
+    map.get(k).add(s);
   }
 
-  function recordMatch(map, key, supplierLower) {
-    const clean = normKey(key);
-    if (!clean) return;
-    if (!map.has(clean)) map.set(clean, new Set());
-    map.get(clean).add(supplierLower);
+  function rebuildMapsFromInventory(invObj) {
+    const suppliers = new Set();
+    const nextNameMap = new Map();
+    const nextIdMap = new Map();
+
+    const entries = Array.isArray(invObj)
+      ? invObj.map((v, i) => [String(i), v])
+      : Object.entries(invObj || {});
+
+    for (const [key, item] of entries) {
+      if (!item || typeof item !== 'object') continue;
+      const supRaw = typeof item.supplier === 'string' ? item.supplier.trim() : '';
+      if (!supRaw || /^all suppliers$/i.test(supRaw)) continue;
+
+      suppliers.add(supRaw);
+      addMap(nextNameMap, item.name, supRaw);
+      addMap(nextIdMap, item.id || key, supRaw);
+    }
+
+    nameToSuppliers = nextNameMap;
+    idToSuppliers = nextIdMap;
+    inventoryLoaded = true;
+    renderSelect(suppliers);
   }
 
-  function scanNode(node, supplierSet, nameMap, idMap, parentKey = '', depth = 0) {
-    if (!node || typeof node !== 'object' || depth > 12) return;
+  function getInventoryTbody() {
+    return document.querySelector('#tab-inventory tbody') || document.querySelector('tbody');
+  }
 
-    if (Array.isArray(node)) {
-      for (let i = 0; i < node.length; i++) {
-        scanNode(node[i], supplierSet, nameMap, idMap, String(i), depth + 1);
-      }
+  function setEmptyRow(tbody, show, supplierLabel) {
+    if (!tbody) return;
+    let row = document.getElementById(EMPTY_ROW_ID);
+    if (!show) {
+      if (row) row.remove();
       return;
     }
-
-    const rawName =
-      typeof node.name === 'string' ? node.name :
-      typeof node.ingredientName === 'string' ? node.ingredientName :
-      typeof node.title === 'string' ? node.title : '';
-
-    const rawId =
-      typeof node.id === 'string' ? node.id :
-      typeof node.ingredientId === 'string' ? node.ingredientId :
-      parentKey;
-
-    const rawSupplier =
-      typeof node.supplier === 'string' ? node.supplier.trim() :
-      typeof node.supplierName === 'string' ? node.supplierName.trim() : '';
-
-    if (rawSupplier && !isInvalidSupplier(rawSupplier)) {
-      const supLower = normKey(rawSupplier);
-      supplierSet.add(rawSupplier);
-      recordMatch(nameMap, rawName, supLower);
-      recordMatch(nameMap, parentKey, supLower);
-      recordMatch(idMap, rawId, supLower);
+    if (!row) {
+      const cols = Math.max(1, tbody.closest('table')?.querySelectorAll('thead th').length || 7);
+      row = document.createElement('tr');
+      row.id = EMPTY_ROW_ID;
+      const td = document.createElement('td');
+      td.colSpan = cols;
+      td.className = 'p-6 text-center text-stone-500';
+      row.appendChild(td);
+      tbody.appendChild(row);
     }
-
-    for (const [k, v] of Object.entries(node)) {
-      if (k === 'recipes' || k === 'tins' || k === 'sizes') continue;
-      if (v && typeof v === 'object') {
-        scanNode(v, supplierSet, nameMap, idMap, k, depth + 1);
-      }
-    }
+    row.firstChild.textContent = `No ingredients mapped to "${supplierLabel}" in raw stock data.`;
+    row.style.removeProperty('display');
   }
 
-  function getRawStockContainer() {
-    const select = document.getElementById(SELECT_ID);
-    if (!select) return null;
-    const section =
-      document.getElementById('tab-inventory') ||
-      select.closest('section, main, [id*="rawStock"], [id*="RawStock"]') ||
-      document;
-    return section.querySelector('tbody') || section.querySelector('table') || section;
-  }
+  function rowMatchesSupplier(row, targetNorm) {
+    const idAttr = norm(row.dataset.id || row.dataset.ingredientId || row.getAttribute('data-id') || '');
+    if (idAttr && idToSuppliers.get(idAttr)?.has(targetNorm)) return true;
 
-  function rowMatchesSupplier(row, targetLower) {
-    if (row.id === EMPTY_ROW_ID) return true;
-
-    const directSup = normKey(row.dataset.supplier || row.getAttribute('data-supplier') || '');
-    if (directSup && directSup === targetLower) return true;
-
-    const datasetId = normKey(row.dataset.id || row.dataset.ingredientId || '');
-    if (datasetId && supplierById.get(datasetId)?.has(targetLower)) return true;
-
-    const attrId = normKey(row.getAttribute('data-id') || row.getAttribute('data-ing-id') || '');
-    if (attrId && supplierById.get(attrId)?.has(targetLower)) return true;
-
-    const firstCell = row.querySelector('td, [data-label]');
-    const cellText = firstCell ? (firstCell.innerText || firstCell.textContent || '') : (row.innerText || '');
-    const lines = cellText
-      .split('\n')
-      .map((s) => normKey(s))
-      .filter(Boolean);
-
-    for (const line of lines) {
-      if (supplierByName.get(line)?.has(targetLower)) return true;
-    }
-
-    const rowLower = normKey(row.innerText || '');
-    for (const [ingName, sups] of supplierByName.entries()) {
-      if (ingName.length > 2 && rowLower.includes(ingName) && sups.has(targetLower)) {
-        return true;
-      }
-    }
+    const firstCell = row.querySelector('td');
+    const firstLine = norm((firstCell?.innerText || firstCell?.textContent || '').split('\n')[0]);
+    if (firstLine && nameToSuppliers.get(firstLine)?.has(targetNorm)) return true;
 
     return false;
-  }
-
-  function setEmptyRow(tbody, visible, supplierLabel) {
-    if (!tbody || tbody.tagName !== 'TBODY') return;
-    let emptyRow = document.getElementById(EMPTY_ROW_ID);
-    if (!visible) {
-      if (emptyRow) emptyRow.remove();
-      return;
-    }
-    if (!emptyRow) {
-      const colCount = Math.max(1, tbody.closest('table')?.querySelectorAll('thead th').length || 7);
-      emptyRow = document.createElement('tr');
-      emptyRow.id = EMPTY_ROW_ID;
-      const td = document.createElement('td');
-      td.colSpan = colCount;
-      td.className = 'p-6 text-center text-stone-500';
-      emptyRow.appendChild(td);
-      tbody.appendChild(emptyRow);
-    }
-    emptyRow.firstChild.textContent = `No ingredients mapped to "${supplierLabel}" in raw stock data.`;
-    emptyRow.style.removeProperty('display');
   }
 
   function applySupplierFilter() {
     if (applyingFilter) return;
     applyingFilter = true;
-
     try {
       const select = document.getElementById(SELECT_ID);
-      if (!select) return;
+      const tbody = getInventoryTbody();
+      if (!select || !tbody) return;
 
       activeSupplier = (select.value || activeSupplier || '').trim();
-      const target = normKey(activeSupplier);
-
-      const container = getRawStockContainer();
-      const tbody = container && container.tagName === 'TBODY' ? container : document.querySelector('#tab-inventory tbody, tbody');
-      const rows = [...document.querySelectorAll('#tab-inventory tbody tr, tbody tr')].filter(
-        (r) => r.id !== EMPTY_ROW_ID
-      );
+      const targetNorm = norm(activeSupplier);
+      const rows = [...tbody.querySelectorAll('tr')].filter((r) => r.id !== EMPTY_ROW_ID);
       if (!rows.length) return;
 
-      if (!target) {
-        rows.forEach((row) => row.style.removeProperty('display'));
+      if (!targetNorm || !inventoryLoaded) {
+        rows.forEach((r) => r.style.removeProperty('display'));
         setEmptyRow(tbody, false, '');
         return;
       }
 
-      if (knownSuppliers.size === 0) {
-        rows.forEach((row) => row.style.removeProperty('display'));
-        setEmptyRow(tbody, false, '');
-        return;
-      }
-
-      let matchedCount = 0;
-      rows.forEach((row) => {
-        const matches = rowMatchesSupplier(row, target);
-        if (matches) {
-          matchedCount++;
+      let matched = 0;
+      for (const row of rows) {
+        if (rowMatchesSupplier(row, targetNorm)) {
+          matched++;
           row.style.removeProperty('display');
         } else {
           row.style.setProperty('display', 'none', 'important');
         }
-      });
-
-      setEmptyRow(tbody, matchedCount === 0, activeSupplier);
+      }
+      setEmptyRow(tbody, matched === 0, activeSupplier);
     } finally {
       applyingFilter = false;
     }
-  }
-
-  function attachObserver() {
-    if (observerAttached) return;
-    const container = getRawStockContainer();
-    if (!container || typeof MutationObserver === 'undefined') return;
-
-    const observer = new MutationObserver(() => {
-      if (!applyingFilter && activeSupplier) {
-        applySupplierFilter();
-      }
-    });
-    observer.observe(container, { childList: true, subtree: true });
-    observerAttached = true;
   }
 
   function renderSelect(suppliers) {
@@ -319,13 +240,13 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
     if (!select) return;
 
     const sorted = [...suppliers].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-    const signature = sorted.join('|');
-    if (signature === lastSignature && select.options.length === sorted.length + 1) {
-      attachObserver();
+    const sig = sorted.join('|');
+    if (sig === lastSignature && select.options.length === sorted.length + 1) {
+      applySupplierFilter();
       return;
     }
 
-    const previousValue = activeSupplier || select.value;
+    const prev = activeSupplier || select.value;
     select.innerHTML = '';
 
     const allOpt = document.createElement('option');
@@ -333,70 +254,57 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
     allOpt.textContent = 'All Suppliers';
     select.appendChild(allOpt);
 
-    for (const name of sorted) {
+    for (const s of sorted) {
       const opt = document.createElement('option');
-      opt.value = name;
-      opt.textContent = name;
+      opt.value = s;
+      opt.textContent = s;
       select.appendChild(opt);
     }
 
-    if (previousValue && [...select.options].some((o) => o.value === previousValue)) {
-      select.value = previousValue;
+    if (prev && [...select.options].some((o) => o.value === prev)) {
+      select.value = prev;
     }
 
-    lastSignature = signature;
-    attachObserver();
-    if (activeSupplier || select.value) applySupplierFilter();
+    lastSignature = sig;
+    applySupplierFilter();
   }
 
-  function processData(data) {
-    if (!data || typeof data !== 'object') return;
-    const suppliers = new Set();
-    const nameMap = new Map();
-    const idMap = new Map();
-    scanNode(data, suppliers, nameMap, idMap);
-    if (suppliers.size > 0) {
-      knownSuppliers = suppliers;
-      supplierByName = nameMap;
-      supplierById = idMap;
-    }
-    renderSelect(suppliers);
+  function attachObserver() {
+    if (observerAttached) return;
+    const tbody = getInventoryTbody();
+    if (!tbody || typeof MutationObserver === 'undefined') return;
+    const obs = new MutationObserver(() => {
+      if (!applyingFilter && activeSupplier) applySupplierFilter();
+    });
+    obs.observe(tbody, { childList: true, subtree: true });
+    observerAttached = true;
   }
 
   function bindFirebase() {
     if (typeof firebase === 'undefined' || !firebase.database) return false;
-
-    const attach = (path, unwrapInventory) => {
-      const ref = firebase.database().ref(path);
-      ref.on(
-        'value',
-        (snap) => {
-          const val = snap.val();
-          if (!val) return;
-          processData(unwrapInventory ? { inventory: val } : val);
-        },
-        (err) => {
-          if (err && err.code === 'PERMISSION_DENIED') return;
-          console.error(err);
-        }
-      );
-    };
-
-    attach('/bakeryMasterData', false);
-    attach('/bakeryMasterData/inventory', true);
+    const ref = firebase.database().ref('/bakeryMasterData/inventory');
+    ref.on(
+      'value',
+      (snap) => {
+        const val = snap.val();
+        if (val) rebuildMapsFromInventory(val);
+      },
+      (err) => {
+        if (err && err.code === 'PERMISSION_DENIED') return;
+        console.error(err);
+      }
+    );
     return true;
   }
 
-  window.setRawStockSupplierFilter = function setRawStockSupplierFilter(val) {
+  window.setRawStockSupplierFilter = function (val) {
     activeSupplier = (val || '').trim();
     const select = document.getElementById(SELECT_ID);
-    if (select && select.value !== activeSupplier) {
-      select.value = activeSupplier;
-    }
+    if (select && select.value !== activeSupplier) select.value = activeSupplier;
     applySupplierFilter();
   };
 
-  window.syncRawStockSuppliers = function syncRawStockSuppliers() {
+  window.syncRawStockSuppliers = function () {
     bindFirebase();
     applySupplierFilter();
   };
@@ -409,20 +317,7 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
         applySupplierFilter();
       });
     }
-    const inventoryTab = document.getElementById('tab-inventory') || document;
-    inventoryTab.addEventListener('input', (e) => {
-      if (e.target && e.target.matches('input, select') && e.target.id !== SELECT_ID && activeSupplier) {
-        setTimeout(applySupplierFilter, 0);
-      }
-    });
-    inventoryTab.addEventListener('change', (e) => {
-      if (e.target && e.target.matches('select') && e.target.id !== SELECT_ID && activeSupplier) {
-        setTimeout(applySupplierFilter, 0);
-      }
-    });
-    if (!bindFirebase()) {
-      setTimeout(bindFirebase, 1200);
-    }
+    if (!bindFirebase()) setTimeout(bindFirebase, 1200);
     attachObserver();
   });
 })();
