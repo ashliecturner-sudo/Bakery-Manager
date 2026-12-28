@@ -8134,6 +8134,8 @@ document.addEventListener('click', (e) => {
 (() => {
   const SELECT_ID = 'rawStockSupplierFilterSelect';
   let lastSignature = '';
+  let ingredientSuppliers = new Map(); // ingredient name (lowercase) -> Set of suppliers
+  let activeSupplier = '';
 
   function looksInvalid(val) {
     return (
@@ -8150,20 +8152,66 @@ document.addEventListener('click', (e) => {
     if (!looksInvalid(clean)) set.add(clean);
   }
 
-  function scanNode(node, set, depth = 0) {
+  function scanNode(node, supplierSet, nameMap, depth = 0) {
     if (!node || typeof node !== 'object' || depth > 5) return;
     if (Array.isArray(node)) {
-      for (const item of node) scanNode(item, set, depth + 1);
+      for (const item of node) scanNode(item, supplierSet, nameMap, depth + 1);
       return;
     }
+
+    const itemName = typeof node.name === 'string' ? node.name.trim().toLowerCase() : '';
+    const sup =
+      typeof node.supplier === 'string' ? node.supplier.trim() :
+      typeof node.supplierName === 'string' ? node.supplierName.trim() : '';
+
+    if (sup && !looksInvalid(sup)) {
+      supplierSet.add(sup);
+      if (itemName) {
+        if (!nameMap.has(itemName)) nameMap.set(itemName, new Set());
+        nameMap.get(itemName).add(sup.toLowerCase());
+      }
+    }
+
     for (const [k, v] of Object.entries(node)) {
-      if ((k === 'supplier' || k === 'supplierName') && typeof v === 'string') {
-        addSupplier(set, v);
-      } else if (v && typeof v === 'object' && k !== 'recipes' && k !== 'tins' && k !== 'sizes') {
-        scanNode(v, set, depth + 1);
+      if (v && typeof v === 'object' && k !== 'recipes' && k !== 'tins' && k !== 'sizes') {
+        scanNode(v, supplierSet, nameMap, depth + 1);
       }
     }
   }
+
+  function applySupplierFilter() {
+    const target = activeSupplier.trim().toLowerCase();
+    const select = document.getElementById(SELECT_ID);
+    if (!select) return;
+
+    // Find the Raw Stock table near the dropdown
+    const table = document.querySelector('table');
+    if (!table) return;
+
+    const rows = table.querySelectorAll('tbody tr');
+    rows.forEach(row => {
+      if (!target) {
+        row.style.display = '';
+        return;
+      }
+      const firstCell = row.querySelector('td');
+      if (!firstCell) return;
+      // Extract just the ingredient name (first line of text in the first cell)
+      const nameText = (firstCell.innerText || firstCell.textContent || '')
+        .split('\n')[0]
+        .trim()
+        .toLowerCase();
+
+      const sups = ingredientSuppliers.get(nameText);
+      const matches = sups && sups.has(target);
+      row.style.display = matches ? '' : 'none';
+    });
+  }
+
+  window.setRawStockSupplierFilter = function (val) {
+    activeSupplier = (val || '').trim();
+    applySupplierFilter();
+  };
 
   function renderSelect(suppliers) {
     const select = document.getElementById(SELECT_ID);
@@ -8194,22 +8242,23 @@ document.addEventListener('click', (e) => {
     lastSignature = signature;
   }
 
+  function processSnapshot(snap) {
+    const found = new Set();
+    const map = new Map();
+    scanNode(snap.val(), found, map);
+    ingredientSuppliers = map;
+    renderSelect(found);
+    if (activeSupplier) applySupplierFilter();
+  }
+
   function syncFromFirebase() {
     if (typeof firebase === 'undefined' || !firebase.database) return;
-    firebase.database().ref('/bakeryMasterData').once('value').then(snap => {
-      const found = new Set();
-      scanNode(snap.val(), found);
-      renderSelect(found);
-    }).catch(() => {});
+    firebase.database().ref('/bakeryMasterData').once('value').then(processSnapshot).catch(() => {});
   }
 
   function attachLiveListener() {
     if (typeof firebase === 'undefined' || !firebase.database) return;
-    firebase.database().ref('/bakeryMasterData').on('value', snap => {
-      const found = new Set();
-      scanNode(snap.val(), found);
-      renderSelect(found);
-    });
+    firebase.database().ref('/bakeryMasterData').on('value', processSnapshot);
   }
 
   document.addEventListener('DOMContentLoaded', () => {
