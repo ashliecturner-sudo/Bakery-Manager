@@ -8130,6 +8130,97 @@ document.addEventListener('click', (e) => {
   }
 });
 </script>
-  
+  <script>
+(() => {
+  const SELECT_ID = 'rawStockSupplierFilterSelect';
+  const SUPPLIER_KEYS = ['supplier', 'supplierName', 'vendor', 'wholesaler', 'source'];
+  let lastSignature = '';
+
+  function collectSuppliers(root, found = new Set(), depth = 0, seen = new WeakSet()) {
+    if (!root || depth > 5 || typeof root !== 'object') return found;
+    if (seen.has(root)) return found;
+    seen.add(root);
+
+    if (Array.isArray(root)) {
+      for (const item of root) collectSuppliers(item, found, depth + 1, seen);
+      return found;
+    }
+
+    for (const [k, v] of Object.entries(root)) {
+      if (typeof v === 'string') {
+        const clean = v.trim();
+        if (clean && SUPPLIER_KEYS.some(key => k.toLowerCase().includes(key.toLowerCase()))) {
+          if (!/^all suppliers$/i.test(clean)) found.add(clean);
+        }
+      } else if (v && typeof v === 'object' && !Array.isArray(v) && k.toLowerCase().includes('supplier')) {
+        if (typeof v.name === 'string' && v.name.trim()) found.add(v.name.trim());
+        collectSuppliers(v, found, depth + 1, seen);
+      } else if (Array.isArray(v) && /supplier|stock|ingred|raw|master/i.test(k)) {
+        collectSuppliers(v, found, depth + 1, seen);
+      }
+    }
+    return found;
+  }
+
+  function getStoredSuppliers() {
+    const found = new Set();
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !/bakery|stock|ingred|suppl|master/i.test(key)) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw || raw.length > 2_000_000) continue;
+        const parsed = JSON.parse(raw);
+        collectSuppliers(parsed, found);
+      }
+    } catch (_) {}
+
+    for (const k of Object.keys(window)) {
+      if (!/bakery|stock|ingred|raw|suppl|master|state/i.test(k)) continue;
+      try {
+        collectSuppliers(window[k], found);
+      } catch (_) {}
+    }
+    return [...found].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  }
+
+  function syncSupplierFilter() {
+    const select = document.getElementById(SELECT_ID);
+    if (!select) return;
+
+    const suppliers = getStoredSuppliers();
+    const signature = suppliers.join('|');
+    if (signature === lastSignature && select.options.length === suppliers.length + 1) return;
+
+    const previousValue = select.value;
+    const firstOpt = select.options[0];
+    const defaultLabel = firstOpt ? firstOpt.textContent : 'All Suppliers';
+    const defaultValue = firstOpt ? firstOpt.value : '';
+
+    select.innerHTML = '';
+    const allOption = document.createElement('option');
+    allOption.value = defaultValue;
+    allOption.textContent = defaultLabel;
+    select.appendChild(allOption);
+
+    for (const name of suppliers) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      select.appendChild(opt);
+    }
+
+    if (previousValue && [...select.options].some(o => o.value === previousValue)) {
+      select.value = previousValue;
+    }
+    lastSignature = signature;
+  }
+
+  document.addEventListener('DOMContentLoaded', syncSupplierFilter);
+  window.addEventListener('storage', syncSupplierFilter);
+  setInterval(syncSupplierFilter, 2000);
+  window.syncRawStockSuppliers = syncSupplierFilter;
+})();
+</script>
 </body>
 </html>
