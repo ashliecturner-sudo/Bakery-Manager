@@ -122,8 +122,8 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
   let lastSignature = '';
   let observerAttached = false;
   let applyingFilter = false;
+  let obs = null;
 
-  // Map normalized ingredient name & id -> Set of normalized supplier names
   let nameToSuppliers = new Map();
   let idToSuppliers = new Map();
   let inventoryLoaded = false;
@@ -204,6 +204,7 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
   function applySupplierFilter() {
     if (applyingFilter) return;
     applyingFilter = true;
+    if (obs) obs.disconnect(); // Stops the observer from looping on our own DOM changes
     try {
       const select = document.getElementById(SELECT_ID);
       const tbody = getInventoryTbody();
@@ -232,6 +233,10 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
       setEmptyRow(tbody, matched === 0, activeSupplier);
     } finally {
       applyingFilter = false;
+      if (obs) {
+        const tbody = getInventoryTbody();
+        if (tbody) obs.observe(tbody, { childList: true });
+      }
     }
   }
 
@@ -273,10 +278,12 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
     if (observerAttached) return;
     const tbody = getInventoryTbody();
     if (!tbody || typeof MutationObserver === 'undefined') return;
-    const obs = new MutationObserver(() => {
-      if (!applyingFilter && activeSupplier) applySupplierFilter();
+    obs = new MutationObserver(() => {
+      if (!applyingFilter && activeSupplier) {
+        requestAnimationFrame(applySupplierFilter);
+      }
     });
-    obs.observe(tbody, { childList: true, subtree: true });
+    obs.observe(tbody, { childList: true });
     observerAttached = true;
   }
 
@@ -309,7 +316,7 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
     applySupplierFilter();
   };
 
-  document.addEventListener('DOMContentLoaded', () => {
+  function init() {
     const select = document.getElementById(SELECT_ID);
     if (select) {
       select.addEventListener('change', (e) => {
@@ -319,5 +326,11 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
     }
     if (!bindFirebase()) setTimeout(bindFirebase, 1200);
     attachObserver();
-  });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 })();
