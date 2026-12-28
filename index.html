@@ -8133,11 +8133,11 @@ document.addEventListener('click', (e) => {
   <script>
 (() => {
   const SELECT_ID = 'rawStockSupplierFilterSelect';
-  const SUPPLIER_KEYS = ['supplier', 'supplierName', 'vendor', 'wholesaler', 'source'];
+  const SUPPLIER_KEYS = ['supplier', 'suppliername', 'vendor', 'wholesaler', 'source', 'suppliers'];
   let lastSignature = '';
 
   function collectSuppliers(root, found = new Set(), depth = 0, seen = new WeakSet()) {
-    if (!root || depth > 5 || typeof root !== 'object') return found;
+    if (!root || depth > 6 || typeof root !== 'object') return found;
     if (seen.has(root)) return found;
     seen.add(root);
 
@@ -8147,15 +8147,24 @@ document.addEventListener('click', (e) => {
     }
 
     for (const [k, v] of Object.entries(root)) {
+      const kl = k.toLowerCase();
       if (typeof v === 'string') {
         const clean = v.trim();
-        if (clean && SUPPLIER_KEYS.some(key => k.toLowerCase().includes(key.toLowerCase()))) {
-          if (!/^all suppliers$/i.test(clean)) found.add(clean);
+        if (clean && SUPPLIER_KEYS.some(key => kl.includes(key)) && !/^all suppliers$/i.test(clean)) {
+          found.add(clean);
         }
-      } else if (v && typeof v === 'object' && !Array.isArray(v) && k.toLowerCase().includes('supplier')) {
-        if (typeof v.name === 'string' && v.name.trim()) found.add(v.name.trim());
-        collectSuppliers(v, found, depth + 1, seen);
-      } else if (Array.isArray(v) && /supplier|stock|ingred|raw|master/i.test(k)) {
+      } else if (Array.isArray(v) && SUPPLIER_KEYS.some(key => kl.includes(key))) {
+        for (const entry of v) {
+          if (typeof entry === 'string' && entry.trim() && !/^all suppliers$/i.test(entry.trim())) {
+            found.add(entry.trim());
+          } else if (entry && typeof entry === 'object' && typeof entry.name === 'string' && entry.name.trim()) {
+            found.add(entry.name.trim());
+          }
+        }
+      } else if (v && typeof v === 'object') {
+        if (kl.includes('supplier') && typeof v.name === 'string' && v.name.trim()) {
+          found.add(v.name.trim());
+        }
         collectSuppliers(v, found, depth + 1, seen);
       }
     }
@@ -8167,20 +8176,24 @@ document.addEventListener('click', (e) => {
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (!key || !/bakery|stock|ingred|suppl|master/i.test(key)) continue;
+        if (!key || key.startsWith('firebase:')) continue;
+        if (!/abc_|ashlie_bakery|stock|ingred|suppl|inv/i.test(key)) continue;
         const raw = localStorage.getItem(key);
-        if (!raw || raw.length > 2_000_000) continue;
-        const parsed = JSON.parse(raw);
-        collectSuppliers(parsed, found);
+        if (!raw || raw.length > 3_000_000) continue;
+        try {
+          collectSuppliers(JSON.parse(raw), found);
+        } catch (_) {}
       }
     } catch (_) {}
 
     for (const k of Object.keys(window)) {
-      if (!/bakery|stock|ingred|raw|suppl|master|state/i.test(k)) continue;
+      if (!/bakery|stock|ingred|raw|suppl|master|state|inv/i.test(k)) continue;
       try {
-        collectSuppliers(window[k], found);
+        const val = window[k];
+        if (typeof val !== 'function') collectSuppliers(val, found);
       } catch (_) {}
     }
+
     return [...found].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
   }
 
@@ -8216,10 +8229,22 @@ document.addEventListener('click', (e) => {
     lastSignature = signature;
   }
 
+  if (typeof window.renderRawStockOnly === 'function' && !window.renderRawStockOnly.__supplierSynced) {
+    const origRender = window.renderRawStockOnly;
+    const wrapped = function (...args) {
+      const res = origRender.apply(this, args);
+      syncSupplierFilter();
+      return res;
+    };
+    wrapped.__supplierSynced = true;
+    window.renderRawStockOnly = wrapped;
+  }
+
   document.addEventListener('DOMContentLoaded', syncSupplierFilter);
   window.addEventListener('storage', syncSupplierFilter);
   setInterval(syncSupplierFilter, 2000);
   window.syncRawStockSuppliers = syncSupplierFilter;
+  syncSupplierFilter();
 })();
 </script>
 </body>
