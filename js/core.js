@@ -191,54 +191,74 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
   }
 
   function rowMatchesSupplier(row, targetNorm) {
-    const idAttr = norm(row.dataset.id || row.dataset.ingredientId || row.getAttribute('data-id') || '');
-    if (idAttr && idToSuppliers.get(idAttr)?.has(targetNorm)) return true;
+  const idAttr = norm(
+    row.dataset.id ||
+      row.dataset.ingredientId ||
+      row.getAttribute('data-id') ||
+      row.getAttribute('data-ingredient-id') ||
+      ''
+  );
+  if (idAttr && idToSuppliers.get(idAttr)?.has(targetNorm)) return true;
 
-    const firstCell = row.querySelector('td');
-    const firstLine = norm((firstCell?.innerText || firstCell?.textContent || '').split('\n')[0]);
-    if (firstLine && nameToSuppliers.get(firstLine)?.has(targetNorm)) return true;
+  const firstCell = row.querySelector('td');
+  const firstLine = norm((firstCell?.innerText || firstCell?.textContent || '').split('\n')[0]);
+  if (firstLine && nameToSuppliers.get(firstLine)?.has(targetNorm)) return true;
 
-    return false;
-  }
-
-  function applySupplierFilter() {
-    if (applyingFilter) return;
-    applyingFilter = true;
-    if (obs) obs.disconnect(); // Stops the observer from looping on our own DOM changes
-    try {
-      const select = document.getElementById(SELECT_ID);
-      const tbody = getInventoryTbody();
-      if (!select || !tbody) return;
-
-      activeSupplier = (select.value || activeSupplier || '').trim();
-      const targetNorm = norm(activeSupplier);
-      const rows = [...tbody.querySelectorAll('tr')].filter((r) => r.id !== EMPTY_ROW_ID);
-      if (!rows.length) return;
-
-      if (!targetNorm || !inventoryLoaded) {
-        rows.forEach((r) => r.style.removeProperty('display'));
-        setEmptyRow(tbody, false, '');
-        return;
-      }
-
-      let matched = 0;
-      for (const row of rows) {
-        if (rowMatchesSupplier(row, targetNorm)) {
-          matched++;
-          row.style.removeProperty('display');
-        } else {
-          row.style.setProperty('display', 'none', 'important');
-        }
-      }
-      setEmptyRow(tbody, matched === 0, activeSupplier);
-    } finally {
-      applyingFilter = false;
-      if (obs) {
-        const tbody = getInventoryTbody();
-        if (tbody) obs.observe(tbody, { childList: true });
+  const rowText = norm(row.textContent || '');
+  if (rowText) {
+    for (const [nameKey, supSet] of nameToSuppliers.entries()) {
+      if (nameKey.length >= 3 && supSet.has(targetNorm) && rowText.includes(nameKey)) {
+        return true;
       }
     }
   }
+  return false;
+}
+
+  function applySupplierFilter() {
+  if (applyingFilter) return;
+  applyingFilter = true;
+  if (obs) obs.disconnect();
+  try {
+    const select = document.getElementById(SELECT_ID);
+    const tbody = getInventoryTbody();
+    if (!select || !tbody) return;
+
+    activeSupplier = (select.value || activeSupplier || '').trim();
+    const targetNorm = norm(activeSupplier);
+    const realRows = [...tbody.querySelectorAll('tr')].filter((r) => r.id !== EMPTY_ROW_ID);
+    if (!realRows.length) return;
+
+    if (!targetNorm) {
+      realRows.forEach((r) => r.style.removeProperty('display'));
+      setEmptyRow(tbody, false, '');
+      return;
+    }
+
+    if (!inventoryLoaded || (nameToSuppliers.size === 0 && idToSuppliers.size === 0)) {
+      realRows.forEach((r) => r.style.removeProperty('display'));
+      setEmptyRow(tbody, false, '');
+      return;
+    }
+
+    let matched = 0;
+    for (const row of realRows) {
+      if (rowMatchesSupplier(row, targetNorm)) {
+        matched++;
+        row.style.removeProperty('display');
+      } else {
+        row.style.setProperty('display', 'none', 'important');
+      }
+    }
+    setEmptyRow(tbody, matched === 0, activeSupplier);
+  } finally {
+    applyingFilter = false;
+    if (obs) {
+      const tbody = getInventoryTbody();
+      if (tbody) obs.observe(tbody, { childList: true });
+    }
+  }
+}
 
   function renderSelect(suppliers) {
     const select = document.getElementById(SELECT_ID);
