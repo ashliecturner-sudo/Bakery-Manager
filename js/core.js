@@ -203,9 +203,6 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
   }
   return false;
 }
-    }
-    return false;
-  }
 
   function applySupplierFilter() {
   const select = document.getElementById(SELECT_ID);
