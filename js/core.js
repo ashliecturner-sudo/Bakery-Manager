@@ -150,7 +150,7 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
   }
 
   function scanNode(node, supplierSet, nameMap, idMap, parentKey = '', depth = 0) {
-    if (!node || typeof node !== 'object' || depth > 7) return;
+    if (!node || typeof node !== 'object' || depth > 12) return;
 
     if (Array.isArray(node)) {
       for (let i = 0; i < node.length; i++) {
