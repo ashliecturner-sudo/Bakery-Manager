@@ -181,6 +181,13 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
   }
 
  function rowMatchesSupplier(row, targetLower) {
+  const directSup = (
+    row.dataset.supplier ||
+    row.getAttribute('data-supplier') ||
+    ''
+  ).trim().toLowerCase();
+  if (directSup && directSup === targetLower) return true;
+
   const datasetId = (row.dataset.id || row.dataset.ingredientId || '').trim().toLowerCase();
   if (datasetId && supplierById.get(datasetId)?.has(targetLower)) return true;
 
@@ -189,18 +196,23 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
 
   const firstCell = row.querySelector('td, [data-label]');
   const cellText = firstCell ? (firstCell.innerText || firstCell.textContent || '') : (row.innerText || '');
-  const lines = cellText.split('\n').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const lines = cellText
+    .split('\n')
+    .map((s) => s.replace(/\s+/g, ' ').trim().toLowerCase())
+    .filter(Boolean);
 
   for (const line of lines) {
     if (supplierByName.get(line)?.has(targetLower)) return true;
   }
 
-  const rowLower = (row.innerText || '').toLowerCase();
+  const rowLower = (row.innerText || '').replace(/\s+/g, ' ').toLowerCase();
   for (const [ingName, sups] of supplierByName.entries()) {
-    if (ingName.length > 2 && rowLower.includes(ingName) && sups.has(targetLower)) {
+    const cleanName = String(ingName || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (cleanName.length > 2 && rowLower.includes(cleanName) && sups.has(targetLower)) {
       return true;
     }
   }
+
   return false;
 }
 
