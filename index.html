@@ -2855,7 +2855,8 @@ function bindBakeryAuthListener() {
   if (window.firebase && typeof firebase.auth === 'function') {
     firebase.auth().onAuthStateChanged((user) => {
       if (user) {
-        attachBakeryListener();
+        
+ attachBakeryListener();
       }
     });
   } else {
