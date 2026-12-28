@@ -2452,7 +2452,7 @@ Cool completely before slicing.</textarea>
           </div>
           <div>
             <label for="addFlavSlicesInput" class="block font-bold text-stone-700 mb-1">Yield Slices for Selected Tin</label>
-            <input type="number" step="1" min="1" id="addFlavSlicesInput" oninput="snapshotCurrentFlavourTinRows(); renderFlavourModalTinTabs();" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="16">
+            <input type="number" step="1" min="1" id="addFlavSlicesInput" oninput;renderFlavourModalTinTabs();" class="w-full border border-stone-300 rounded-lg p-2 font-bold outline-none focus:ring-2 focus:ring-amber-500" placeholder="16">
           </div>
         </div>
 
@@ -2465,7 +2465,11 @@ Cool completely before slicing.</textarea>
             </div>
             <div class="w-full sm:w-56">
               <label for="addFlavTinNameInput" class="block font-bold text-stone-700 mb-0.5 text-[11px]">Selected Tin Name</label>
-              <input type="text" id="addFlavTinNameInput" oninput="snapshotCurrentFlavourTinRows(); renderFlavourModalTinTabs();" class="w-full border border-stone-300 rounded-lg p-1.5 bg-white font-bold text-xs outline-none focus:ring-2 focus:ring-amber-500" placeholder="e.g. 9-inch Square Tray Bake">
+              <select id="addFlavTinNameSelect" onchange="handleAddFlavTinSelectChange(this.value)" class="w-full border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+  <option value="">Select existing tin size...</option>
+  <option value="__new__">+ Add New Tin Size...</option>
+</select>
+<input type="text" id="addFlavTinNameInput" placeholder="e.g. 9-inch Square Tray Bake" oninput="if (typeof renderFlavourModalTinTabs === 'function') renderFlavourModalTinTabs();" class="hidden mt-1.5 w-full border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs" />
             </div>
           </div>
           <div id="addFlavTinTabsRow" class="flex flex-wrap gap-1.5"></div>
@@ -8270,6 +8274,69 @@ document.addEventListener('click', (e) => {
   setTimeout(syncFromFirebase, 1500);
   window.syncRawStockSuppliers = syncFromFirebase;
 })();
+function populateAddFlavTinDropdown(selectedValue) {
+  const sel = document.getElementById('addFlavTinNameSelect');
+  const customInput = document.getElementById('addFlavTinNameInput');
+  if (!sel) return;
+  const tinSet = new Set();
+  const sourceData = window.bakeryMasterData || {};
+  const recipeList = Array.isArray(sourceData.recipes) ? sourceData.recipes : [];
+  recipeList.forEach((rec) => {
+    const flavours = rec && rec.flavours ? Object.values(rec.flavours) : [];
+    flavours.forEach((flav) => {
+      const tins = flav && flav.tins ? Object.keys(flav.tins) : [];
+      tins.forEach((t) => { if (t && t.trim()) tinSet.add(t.trim()); });
+    });
+  });
+  sel.innerHTML = '<option value="">Select existing tin size...</option>';
+  Array.from(tinSet).sort((a, b) => a.localeCompare(b)).forEach((tin) => {
+    const opt = document.createElement('option');
+    opt.value = tin;
+    opt.textContent = tin;
+    sel.appendChild(opt);
+  });
+  const newOpt = document.createElement('option');
+  newOpt.value = '__new__';
+  newOpt.textContent = '+ Add New Tin Size...';
+  sel.appendChild(newOpt);
+  if (selectedValue && tinSet.has(selectedValue)) {
+    sel.value = selectedValue;
+    if (customInput) { customInput.value = selectedValue; customInput.classList.add('hidden'); }
+  } else if (selectedValue) {
+    sel.value = '__new__';
+    if (customInput) { customInput.value = selectedValue; customInput.classList.remove('hidden'); }
+  } else {
+    sel.value = '';
+    if (customInput) { customInput.classList.add('hidden'); }
+  }
+}
+
+function handleAddFlavTinSelectChange(val) {
+  const customInput = document.getElementById('addFlavTinNameInput');
+  if (!customInput) return;
+  if (val === '__new__') {
+    customInput.classList.remove('hidden');
+    customInput.value = '';
+    customInput.focus();
+  } else {
+    customInput.classList.add('hidden');
+    customInput.value = val || '';
+    if (typeof renderFlavourModalTinTabs === 'function') renderFlavourModalTinTabs();
+  }
+}
+
+// Auto-populate the tin dropdown whenever the Add Flavour modal opens
+document.addEventListener('DOMContentLoaded', () => {
+  const modal = document.getElementById('addFlavourModal');
+  if (!modal) return;
+  const observer = new MutationObserver(() => {
+    if (!modal.classList.contains('hidden')) {
+      const currentVal = document.getElementById('addFlavTinNameInput')?.value.trim() || '';
+      populateAddFlavTinDropdown(currentVal);
+    }
+  });
+  observer.observe(modal, { attributes: true, attributeFilter: ['class'] });
+});
 </script>
 </body>
 </html>
