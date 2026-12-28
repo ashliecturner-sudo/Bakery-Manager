@@ -204,14 +204,6 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
   const firstLine = norm((firstCell?.innerText || firstCell?.textContent || '').split('\n')[0]);
   if (firstLine && nameToSuppliers.get(firstLine)?.has(targetNorm)) return true;
 
-  const rowText = norm(row.textContent || '');
-  if (rowText) {
-    for (const [nameKey, supSet] of nameToSuppliers.entries()) {
-      if (nameKey.length >= 3 && supSet.has(targetNorm) && rowText.includes(nameKey)) {
-        return true;
-      }
-    }
-  }
   return false;
 }
 
