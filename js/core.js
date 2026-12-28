@@ -115,3 +115,197 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
     modal.classList.remove('flex');
   }
 };
+(() => {
+  const SELECT_ID = 'rawStockSupplierFilterSelect';
+  let lastSignature = '';
+  let activeSupplier = '';
+  let supplierByName = new Map();
+  let supplierById = new Map();
+  let observerAttached = false;
+
+  function isInvalidSupplier(val) {
+    return (
+      !val ||
+      /^all suppliers$/i.test(val) ||
+      /^https?:\/\//i.test(val) ||
+      /\b(inch|in|cm|mm|tin|tray|round|square|loaf|standard batch)\b/i.test(val)
+    );
+  }
+
+  function recordMatch(map, key, supplierLower) {
+    if (!key) return;
+    if (!map.has(key)) map.set(key, new Set());
+    map.get(key).add(supplierLower);
+  }
+
+  function scanNode(node, supplierSet, nameMap, idMap, parentKey = '', depth = 0) {
+    if (!node || typeof node !== 'object' || depth > 6) return;
+
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i++) {
+        scanNode(node[i], supplierSet, nameMap, idMap, String(i), depth + 1);
+      }
+      return;
+    }
+
+    const rawName = typeof node.name === 'string' ? node.name.trim().toLowerCase() : '';
+    const rawId =
+      typeof node.id === 'string' ? node.id.trim().toLowerCase() :
+      typeof node.ingredientId === 'string' ? node.ingredientId.trim().toLowerCase() :
+      parentKey.toLowerCase();
+
+    const rawSupplier =
+      typeof node.supplier === 'string' ? node.supplier.trim() :
+      typeof node.supplierName === 'string' ? node.supplierName.trim() : '';
+
+    if (rawSupplier && !isInvalidSupplier(rawSupplier)) {
+      const supLower = rawSupplier.toLowerCase();
+      supplierSet.add(rawSupplier);
+      recordMatch(nameMap, rawName, supLower);
+      recordMatch(idMap, rawId, supLower);
+    }
+
+    for (const [k, v] of Object.entries(node)) {
+      if (k === 'recipes' || k === 'tins' || k === 'sizes') continue;
+      if (v && typeof v === 'object') {
+        scanNode(v, supplierSet, nameMap, idMap, k, depth + 1);
+      }
+    }
+  }
+
+  function getRawStockContainer() {
+    const select = document.getElementById(SELECT_ID);
+    if (!select) return null;
+    const section = select.closest('section, main, [id*="rawStock"], [id*="RawStock"]') || document;
+    return section.querySelector('tbody') || section.querySelector('table') || section;
+  }
+
+  function rowMatchesSupplier(row, targetLower) {
+    const datasetId = (row.dataset.id || row.dataset.ingredientId || '').trim().toLowerCase();
+    if (datasetId && supplierById.get(datasetId)?.has(targetLower)) return true;
+
+    const attrId = (row.getAttribute('data-id') || row.getAttribute('data-ing-id') || '').trim().toLowerCase();
+    if (attrId && supplierById.get(attrId)?.has(targetLower)) return true;
+
+    const firstCell = row.querySelector('td, [data-label]');
+    const cellText = firstCell ? (firstCell.innerText || firstCell.textContent || '') : (row.innerText || '');
+    const firstLine = cellText.split('\n')[0].trim().toLowerCase();
+    if (firstLine && supplierByName.get(firstLine)?.has(targetLower)) return true;
+
+    for (const [ingName, sups] of supplierByName.entries()) {
+      if (ingName.length > 2 && cellText.toLowerCase().includes(ingName) && sups.has(targetLower)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function applySupplierFilter() {
+    const select = document.getElementById(SELECT_ID);
+    if (!select) return;
+
+    const target = activeSupplier.trim().toLowerCase();
+    const container = getRawStockContainer();
+    if (!container) return;
+
+    const rows = container.querySelectorAll('tbody tr, tr[data-id], [data-ingredient-row]');
+    rows.forEach((row) => {
+      if (!target) {
+        row.style.display = '';
+        return;
+      }
+      row.style.display = rowMatchesSupplier(row, target) ? '' : 'none';
+    });
+  }
+
+  function attachObserver() {
+    if (observerAttached) return;
+    const container = getRawStockContainer();
+    if (!container || typeof MutationObserver === 'undefined') return;
+
+    const observer = new MutationObserver(() => {
+      if (activeSupplier) applySupplierFilter();
+    });
+    observer.observe(container, { childList: true, subtree: true });
+    observerAttached = true;
+  }
+
+  function renderSelect(suppliers) {
+    const select = document.getElementById(SELECT_ID);
+    if (!select) return;
+
+    const sorted = [...suppliers].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+    const signature = sorted.join('|');
+    if (signature === lastSignature && select.options.length === sorted.length + 1) {
+      attachObserver();
+      return;
+    }
+
+    const previousValue = activeSupplier || select.value;
+    select.innerHTML = '';
+
+    const allOpt = document.createElement('option');
+    allOpt.value = '';
+    allOpt.textContent = 'All Suppliers';
+    select.appendChild(allOpt);
+
+    for (const name of sorted) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      select.appendChild(opt);
+    }
+
+    if (previousValue && [...select.options].some((o) => o.value === previousValue)) {
+      select.value = previousValue;
+    }
+
+    lastSignature = signature;
+    attachObserver();
+    if (activeSupplier) applySupplierFilter();
+  }
+
+  function processData(data) {
+    const suppliers = new Set();
+    const nameMap = new Map();
+    const idMap = new Map();
+    scanNode(data, suppliers, nameMap, idMap);
+    supplierByName = nameMap;
+    supplierById = idMap;
+    renderSelect(suppliers);
+  }
+
+  function bindFirebase() {
+    if (typeof firebase === 'undefined' || !firebase.database) return false;
+    const ref = firebase.database().ref('/bakeryMasterData');
+    ref.on('value', (snap) => {
+      const val = snap.val();
+      if (val) processData(val);
+    });
+    return true;
+  }
+
+  window.setRawStockSupplierFilter = function setRawStockSupplierFilter(val) {
+    activeSupplier = (val || '').trim();
+    applySupplierFilter();
+  };
+
+  window.syncRawStockSuppliers = function syncRawStockSuppliers() {
+    bindFirebase();
+    applySupplierFilter();
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const select = document.getElementById(SELECT_ID);
+    if (select) {
+      select.addEventListener('change', (e) => {
+        activeSupplier = (e.target.value || '').trim();
+        applySupplierFilter();
+      });
+    }
+    if (!bindFirebase()) {
+      setTimeout(bindFirebase, 1200);
+    }
+    attachObserver();
+  });
+})();
