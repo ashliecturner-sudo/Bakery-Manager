@@ -299,21 +299,40 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
     observerAttached = true;
   }
 
+  let fbRef = null;
+  let fbBoundUid = null;
+
   function bindFirebase() {
     if (typeof firebase === 'undefined' || !firebase.database) return false;
-    const ref = firebase.database().ref('/bakeryMasterData/inventory');
-    ref.on(
-      'value',
-      (snap) => {
-        const val = snap.val();
-        if (val) rebuildMapsFromInventory(val);
-      },
-      (err) => {
-        if (err && err.code === 'PERMISSION_DENIED') return;
-        console.error(err);
-      }
-    );
-    return true;
+    if (typeof firebase.auth === 'function') {
+      firebase.auth().onAuthStateChanged((user) => {
+        if (!user) {
+          if (fbRef) {
+            fbRef.off();
+            fbRef = null;
+          }
+          fbBoundUid = null;
+          return;
+        }
+        if (fbBoundUid === user.uid) return;
+        fbBoundUid = user.uid;
+        if (fbRef) fbRef.off();
+        fbRef = firebase.database().ref('/bakeryMasterData/inventory');
+        fbRef.on(
+          'value',
+          (snap) => {
+            const val = snap.val();
+            if (val) rebuildMapsFromInventory(val);
+          },
+          (err) => {
+            if (err && err.code === 'PERMISSION_DENIED') return;
+            console.error(err);
+          }
+        );
+      });
+      return true;
+    }
+    return false;
   }
 
   window.setRawStockSupplierFilter = function (val) {
