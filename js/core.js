@@ -180,43 +180,73 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
     return section.querySelector('tbody') || section.querySelector('table') || section;
   }
 
-  function rowMatchesSupplier(row, targetLower) {
-    const datasetId = (row.dataset.id || row.dataset.ingredientId || '').trim().toLowerCase();
-    if (datasetId && supplierById.get(datasetId)?.has(targetLower)) return true;
+ function rowMatchesSupplier(row, targetLower) {
+  const datasetId = (row.dataset.id || row.dataset.ingredientId || '').trim().toLowerCase();
+  if (datasetId && supplierById.get(datasetId)?.has(targetLower)) return true;
 
-    const attrId = (row.getAttribute('data-id') || row.getAttribute('data-ing-id') || '').trim().toLowerCase();
-    if (attrId && supplierById.get(attrId)?.has(targetLower)) return true;
+  const attrId = (row.getAttribute('data-id') || row.getAttribute('data-ing-id') || '').trim().toLowerCase();
+  if (attrId && supplierById.get(attrId)?.has(targetLower)) return true;
 
-    const firstCell = row.querySelector('td, [data-label]');
-    const cellText = firstCell ? (firstCell.innerText || firstCell.textContent || '') : (row.innerText || '');
-    const firstLine = cellText.split('\n')[0].trim().toLowerCase();
-    if (firstLine && supplierByName.get(firstLine)?.has(targetLower)) return true;
+  const firstCell = row.querySelector('td, [data-label]');
+  const cellText = firstCell ? (firstCell.innerText || firstCell.textContent || '') : (row.innerText || '');
+  const lines = cellText.split('\n').map((s) => s.trim().toLowerCase()).filter(Boolean);
 
-    for (const [ingName, sups] of supplierByName.entries()) {
-      if (ingName.length > 2 && cellText.toLowerCase().includes(ingName) && sups.has(targetLower)) {
-        return true;
-      }
+  for (const line of lines) {
+    if (supplierByName.get(line)?.has(targetLower)) return true;
+  }
+
+  const rowLower = (row.innerText || '').toLowerCase();
+  for (const [ingName, sups] of supplierByName.entries()) {
+    if (ingName.length > 2 && rowLower.includes(ingName) && sups.has(targetLower)) {
+      return true;
+    }
+  }
+  return false;
+}
     }
     return false;
   }
 
   function applySupplierFilter() {
-    const select = document.getElementById(SELECT_ID);
-    if (!select) return;
+  const select = document.getElementById(SELECT_ID);
+  if (!select) return;
 
-    const target = activeSupplier.trim().toLowerCase();
-    const container = getRawStockContainer();
-    if (!container) return;
+  const target = activeSupplier.trim().toLowerCase();
+  const container = getRawStockContainer();
+  if (!container) return;
 
-const rows = document.querySelectorAll('#tab-inventory tbody tr, tbody tr');
+  const rows = document.querySelectorAll('#tab-inventory tbody tr, tbody tr');
+  if (!rows.length) return;
+
+  if (!target) {
     rows.forEach((row) => {
-      if (!target) {
-        row.style.display = '';
-        return;
-      }
-      row.style.display = rowMatchesSupplier(row, target) ? '' : 'none';
+      row.style.display = '';
+    });
+    return;
+  }
+
+  // If Firebase hasn't populated any supplier mappings yet, don't hide every row
+  if (supplierByName.size === 0 && supplierById.size === 0) {
+    rows.forEach((row) => {
+      row.style.display = '';
+    });
+    return;
+  }
+
+  let visibleCount = 0;
+  rows.forEach((row) => {
+    const matches = rowMatchesSupplier(row, target);
+    row.style.display = matches ? '' : 'none';
+    if (matches) visibleCount++;
+  });
+
+  // Safety fallback: if a live re-render cleared maps momentarily, restore rows
+  if (visibleCount === 0 && supplierByName.size === 0) {
+    rows.forEach((row) => {
+      row.style.display = '';
     });
   }
+}
 
   function attachObserver() {
     if (observerAttached) return;
