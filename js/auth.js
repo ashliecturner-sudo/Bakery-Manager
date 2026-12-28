@@ -59,10 +59,32 @@
     passEl.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') doSignIn();
     });
+let logoutBtn = document.getElementById('authLogoutBtn');
+    if (!logoutBtn) {
+      logoutBtn = document.createElement('button');
+      logoutBtn.id = 'authLogoutBtn';
+      logoutBtn.type = 'button';
+      logoutBtn.textContent = 'Log Out';
+      logoutBtn.className = 'hidden px-3 py-1.5 rounded-lg font-bold text-xs bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-600 transition cursor-pointer';
+      logoutBtn.addEventListener('click', function () {
+        window.__bakeryAuthBound = false;
+        auth.signOut().catch(function (err) {
+          console.error('Sign out failed:', err);
+        });
+      });
 
+      const syncBadge = document.getElementById('syncIndicator');
+      if (syncBadge && syncBadge.parentElement) {
+        syncBadge.parentElement.appendChild(logoutBtn);
+      } else {
+        logoutBtn.classList.add('fixed', 'bottom-4', 'right-4', 'z-[9998]');
+        document.body.appendChild(logoutBtn);
+      }
+    }
   auth.onAuthStateChanged(function (user) {
       if (user && user.uid) {
         overlay.classList.add('hidden');
+        logoutBtn.classList.remove('hidden');
         const startListener = window.bindBakeryAuthListener || window.attachBakeryListener;
       if (typeof startListener === 'function' && !window.__bakeryAuthBound) {
         window.__bakeryAuthBound = true;
@@ -70,6 +92,8 @@
       }
       } else {
         overlay.classList.remove('hidden');
+        logoutBtn.classList.add('hidden');
+window.__bakeryAuthBound = false;
       }
     });
   }
