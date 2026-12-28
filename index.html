@@ -8274,31 +8274,171 @@ document.addEventListener('click', (e) => {
   setTimeout(syncFromFirebase, 1500);
   window.syncRawStockSuppliers = syncFromFirebase;
 })();
+window.availableTinSizes = window.availableTinSizes || [];
+
+function normalizeTinLabel(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  // Normalize dashes, quotes, and multiplication glyphs
+  s = s
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\s*[×xX]\s*/g, ' x ')
+    .replace(/"\s*x\s*(\d+)/g, '" x $1')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Standardize common "inch" wording so "9-inch Square Tray Bake" matches "9" Square Tray Bake"
+  s = s.replace(/\b(\d+)\s*-?\s*inch\b/gi, '$1"');
+
+  // Title-case lowercase batch/tin labels like "muffin tin" -> "Muffin Tin"
+  if (s === s.toLowerCase()) {
+    s = s.replace(/\b\w/g, (ch) => ch.toUpperCase());
+  }
+  return s;
+}
+
+function canonicalTinKey(label) {
+  return normalizeTinLabel(label)
+    .toLowerCase()
+    .replace(/\btray\s*bake\b/g, 'tray')
+    .replace(/[^a-z0-9]+/g, '');
+}
+
+function ensureTinSuggestionUI() {
+  const customInput = document.getElementById('addFlavTinNameInput');
+  if (!customInput) return null;
+
+  let datalist = document.getElementById('addFlavTinDatalist');
+  if (!datalist) {
+    datalist = document.createElement('datalist');
+    datalist.id = 'addFlavTinDatalist';
+    customInput.parentNode.insertBefore(datalist, customInput.nextSibling);
+  }
+  customInput.setAttribute('list', 'addFlavTinDatalist');
+
+  let hintBox = document.getElementById('addFlavTinSuggestions');
+  if (!hintBox) {
+    hintBox = document.createElement('div');
+    hintBox.id = 'addFlavTinSuggestions';
+    hintBox.className = 'hidden mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]';
+    datalist.insertAdjacentElement('afterend', hintBox);
+  }
+
+  if (!customInput.dataset.tinSuggestBound) {
+    customInput.dataset.tinSuggestBound = '1';
+    customInput.addEventListener('input', () => renderTinSuggestions(customInput.value));
+    customInput.addEventListener('focus', () => renderTinSuggestions(customInput.value));
+  }
+  return { customInput, datalist, hintBox };
+}
+
+function selectExistingTinFromSuggestion(tinName) {
+  const sel = document.getElementById('addFlavTinNameSelect');
+  const customInput = document.getElementById('addFlavTinNameInput');
+  const hintBox = document.getElementById('addFlavTinSuggestions');
+  if (sel) sel.value = tinName;
+  if (customInput) {
+    customInput.value = tinName;
+    customInput.classList.add('hidden');
+  }
+  if (hintBox) {
+    hintBox.classList.add('hidden');
+    hintBox.innerHTML = '';
+  }
+  if (typeof renderFlavourModalTinTabs === 'function') renderFlavourModalTinTabs();
+}
+
+function renderTinSuggestions(query) {
+  const ui = ensureTinSuggestionUI();
+  if (!ui) return;
+  const { datalist, hintBox } = ui;
+  const list = Array.isArray(window.availableTinSizes) ? window.availableTinSizes : [];
+
+  datalist.innerHTML = list
+    .map((t) => `<option value="${t.replace(/"/g, '&quot;')}"></option>`)
+    .join('');
+
+  const q = String(query || '').trim().toLowerCase();
+  const qKey = canonicalTinKey(query);
+
+  const matches = list.filter((t) => {
+    if (!q) return false;
+    const tLow = t.toLowerCase();
+    const tKey = canonicalTinKey(t);
+    return (
+      tLow.includes(q) ||
+      q.includes(tLow) ||
+      (qKey.length >= 2 && (tKey.includes(qKey) || qKey.includes(tKey)))
+    );
+  });
+
+  if (!q || matches.length === 0) {
+    hintBox.classList.add('hidden');
+    hintBox.innerHTML = '';
+    return;
+  }
+
+  const exactMatch = list.find((t) => canonicalTinKey(t) === qKey);
+  const heading = exactMatch
+    ? '<span class="text-amber-800 font-semibold">Already exists:</span>'
+    : '<span class="text-stone-600 font-semibold">Similar programmed tins:</span>';
+
+  hintBox.innerHTML =
+    heading +
+    matches
+      .slice(0, 5)
+      .map(
+        (tin) =>
+          `<button type="button" onclick="selectExistingTinFromSuggestion('${tin.replace(/'/g, "\\'")}')" class="px-2 py-0.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-medium">Use "${tin}"</button>`
+      )
+      .join('');
+  hintBox.classList.remove('hidden');
+}
+
 function populateAddFlavTinDropdown(selectedValue) {
   const sel = document.getElementById('addFlavTinNameSelect');
   const customInput = document.getElementById('addFlavTinNameInput');
   if (!sel) return;
 
-  const fillSelect = (tinSet) => {
+  ensureTinSuggestionUI();
+
+  const fillSelect = (rawSet) => {
+    const byKey = new Map();
+    Array.from(rawSet).forEach((raw) => {
+      const clean = normalizeTinLabel(raw);
+      if (!clean) return;
+      const key = canonicalTinKey(clean);
+      // Prefer the version that includes "Tray Bake" if one exists
+      const existing = byKey.get(key);
+      if (!existing || (!existing.includes('Tray Bake') && clean.includes('Tray Bake'))) {
+        byKey.set(key, clean);
+      }
+    });
+
+    const deduped = Array.from(byKey.values()).sort((a, b) => a.localeCompare(b));
+    window.availableTinSizes = deduped;
+
     sel.innerHTML = '<option value="">Select existing tin size...</option>';
-    Array.from(tinSet)
-      .sort((a, b) => a.localeCompare(b))
-      .forEach((tin) => {
-        const opt = document.createElement('option');
-        opt.value = tin;
-        opt.textContent = tin;
-        sel.appendChild(opt);
-      });
+    deduped.forEach((tin) => {
+      const opt = document.createElement('option');
+      opt.value = tin;
+      opt.textContent = tin;
+      sel.appendChild(opt);
+    });
 
     const newOpt = document.createElement('option');
     newOpt.value = '__new__';
     newOpt.textContent = '+ Add New Tin Size...';
     sel.appendChild(newOpt);
 
-    if (selectedValue && tinSet.has(selectedValue)) {
-      sel.value = selectedValue;
+    const matched = deduped.find(
+      (t) => t === selectedValue || canonicalTinKey(t) === canonicalTinKey(selectedValue)
+    );
+    if (matched) {
+      sel.value = matched;
       if (customInput) {
-        customInput.value = selectedValue;
+        customInput.value = matched;
         customInput.classList.add('hidden');
       }
     } else if (selectedValue) {
@@ -8307,10 +8447,13 @@ function populateAddFlavTinDropdown(selectedValue) {
         customInput.value = selectedValue;
         customInput.classList.remove('hidden');
       }
+      renderTinSuggestions(selectedValue);
     } else {
       sel.value = '';
       if (customInput) customInput.classList.add('hidden');
     }
+
+    renderTinSuggestions(customInput ? customInput.value : '');
   };
 
   const addCandidate = (tinSet, val) => {
@@ -8364,14 +8507,20 @@ function populateAddFlavTinDropdown(selectedValue) {
 
 function handleAddFlavTinSelectChange(val) {
   const customInput = document.getElementById('addFlavTinNameInput');
+  const hintBox = document.getElementById('addFlavTinSuggestions');
   if (!customInput) return;
   if (val === '__new__') {
     customInput.classList.remove('hidden');
     customInput.value = '';
     customInput.focus();
+    renderTinSuggestions('');
   } else {
     customInput.classList.add('hidden');
     customInput.value = val || '';
+    if (hintBox) {
+      hintBox.classList.add('hidden');
+      hintBox.innerHTML = '';
+    }
     if (typeof renderFlavourModalTinTabs === 'function') renderFlavourModalTinTabs();
   }
 }
