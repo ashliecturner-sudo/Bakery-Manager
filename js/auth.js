@@ -68,6 +68,11 @@ let logoutBtn = document.getElementById('authLogoutBtn');
       logoutBtn.className = 'hidden px-3 py-1.5 rounded-lg font-bold text-xs bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-600 transition cursor-pointer';
       logoutBtn.addEventListener('click', function () {
         window.__bakeryAuthBound = false;
+        try {
+  if (typeof firebase !== 'undefined' && firebase.database) {
+    firebase.database().ref('/bakeryMasterData').off();
+  }
+} catch (_) {}
         auth.signOut().catch(function (err) {
           console.error('Sign out failed:', err);
         });
