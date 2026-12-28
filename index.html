@@ -8537,6 +8537,110 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   observer.observe(modal, { attributes: true, attributeFilter: ['class'] });
 });
+// --- GLOBAL INGREDIENT TITLE CASE NORMALIZER ---
+function toIngredientTitleCase(str) {
+  return String(str || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/(^|[\s\-/(])([a-z])/g, (match, sep, ch) => sep + ch.toUpperCase());
+}
+window.toIngredientTitleCase = toIngredientTitleCase;
+
+// 1. One-time cleanup of existing ingredient names in Firebase (/bakeryMasterData)
+function normalizeAllIngredientsInFirebase() {
+  if (typeof firebase === 'undefined' || !firebase.database) return;
+  const db = firebase.database();
+
+  db.ref('/bakeryMasterData')
+    .once('value')
+    .then((snap) => {
+      const data = snap.val();
+      if (!data || typeof data !== 'object') return;
+
+      const updates = {};
+
+      // Clean All Raw Stock (inventory)
+      const inv = data.inventory;
+      const walkInventory = (node, path) => {
+        if (!node || typeof node !== 'object') return;
+        if (typeof node.name === 'string') {
+          const fixed = toIngredientTitleCase(node.name);
+          if (fixed && fixed !== node.name) updates[`${path}/name`] = fixed;
+        }
+        if (typeof node.ingredient === 'string') {
+          const fixed = toIngredientTitleCase(node.ingredient);
+          if (fixed && fixed !== node.ingredient) updates[`${path}/ingredient`] = fixed;
+        }
+        Object.entries(node).forEach(([k, v]) => {
+          if (v && typeof v === 'object') walkInventory(v, `${path}/${k}`);
+        });
+      };
+      if (inv) walkInventory(inv, '/bakeryMasterData/inventory');
+
+      // Clean Recipes (base ingredients & flavour inclusions)
+      const walkRecipes = (node, path) => {
+        if (!node || typeof node !== 'object') return;
+        if (typeof node.ingredient === 'string') {
+          const fixed = toIngredientTitleCase(node.ingredient);
+          if (fixed && fixed !== node.ingredient) updates[`${path}/ingredient`] = fixed;
+        }
+        if (typeof node.ingredientName === 'string') {
+          const fixed = toIngredientTitleCase(node.ingredientName);
+          if (fixed && fixed !== node.ingredientName) updates[`${path}/ingredientName`] = fixed;
+        }
+        // Only Title-Case `name` if we are inside an ingredients/inclusions list
+        if (
+          typeof node.name === 'string' &&
+          /\/(ingredients|baseIngredients|inclusions|flavourInclusions|flavorInclusions)\//.test(path)
+        ) {
+          const fixed = toIngredientTitleCase(node.name);
+          if (fixed && fixed !== node.name) updates[`${path}/name`] = fixed;
+        }
+        Object.entries(node).forEach(([k, v]) => {
+          if (v && typeof v === 'object') walkRecipes(v, `${path}/${k}`);
+        });
+      };
+      if (data.recipes) walkRecipes(data.recipes, '/bakeryMasterData/recipes');
+
+      const count = Object.keys(updates).length;
+      if (count === 0) {
+        console.log('Ingredient Title Case check: all names already capitalized.');
+        return;
+      }
+
+      db.ref()
+        .update(updates)
+        .then(() => console.log(`Updated ${count} ingredient name(s) to Title Case.`))
+        .catch((err) => console.warn('Ingredient Title Case update failed:', err));
+    })
+    .catch((err) => console.warn('Could not read /bakeryMasterData for Title Case:', err));
+}
+
+// 2. Automatically Title-Case any ingredient input when you leave the field (blur)
+document.addEventListener(
+  'blur',
+  (e) => {
+    const el = e.target;
+    if (!el || el.tagName !== 'INPUT' || el.type !== 'text') return;
+    const hint = `${el.id || ''} ${el.name || ''} ${el.placeholder || ''} ${el.className || ''}`.toLowerCase();
+    const looksLikeIngredient =
+      hint.includes('ingredient') ||
+      hint.includes('ingname') ||
+      hint.includes('inclusion') ||
+      hint.includes('rawstock');
+    if (looksLikeIngredient && el.value.trim()) {
+      const fixed = toIngredientTitleCase(el.value);
+      if (fixed !== el.value) {
+        el.value = fixed;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
+  },
+  true
+);
+
+// Run once shortly after load so Firebase is ready
+setTimeout(normalizeAllIngredientsInFirebase, 2500);
 </script>
 </body>
 </html>
