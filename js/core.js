@@ -208,7 +208,7 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
     const container = getRawStockContainer();
     if (!container) return;
 
-    const rows = container.querySelectorAll('tbody tr, tr[data-id], [data-ingredient-row]');
+const rows = document.querySelectorAll('#tab-inventory tbody tr, tbody tr');
     rows.forEach((row) => {
       if (!target) {
         row.style.display = '';
