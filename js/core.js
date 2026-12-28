@@ -365,11 +365,25 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
 
   function bindFirebase() {
     if (typeof firebase === 'undefined' || !firebase.database) return false;
-    const ref = firebase.database().ref('/bakeryMasterData');
-    ref.on('value', (snap) => {
-      const val = snap.val();
-      if (val) processData(val);
-    });
+
+    const attach = (path, unwrapInventory) => {
+      const ref = firebase.database().ref(path);
+      ref.on(
+        'value',
+        (snap) => {
+          const val = snap.val();
+          if (!val) return;
+          processData(unwrapInventory ? { inventory: val } : val);
+        },
+        (err) => {
+          if (err && err.code === 'PERMISSION_DENIED') return;
+          console.error(err);
+        }
+      );
+    };
+
+    attach('/bakeryMasterData', false);
+    attach('/bakeryMasterData/inventory', true);
     return true;
   }
 
