@@ -208,41 +208,41 @@ window.closeAddFlavourModal = function closeAddFlavourModal() {
   const select = document.getElementById(SELECT_ID);
   if (!select) return;
 
-  const target = activeSupplier.trim().toLowerCase();
-  const container = getRawStockContainer();
-  if (!container) return;
+  activeSupplier = (select.value || activeSupplier || '').trim();
+  const target = activeSupplier.toLowerCase();
 
   const rows = document.querySelectorAll('#tab-inventory tbody tr, tbody tr');
   if (!rows.length) return;
 
   if (!target) {
-    rows.forEach((row) => {
-      row.style.display = '';
-    });
+    rows.forEach((row) => row.style.removeProperty('display'));
     return;
   }
 
-  // If Firebase hasn't populated any supplier mappings yet, don't hide every row
   if (supplierByName.size === 0 && supplierById.size === 0) {
-    rows.forEach((row) => {
-      row.style.display = '';
-    });
+    rows.forEach((row) => row.style.removeProperty('display'));
     return;
   }
 
-  let visibleCount = 0;
-  rows.forEach((row) => {
+  let matchedAny = false;
+  const results = Array.from(rows).map((row) => {
     const matches = rowMatchesSupplier(row, target);
-    row.style.display = matches ? '' : 'none';
-    if (matches) visibleCount++;
+    if (matches) matchedAny = true;
+    return { row, matches };
   });
 
-  // Safety fallback: if a live re-render cleared maps momentarily, restore rows
-  if (visibleCount === 0 && supplierByName.size === 0) {
-    rows.forEach((row) => {
-      row.style.display = '';
-    });
+  if (!matchedAny) {
+    rows.forEach((row) => row.style.removeProperty('display'));
+    return;
   }
+
+  results.forEach(({ row, matches }) => {
+    if (matches) {
+      row.style.removeProperty('display');
+    } else {
+      row.style.setProperty('display', 'none', 'important');
+    }
+  });
 }
 
   function attachObserver() {
