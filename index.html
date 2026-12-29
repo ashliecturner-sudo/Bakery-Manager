@@ -3018,8 +3018,7 @@ bindBakeryAuthListener();
     function updateActualSalePriceInput() {
       const entered = parseFloat(document.getElementById('actualSalePriceInput')?.value) || 0;
       const slices = Math.max(1, parseInt(document.getElementById('costSlices')?.value, 10) || 1);
-      const totText = (document.getElementById('outTotalCost')?.textContent || '£0.00').replace(/[^0-9.]/g, '');
-      const totalBakeCost = parseFloat(totText) || 0;
+      const totalBakeCost = Number(window.lastWholeBakeCost) || 0;
 
       const bakePrice = actualSalePriceBasis === 'item' ? entered * slices : entered;
       const perItemPrice = actualSalePriceBasis === 'item' ? entered : entered / slices;
@@ -3578,13 +3577,18 @@ bindBakeryAuthListener();
       const outSell = document.getElementById('outSellPrice');
       const outSellBoth = document.getElementById('outSellPriceBoth');
 
+      window.lastWholeBakeCost = totalCost;
+const marginRate = Math.min(0.999, Math.max(0, (Number(profitPct) || 0) / 100));
+const grossSellBake = marginRate > 0 ? totalCost / (1 - marginRate) : totalCost;
+const grossProfitBake = grossSellBake - totalCost;
+const grossSellSlice = grossSellBake / Math.max(1, slices);
       if (outIng) outIng.textContent = `£${roundUpPenny(roundedIngCost / divisor).toFixed(2)}`;
       if (outLO) outLO.textContent = `£${(labourOverheads / divisor).toFixed(2)}`;
       if (outTot) outTot.textContent = `£${roundUpPenny(totalCost / divisor).toFixed(2)}`;
       if (outProfLbl) outProfLbl.textContent = `${profitPct}% Profit`;
-      if (outProfVal) outProfVal.textContent = `£${(profitGBP / divisor).toFixed(2)}`;
-      if (outSell) outSell.textContent = `£${(sellPriceBake / divisor).toFixed(2)}`;
-      if (outSellBoth) outSellBoth.textContent = `Bake: £${sellPriceBake.toFixed(2)} • Slice: £${sellPriceSlice.toFixed(2)}`;
+      if (outProfVal) outProfVal.textContent = `£${(grossProfitBake / divisor).toFixed(2)}`;
+if (outSell) outSell.textContent = `£${(grossSellBake / divisor).toFixed(2)}`;
+if (outSellBoth) outSellBoth.textContent = `Bake: £${grossSellBake.toFixed(2)} • Item: £${grossSellSlice.toFixed(2)}`;
     }
 
         function escHtml(str) {
@@ -8641,211 +8645,7 @@ document.addEventListener(
 
 // Run once shortly after load so Firebase is ready
 setTimeout(normalizeAllIngredientsInFirebase, 2500);
-// --- WHOLE-BAKE ANCHORED ACTUAL PROFIT (INDEPENDENT OF TOP TOGGLE) ---
-(function () {
-  const parseNum = (v) => {
-    const n = parseFloat(String(v || '').replace(/[^0-9.-]/g, ''));
-    return Number.isFinite(n) ? n : 0;
-  };
 
-  let lastWholeBakeCost = 0;
-  let lastItemCount = 10;
-  let isUpdatingBottom = false;
-
-  const getCardAmount = (headings, pattern) => {
-    const h = headings.find(
-      (el) => el.children.length === 0 && new RegExp(pattern, 'i').test((el.textContent || '').trim())
-    );
-    const card = h ? h.closest('div.rounded-xl, div.rounded-lg, div.border') : null;
-    const valEl = card
-      ? Array.from(card.querySelectorAll('div, p, span')).find(
-          (el) => el.children.length === 0 && /^£\s*[0-9]/.test((el.textContent || '').trim())
-        )
-      : null;
-    return { card, valEl, value: parseNum(valEl ? valEl.textContent : '') };
-  };
-
-  const getWholeBakeCostAndCount = () => {
-    const headings = Array.from(document.querySelectorAll('h2, h3, h4, div, p, span'));
-    const totalCostInfo = getCardAmount(headings, 'total cost to make');
-    const actualProfitHeading = headings.find(
-      (el) => el.children.length === 0 && /^actual profit/i.test((el.textContent || '').trim())
-    );
-    if (!totalCostInfo.card || !actualProfitHeading) return null;
-
-    const calcRoot =
-      totalCostInfo.card.closest('section, [data-calculator]') ||
-      totalCostInfo.card.parentElement?.parentElement?.parentElement;
-    if (!calcRoot) return null;
-
-    const rateInput = calcRoot.querySelector('input[id*="rate" i], input[aria-label*="rate" i]');
-    const hoursInput = calcRoot.querySelector('input[id*="hour" i], input[aria-label*="hour" i]');
-    const overheadInput = calcRoot.querySelector('input[id*="overhead" i], input[aria-label*="overhead" i]');
-    const countInput = calcRoot.querySelector('input[id*="slice" i], input[id*="item" i], input[aria-label*="slice" i]');
-
-    const itemCount = Math.max(1, parseNum(countInput ? countInput.value : 10) || 10);
-
-    const topToggleActive = Array.from(calcRoot.querySelectorAll('button')).find(
-      (btn) =>
-        /whole\s*bake|per\s*item|per\s*slice/i.test(btn.textContent || '') &&
-        /bg-(amber|orange|stone|emerald|black)|active|selected/i.test(btn.className)
-    );
-    const topIsPerItem = topToggleActive
-      ? /per\s*item|per\s*slice/i.test(topToggleActive.textContent || '')
-      : false;
-
-    const ingredientsInfo = getCardAmount(headings, 'ingredients cost');
-    const labourInfo = getCardAmount(headings, 'labour\\s*&\\s*overheads');
-    const labourFromInputs =
-      parseNum(rateInput ? rateInput.value : 0) * parseNum(hoursInput ? hoursInput.value : 0) +
-      parseNum(overheadInput ? overheadInput.value : 0);
-
-    let wholeBakeCost = lastWholeBakeCost;
-    if (!topIsPerItem && totalCostInfo.value > 0) {
-      wholeBakeCost = totalCostInfo.value;
-    } else if (ingredientsInfo.value > 0 && labourInfo.value > 0 && !topIsPerItem) {
-      wholeBakeCost = ingredientsInfo.value + labourInfo.value;
-    } else if (ingredientsInfo.value > 0 && labourFromInputs > 0) {
-      wholeBakeCost = ingredientsInfo.value + labourFromInputs;
-    } else if (lastWholeBakeCost === 0 && totalCostInfo.value > 0) {
-      wholeBakeCost = topIsPerItem ? totalCostInfo.value * itemCount : totalCostInfo.value;
-    }
-
-    return { calcRoot, actualProfitHeading, wholeBakeCost, itemCount };
-  };
-
-  const updateBottomBoxes = (force = false) => {
-    if (isUpdatingBottom) return;
-    const ctx = getWholeBakeCostAndCount();
-    if (!ctx) return;
-
-    const { calcRoot, actualProfitHeading, wholeBakeCost, itemCount } = ctx;
-    const costChanged = Math.abs(wholeBakeCost - lastWholeBakeCost) > 0.0001;
-    const countChanged = itemCount !== lastItemCount;
-    if (!force && !costChanged && !countChanged) return;
-
-    lastWholeBakeCost = wholeBakeCost;
-    lastItemCount = itemCount;
-
-    const actualProfitCard =
-      actualProfitHeading.closest('div.rounded-xl, div.rounded-lg, div.border') || actualProfitHeading.parentElement;
-    const saleSection = actualProfitCard?.parentElement || calcRoot;
-    const saleInput = saleSection.querySelector(
-      'input[placeholder="0.00"], input[id*="salePrice" i], input[id*="actualSale" i]'
-    );
-    if (!saleInput || !actualProfitCard) return;
-
-    const saleToggleActive = Array.from(saleSection.querySelectorAll('button')).find(
-      (btn) =>
-        /whole\s*bake|per\s*item|slice/i.test(btn.textContent || '') &&
-        /bg-(amber|orange|stone|emerald|black)|active|selected/i.test(btn.className)
-    );
-    const bottomIsPerItem = saleToggleActive
-      ? /per\s*item|slice/i.test(saleToggleActive.textContent || '')
-      : false;
-
-    const enteredPrice = parseNum(saleInput.value);
-    const totalRevenue = bottomIsPerItem ? enteredPrice * itemCount : enteredPrice;
-    const profit = totalRevenue - wholeBakeCost;
-    const marginPct = totalRevenue > 0 ? (profit / totalRevenue) * 100 : 0;
-
-    isUpdatingBottom = true;
-    try {
-      const amountEl = Array.from(actualProfitCard.querySelectorAll('div, p, span')).find(
-        (el) => el.children.length === 0 && /^-?£\s*[0-9]/.test((el.textContent || '').trim())
-      );
-      const pctEl = Array.from(actualProfitCard.querySelectorAll('span, div')).find(
-        (el) => el.children.length === 0 && /%$/.test((el.textContent || '').trim())
-      );
-      const subEl = Array.from(actualProfitCard.querySelectorAll('p, div, span')).find(
-        (el) => el.children.length === 0 && /based on .* sale/i.test((el.textContent || '').trim())
-      );
-
-      const sign = profit < 0 ? '-' : '';
-      if (amountEl) amountEl.textContent = `${sign}£${Math.abs(profit).toFixed(2)}`;
-      if (pctEl) pctEl.textContent = `${marginPct.toFixed(1)}%`;
-      if (subEl) {
-        subEl.textContent = bottomIsPerItem
-          ? `Based on ${itemCount} items @ £${enteredPrice.toFixed(2)} (£${totalRevenue.toFixed(2)}) vs batch cost (£${wholeBakeCost.toFixed(2)})`
-          : `Based on whole bake sale (£${totalRevenue.toFixed(2)}) vs batch cost (£${wholeBakeCost.toFixed(2)})`;
-      }
-    } finally {
-      requestAnimationFrame(() => {
-        isUpdatingBottom = false;
-      });
-    }
-  };
-
-  // Only react to inputs/changes (cost, count, sale price) and clicks inside the bottom sale section
-  document.addEventListener(
-    'input',
-    (e) => {
-      if (e.target && e.target.closest && e.target.closest('input')) {
-setTimeout(() => { updateBottomBoxes(false); syncTopGrossMargin(); }, 30);      }
-    },
-    true
-  );
-document.addEventListener('change', () => setTimeout(() => { updateBottomBoxes(false); syncTopGrossMargin(); }, 30), true);
-  document.addEventListener(
-    'click',
-    (e) => {
-      const btn = e.target && e.target.closest ? e.target.closest('button') : null;
-      if (!btn) return;
-      const label = (btn.textContent || '').trim();
-      if (/^whole\s*bake$|^per\s*item$|^per\s*slice$/i.test(label)) {
-        const inBottomBox = Boolean(btn.closest('[class*="border-amber"], [class*="border-yellow"]'));
-        if (inBottomBox) {
-          setTimeout(() => updateBottomBoxes(true), 40);
-        }
-      }
-    },
-    true
-  );
-
-  setTimeout(() => updateBottomBoxes(true), 600);
-  const syncTopGrossMargin = () => {
-  const headings = Array.from(document.querySelectorAll('h2, h3, h4, div, p, span'));
-  const parseNum = (v) => {
-    const n = parseFloat(String(v || '').replace(/[^0-9.-]/g, ''));
-    return Number.isFinite(n) ? n : 0;
-  };
-  const getCard = (pattern) => {
-    const h = headings.find((el) => el.children.length === 0 && new RegExp(pattern, 'i').test((el.textContent || '').trim()));
-    return h ? h.closest('div.rounded-xl, div.rounded-lg, div.border') : null;
-  };
-
-  const totalCard = getCard('total cost to make');
-  const profitCard = getCard('%\\s*profit');
-  const suggestedCard = getCard('suggested sell price');
-  const profitInput = document.querySelector('input[id*="profit" i], input[aria-label*="profit" i]');
-  const slicesInput = document.querySelector('input[id*="slice" i], input[id*="item" i], input[aria-label*="slice" i]');
-  if (!totalCard || !profitCard || !suggestedCard) return;
-
-  const valEl = (card) =>
-    Array.from(card.querySelectorAll('div, p, span')).find((el) => el.children.length === 0 && /^£\s*[0-9]/.test((el.textContent || '').trim()));
-
-  const totalCost = parseNum(valEl(totalCard)?.textContent);
-  const marginPct = Math.min(99.9, Math.max(0, parseNum(profitInput?.value ?? 40)));
-  const slices = Math.max(1, parseNum(slicesInput?.value ?? 10) || 10);
-  if (totalCost <= 0) return;
-
-  const sellWhole = totalCost / (1 - marginPct / 100);
-  const profitWhole = sellWhole - totalCost;
-  const sellSlice = sellWhole / slices;
-
-  const profitVal = valEl(profitCard);
-  const suggestedVal = valEl(suggestedCard);
-  if (profitVal) profitVal.textContent = `£${profitWhole.toFixed(2)}`;
-  if (suggestedVal) suggestedVal.textContent = `£${sellWhole.toFixed(2)}`;
-
-  const breakdownEl = Array.from(suggestedCard.querySelectorAll('div, p, span')).find(
-    (el) => el.children.length === 0 && /bake:\s*£.*(slice|item):\s*£/i.test((el.textContent || '').trim())
-  );
-  if (breakdownEl) {
-    breakdownEl.textContent = `Bake: £${sellWhole.toFixed(2)} • Item: £${sellSlice.toFixed(2)}`;
-  }
-};
-})();
 </script>
 </body>
 </html>
