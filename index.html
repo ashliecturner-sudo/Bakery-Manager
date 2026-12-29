@@ -8641,14 +8641,14 @@ document.addEventListener(
 
 // Run once shortly after load so Firebase is ready
 setTimeout(normalizeAllIngredientsInFirebase, 2500);
-// --- CAKECOST MARGIN SYNC + LIVE ACTUAL PROFIT (NO STALE £-7.75) ---
+// --- CAKECOST MARGIN SYNC + BATCH-SCALED ACTUAL PROFIT + "PER ITEM" LABELS ---
 (function () {
   const parseNum = (v) => {
     const n = parseFloat(String(v || '').replace(/[^0-9.-]/g, ''));
     return Number.isFinite(n) ? n : 0;
   };
 
-  const syncToCakeCost = () => {
+  const syncCalculator = () => {
     const headings = Array.from(document.querySelectorAll('h2, h3, h4, div, p, span'));
     const totalCostHeading = headings.find(
       (el) => el.children.length === 0 && /total cost to make/i.test((el.textContent || '').trim())
@@ -8663,17 +8663,34 @@ setTimeout(normalizeAllIngredientsInFirebase, 2500);
       totalCostHeading.parentElement?.parentElement?.parentElement;
     if (!calcRoot) return;
 
-    // Read inputs
+    // 1. Relabel "Per Slice" -> "Per Item" in the top toggle & sub-labels
+    calcRoot.querySelectorAll('button').forEach((btn) => {
+      if (/^per\s*slice$/i.test((btn.textContent || '').trim())) {
+        btn.textContent = 'Per Item';
+      }
+    });
+
+    // 2. Read base (red-dot) inputs & margin %
     const rateInput = calcRoot.querySelector('input[id*="rate" i], input[aria-label*="rate" i]');
     const hoursInput = calcRoot.querySelector('input[id*="hour" i], input[aria-label*="hour" i]');
     const overheadInput = calcRoot.querySelector('input[id*="overhead" i], input[aria-label*="overhead" i]');
     const profitPctInput = calcRoot.querySelector('input[id*="profit" i], input[aria-label*="profit" i]');
-    const slicesInput = calcRoot.querySelector('input[id*="slice" i], input[aria-label*="slice" i]');
+    const countInput = calcRoot.querySelector('input[id*="slice" i], input[id*="item" i], input[aria-label*="slice" i]');
 
-    const slices = Math.max(1, parseNum(slicesInput ? slicesInput.value : 10) || 10);
+    const itemCount = Math.max(1, parseNum(countInput ? countInput.value : 10) || 10);
     const marginPct = Math.min(99.9, Math.max(0, parseNum(profitPctInput ? profitPctInput.value : 40)));
+    const divisor = 1 - marginPct / 100;
 
-    // Live Whole Bake cost from TOTAL COST TO MAKE card (fallback to labour + overheads)
+    // Top toggle state (Whole Bake vs Per Item)
+    const topToggleActive = Array.from(calcRoot.querySelectorAll('button')).find(
+      (btn) =>
+        /whole\s*bake|per\s*item|per\s*slice/i.test(btn.textContent || '') &&
+        /bg-(amber|orange|stone|emerald|black)|active|selected/i.test(btn.className)
+    );
+    const topIsPerItem = topToggleActive ? /per\s*item|per\s*slice/i.test(topToggleActive.textContent || '') : false;
+    const topScopeLabel = topIsPerItem ? 'Per item' : 'Whole bake';
+
+    // 3. Normalize WHOLE-BAKE cost (red-dot baseline)
     const totalCostCard =
       totalCostHeading.closest('div.rounded-xl, div.rounded-lg, div.border') || totalCostHeading.parentElement;
     const totalCostValEl = totalCostCard
@@ -8682,41 +8699,34 @@ setTimeout(normalizeAllIngredientsInFirebase, 2500);
         )
       : null;
 
-    const labourFallback =
+    const labourWhole =
       parseNum(rateInput ? rateInput.value : 0) * parseNum(hoursInput ? hoursInput.value : 0) +
       parseNum(overheadInput ? overheadInput.value : 0);
+
     const displayedTotal = parseNum(totalCostValEl ? totalCostValEl.textContent : '');
-    const wholeCost = displayedTotal > 0 ? displayedTotal : labourFallback;
+    const wholeCost =
+      displayedTotal > 0
+        ? topIsPerItem
+          ? displayedTotal * itemCount
+          : displayedTotal
+        : labourWhole;
 
-    // Top Whole Bake / Per Slice toggle
-    const topToggleActive = Array.from(calcRoot.querySelectorAll('button')).find(
-      (btn) =>
-        /whole\s*bake|per\s*slice/i.test(btn.textContent || '') &&
-        /bg-(amber|orange|stone|emerald|black)|active|selected/i.test(btn.className)
-    );
-    const topIsPerSlice = topToggleActive ? /per\s*slice/i.test(topToggleActive.textContent || '') : false;
-    const scopeLabel = topIsPerSlice ? 'Per slice' : 'Whole bake';
-    const unitCost = topIsPerSlice ? wholeCost / slices : wholeCost;
-
-    // CakeCost Gross Profit Margin formula: Sell = Cost / (1 - margin), Profit = Sell - Cost
-    const divisor = 1 - marginPct / 100;
-    const suggestedUnitSell = divisor > 0 ? unitCost / divisor : unitCost;
-    const profitUnit = suggestedUnitSell - unitCost;
+    // 4. CakeCost Gross Profit Margin math for top cards
     const suggestedWholeSell = divisor > 0 ? wholeCost / divisor : wholeCost;
-    const suggestedSliceSell = suggestedWholeSell / slices;
+    const suggestedItemSell = suggestedWholeSell / itemCount;
+    const topUnitCost = topIsPerItem ? wholeCost / itemCount : wholeCost;
+    const topSuggestedSell = topIsPerItem ? suggestedItemSell : suggestedWholeSell;
+    const topProfit = topSuggestedSell - topUnitCost;
 
-    // Update Profit card value & sub-labels
     const profitHeading = headings.find(
       (el) => el.children.length === 0 && /%\s*profit/i.test((el.textContent || '').trim())
     );
-    const profitCard = profitHeading
-      ? profitHeading.closest('div.rounded-xl, div.rounded-lg, div.border')
-      : null;
+    const profitCard = profitHeading ? profitHeading.closest('div.rounded-xl, div.rounded-lg, div.border') : null;
     if (profitCard) {
       const profitValEl = Array.from(profitCard.querySelectorAll('div, p, span')).find(
         (el) => el.children.length === 0 && /^£\s*[0-9]/.test((el.textContent || '').trim())
       );
-      if (profitValEl) profitValEl.textContent = `£${profitUnit.toFixed(2)}`;
+      if (profitValEl) profitValEl.textContent = `£${topProfit.toFixed(2)}`;
     }
 
     ['ingredients cost', 'total cost to make', '%\\s*profit'].forEach((pattern) => {
@@ -8726,13 +8736,12 @@ setTimeout(normalizeAllIngredientsInFirebase, 2500);
       const card = h ? h.closest('div.rounded-xl, div.rounded-lg, div.border') : null;
       const sub = card
         ? Array.from(card.querySelectorAll('div, p, span')).find(
-            (el) => el.children.length === 0 && /^(whole bake|per slice)$/i.test((el.textContent || '').trim())
+            (el) => el.children.length === 0 && /^(whole bake|per slice|per item)$/i.test((el.textContent || '').trim())
           )
         : null;
-      if (sub) sub.textContent = scopeLabel;
+      if (sub) sub.textContent = topScopeLabel;
     });
 
-    // Update dark SUGGESTED SELL PRICE card
     const suggestedHeading = headings.find(
       (el) => el.children.length === 0 && /suggested sell price/i.test((el.textContent || '').trim())
     );
@@ -8743,17 +8752,17 @@ setTimeout(normalizeAllIngredientsInFirebase, 2500);
       const mainPriceEl = Array.from(suggestedCard.querySelectorAll('div, p, span')).find(
         (el) => el.children.length === 0 && /^£\s*[0-9]/.test((el.textContent || '').trim())
       );
-      if (mainPriceEl) mainPriceEl.textContent = `£${suggestedUnitSell.toFixed(2)}`;
+      if (mainPriceEl) mainPriceEl.textContent = `£${topSuggestedSell.toFixed(2)}`;
 
       const breakdownEl = Array.from(suggestedCard.querySelectorAll('div, p, span')).find(
-        (el) => el.children.length === 0 && /bake:\s*£.*slice:\s*£/i.test((el.textContent || '').trim())
+        (el) => el.children.length === 0 && /bake:\s*£.*(slice|item):\s*£/i.test((el.textContent || '').trim())
       );
       if (breakdownEl) {
-        breakdownEl.textContent = `Bake: £${suggestedWholeSell.toFixed(2)} • Slice: £${suggestedSliceSell.toFixed(2)}`;
+        breakdownEl.textContent = `Bake: £${suggestedWholeSell.toFixed(2)} • Item: £${suggestedItemSell.toFixed(2)}`;
       }
     }
 
-    // Bottom Actual Profit card (independent unit using live cost vs actual sale price)
+    // 5. Bottom Actual Profit card: uses whole-bake cost & multiplies per-item price by itemCount
     const actualProfitCard =
       actualProfitHeading.closest('div.rounded-xl, div.rounded-lg, div.border') || actualProfitHeading.parentElement;
     const saleSection = actualProfitCard?.parentElement || calcRoot;
@@ -8767,12 +8776,12 @@ setTimeout(normalizeAllIngredientsInFirebase, 2500);
         /whole\s*bake|per\s*item|slice/i.test(btn.textContent || '') &&
         /bg-(amber|orange|stone|emerald|black)|active|selected/i.test(btn.className)
     );
-    const saleIsPerItem = saleToggleActive ? /per\s*item|slice/i.test(saleToggleActive.textContent || '') : false;
+    const bottomIsPerItem = saleToggleActive ? /per\s*item|slice/i.test(saleToggleActive.textContent || '') : false;
 
-    const costForSaleUnit = saleIsPerItem ? wholeCost / slices : wholeCost;
-    const actualSale = parseNum(saleInput.value);
-    const realProfit = actualSale - costForSaleUnit;
-    const marginOnSale = actualSale > 0 ? (realProfit / actualSale) * 100 : 0;
+    const enteredPrice = parseNum(saleInput.value);
+    const totalRevenue = bottomIsPerItem ? enteredPrice * itemCount : enteredPrice;
+    const realProfit = totalRevenue - wholeCost;
+    const marginOnSale = totalRevenue > 0 ? (realProfit / totalRevenue) * 100 : 0;
 
     const amountEl = Array.from(actualProfitCard.querySelectorAll('div, p, span')).find(
       (el) => el.children.length === 0 && /^-?£\s*[0-9]/.test((el.textContent || '').trim())
@@ -8788,14 +8797,13 @@ setTimeout(normalizeAllIngredientsInFirebase, 2500);
     if (amountEl) amountEl.textContent = `${sign}£${Math.abs(realProfit).toFixed(2)}`;
     if (pctEl) pctEl.textContent = `${marginOnSale.toFixed(1)}%`;
     if (subEl) {
-      const unitText = saleIsPerItem ? 'per item' : 'whole bake';
-      const targetSell = saleIsPerItem ? suggestedSliceSell : suggestedWholeSell;
-      const vsTarget = actualSale - targetSell;
+      const targetRevenue = bottomIsPerItem ? suggestedItemSell * itemCount : suggestedWholeSell;
+      const vsTarget = totalRevenue - targetRevenue;
       const diffText =
-        actualSale > 0
-          ? ` (${vsTarget >= 0 ? '+' : '-'}£${Math.abs(vsTarget).toFixed(2)} vs target)`
-          : '';
-      subEl.textContent = `Based on ${unitText} sale (£${actualSale.toFixed(2)}) vs cost (£${costForSaleUnit.toFixed(2)})${diffText}`;
+        totalRevenue > 0 ? ` (${vsTarget >= 0 ? '+' : '-'}£${Math.abs(vsTarget).toFixed(2)} vs target)` : '';
+      subEl.textContent = bottomIsPerItem
+        ? `Based on ${itemCount} items @ £${enteredPrice.toFixed(2)} (£${totalRevenue.toFixed(2)}) vs batch cost (£${wholeCost.toFixed(2)})${diffText}`
+        : `Based on whole bake sale (£${totalRevenue.toFixed(2)}) vs cost (£${wholeCost.toFixed(2)})${diffText}`;
     }
   };
 
@@ -8804,7 +8812,7 @@ setTimeout(normalizeAllIngredientsInFirebase, 2500);
     if (rafId) return;
     rafId = requestAnimationFrame(() => {
       rafId = null;
-      syncToCakeCost();
+      syncCalculator();
     });
   };
 
@@ -8815,7 +8823,7 @@ setTimeout(normalizeAllIngredientsInFirebase, 2500);
   const mo = new MutationObserver(scheduleSync);
   mo.observe(document.body, { childList: true, subtree: true, characterData: true });
 
-  setTimeout(syncToCakeCost, 500);
+  setTimeout(syncCalculator, 500);
 })();
 </script>
 </body>
