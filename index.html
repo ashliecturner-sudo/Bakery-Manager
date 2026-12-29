@@ -251,6 +251,7 @@
                   <span id="outActualProfitPct" class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-950">0.0%</span>
                 </div>
                 <span id="outActualProfitDetail" class="text-[11px] text-emerald-700 mt-1 block">Based on actual sale price vs total cost</span>
+                <span id="outActualProfitPerSlice" class="text-[11px] text-emerald-700 font-semibold mt-0.5 block">Per slice: £0.00</span>
               </div>
             </div>
           </div>
@@ -3042,6 +3043,12 @@ bindBakeryAuthListener();
         const modeText = priceDisplayMode === 'slice' ? 'per item' : 'whole bake';
         detailEl.textContent = `Based on ${modeText} sale (£${activeBasisPrice.toFixed(2)}) vs cost (£${activeBasisCost.toFixed(2)})`;
       }
+      const wholeBakeProfit = bakePrice - totalBakeCost;
+const perSliceProfit = slices > 0 ? wholeBakeProfit / slices : 0;
+const sliceProfitEl = document.getElementById('outActualProfitPerSlice');
+if (sliceProfitEl) {
+  sliceProfitEl.textContent = `Per slice (${slices}): £${perSliceProfit.toFixed(2)}`;
+}
     }
     function updateActiveScopeOvenAndTime() {
       const rSel = document.getElementById('recipeSelect');
