@@ -175,7 +175,7 @@
 
               <div class="inline-flex rounded-xl bg-white p-1 border border-amber-300 shadow-sm text-xs font-bold">
                 <button type="button" id="modeBtn-bake" onclick="setPriceDisplayMode('bake')" class="px-3.5 py-1.5 rounded-lg bg-amber-700 text-white transition">Whole Bake</button>
-                <button type="button" id="modeBtn-slice" onclick="setPriceDisplayMode('slice')" class="px-3.5 py-1.5 rounded-lg text-stone-700 hover:bg-amber-50 transition">Per Slice</button>
+                <button type="button" id="modeBtn-slice" onclick="setPriceDisplayMode('slice')" class="px-3.5 py-1.5 rounded-lg text-stone-700 hover:bg-amber-50 transition">Per Item</button>
               </div>
             </div>
 
@@ -245,13 +245,25 @@
               </div>
 
               <div class="bg-emerald-50/80 rounded-xl p-3.5 border border-emerald-300 shadow-xs flex flex-col justify-between">
-                <span class="text-[11px] uppercase font-extrabold text-emerald-900 block">Actual Profit (£ & %)</span>
-                <div class="flex flex-wrap items-baseline gap-2 mt-1">
-                  <span id="outActualProfitGBP" class="text-xl font-extrabold text-emerald-800">£0.00</span>
-                  <span id="outActualProfitPct" class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-950">0.0%</span>
-                </div>
-                <span id="outActualProfitDetail" class="text-[11px] text-emerald-700 mt-1 block">Based on actual sale price vs total cost</span>
-                <span id="outActualProfitPerSlice" class="text-[11px] text-emerald-700 font-semibold mt-0.5 block">Per slice: £0.00</span>
+                <span class="text-[11px] uppercase font-extrabold text-emerald-900 block">Actual Profit (£ &amp; %)</span>
+<div class="grid grid-cols-2 gap-3 mt-1.5">
+  <div>
+    <span class="text-[10px] uppercase font-bold text-emerald-700 block">Whole Bake</span>
+    <div class="flex flex-wrap items-baseline gap-1.5 mt-0.5">
+      <span id="outActualProfitGBP" class="text-xl font-extrabold text-emerald-800">£0.00</span>
+      <span id="outActualProfitPct" class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-950">0.0%</span>
+    </div>
+    <span id="outActualProfitDetail" class="text-[11px] text-emerald-700 mt-1 block">Based on actual sale price vs total cost</span>
+  </div>
+  <div class="border-l border-emerald-200 pl-3">
+    <span id="outActualProfitItemLabel" class="text-[10px] uppercase font-bold text-emerald-700 block">Per Item</span>
+    <div class="flex flex-wrap items-baseline gap-1.5 mt-0.5">
+      <span id="outActualProfitPerSlice" class="text-xl font-extrabold text-emerald-800">£0.00</span>
+      <span id="outActualProfitItemPct" class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-950">0.0%</span>
+    </div>
+    <span id="outActualProfitItemDetail" class="text-[11px] text-emerald-700 mt-1 block">Per item sale vs cost</span>
+  </div>
+</div>
               </div>
             </div>
           </div>
@@ -3029,26 +3041,33 @@ bindBakeryAuthListener();
         subEl.textContent = `Whole Bake: £${bakePrice.toFixed(2)} • Per Item (${slices}): £${perItemPrice.toFixed(2)}`;
       }
 
-      const activeBasisPrice = priceDisplayMode === 'slice' ? perItemPrice : bakePrice;
-      const activeBasisCost = priceDisplayMode === 'slice' ? totalBakeCost / slices : totalBakeCost;
-      const profit = activeBasisPrice - activeBasisCost;
-      const pct = activeBasisPrice > 0 ? (profit / activeBasisPrice) * 100 : 0;
+      const wholeBakeCost = totalBakeCost;
+  const wholeBakeProfit = bakePrice - wholeBakeCost;
+  const wholeBakePct = bakePrice > 0 ? (wholeBakeProfit / bakePrice) * 100 : 0;
 
-      const gbpEl = document.getElementById('outActualProfitGBP');
-      const pctEl = document.getElementById('outActualProfitPct');
-      const detailEl = document.getElementById('outActualProfitDetail');
-      if (gbpEl) gbpEl.textContent = `£${profit.toFixed(2)}`;
-      if (pctEl) pctEl.textContent = `${pct.toFixed(1)}%`;
-      if (detailEl) {
-        const modeText = priceDisplayMode === 'slice' ? 'per item' : 'whole bake';
-        detailEl.textContent = `Based on ${modeText} sale (£${activeBasisPrice.toFixed(2)}) vs cost (£${activeBasisCost.toFixed(2)})`;
-      }
-      const wholeBakeProfit = bakePrice - totalBakeCost;
-const perSliceProfit = slices > 0 ? wholeBakeProfit / slices : 0;
-const sliceProfitEl = document.getElementById('outActualProfitPerSlice');
-if (sliceProfitEl) {
-  sliceProfitEl.textContent = `Per slice (${slices}): £${perSliceProfit.toFixed(2)}`;
-}
+  const perItemCost = slices > 0 ? totalBakeCost / slices : 0;
+  const perItemProfit = perItemPrice - perItemCost;
+  const perItemPct = perItemPrice > 0 ? (perItemProfit / perItemPrice) * 100 : 0;
+
+  const gbpEl = document.getElementById('outActualProfitGBP');
+  const pctEl = document.getElementById('outActualProfitPct');
+  const detailEl = document.getElementById('outActualProfitDetail');
+  if (gbpEl) gbpEl.textContent = `£${wholeBakeProfit.toFixed(2)}`;
+  if (pctEl) pctEl.textContent = `${wholeBakePct.toFixed(1)}%`;
+  if (detailEl) {
+    detailEl.textContent = `Sale £${bakePrice.toFixed(2)} vs cost £${wholeBakeCost.toFixed(2)}`;
+  }
+
+  const itemLabelEl = document.getElementById('outActualProfitItemLabel');
+  const sliceProfitEl = document.getElementById('outActualProfitPerSlice');
+  const itemPctEl = document.getElementById('outActualProfitItemPct');
+  const itemDetailEl = document.getElementById('outActualProfitItemDetail');
+  if (itemLabelEl) itemLabelEl.textContent = `Per Item (${slices})`;
+  if (sliceProfitEl) sliceProfitEl.textContent = `£${perItemProfit.toFixed(2)}`;
+  if (itemPctEl) itemPctEl.textContent = `${perItemPct.toFixed(1)}%`;
+  if (itemDetailEl) {
+    itemDetailEl.textContent = `Sale £${perItemPrice.toFixed(2)} vs cost £${perItemCost.toFixed(2)}`;
+  }
     }
     function updateActiveScopeOvenAndTime() {
       const rSel = document.getElementById('recipeSelect');
