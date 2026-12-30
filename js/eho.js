@@ -356,8 +356,15 @@ const PRIORITY_ALLERGEN_ORDER = [
         const isSub = tr.dataset.matrixFlavour === '1';
         const rest = cells
           .slice(1)
-          .map((td) => `<td style="text-align:center">${td.textContent.trim()}</td>`)
-          .join('');
+.map((td) => {
+            const cls = td.className || '';
+            const style = cls.includes('bg-red-100')
+              ? 'background:#fee2e2;color:#7f1d1d;font-weight:bold;border:1px solid #fca5a5;-webkit-print-color-adjust:exact;print-color-adjust:exact;'
+              : cls.includes('bg-sky-100')
+                ? 'background:#e0f2fe;color:#0c4a6e;font-weight:600;border:1px solid #7dd3fc;-webkit-print-color-adjust:exact;print-color-adjust:exact;'
+                : 'color:#a8a29e;';
+            return `<td style="text-align:center;${style}">${td.textContent.trim()}</td>`;
+          })          .join('');
         return `<tr><td>${isSub ? '↳ ' : ''}${nameHtml}</td>${rest}</tr>`;
       })
       .join('');
