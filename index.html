@@ -4352,16 +4352,15 @@ function closeNewItemModal() {
 
 function saveNewIngredientFromModal(e) {
   e.preventDefault();
-  const nameInput =
-  document.getElementById('niName') ||
-  document.querySelector('#newIngModal input[type="text"]');
-const name = (nameInput?.value || '').trim();
-if (!name) return;
+const nameInput =
+    document.getElementById('niName') ||
+    document.querySelector('#newIngModal input[type="text"]');
+  const name = (nameInput?.value || '').trim();
+  if (!name) return;
 
-  const list = Array.isArray(window.inventory)
-    ? window.inventory
-    : (typeof inventory !== 'undefined' ? inventory : null);
-
+  const list = Array.isArray(inventory)
+    ? inventory
+    : (Array.isArray(window.inventory) ? window.inventory : null);
   if (Array.isArray(list)) {
     const rawBases = (document.getElementById('niBaseIngredients')?.value || '').trim();
     const baseIngredients = rawBases
