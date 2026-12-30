@@ -6234,17 +6234,15 @@ const state = Object.assign({}, (rec && rec.allergens) || {}, (flav && flav.alle
         ));
         return [
           name,
-          item && (item.labelSpec || item.ingredientsText || item.declaration || ''),
-          match && (match.labelSpec || match.ingredientsText || match.declaration || match.fullIngredients || match.allergens || '')
+          item && (item.labelSpec || item.ingredientsText || item.declaration || item.packDeclaration || ''),
+        match && (match.labelSpec || match.ingredientsText || match.declaration || match.fullIngredients || match.allergens || match.packDeclaration || '')
         ].join(' ');
       }).join(' ').toLowerCase();
 const lbl = (typeof getActiveNatashaLabelObj === 'function') ? getActiveNatashaLabelObj(rec, false) : null;
-   const fullScanText = (scanText + ' ' + ((lbl && lbl.generatedText) || '') + ' ' + ((lbl && lbl.ingredientsText) || '')).toLowerCase();
-      const rules = {
+const fullScanText = (scanText + ' ' + ((lbl && lbl.generatedText) || '') + ' ' + ((lbl && lbl.ingredientsText) || '')).toLowerCase().replace(/\b(gluten[- ]?free|gf|wheat[- ]?free|free from gluten)\b/g, ' ');      const rules = {
         'Celery': /\b(celery|celeriac)\b/,
         'Cereals containing gluten': /\b(wheat|barley|rye|oat|oats|spelt|kamut|gluten|flour)\b/,
-        'Crustaceans': /\b(prawn|prawns|shrimp|crab|lobster|crayfish|crustacean)\b/,
-        'Eggs': /\b(egg|eggs|albumen|albumin|mayonnaise)\b/,
+'Cereals containing gluten': /\b(wheat|barley|rye|oats?|spelt|kamut|gluten)\b/,        'Eggs': /\b(egg|eggs|albumen|albumin|mayonnaise)\b/,
         'Fish': /\b(fish|cod|salmon|tuna|anchov|gelatine)\b/,
         'Lupin': /\b(lupin)\b/,
         'Milk': /\b(milk|butter|cream|cheese|whey|casein|lactose|yoghurt|yogurt|buttermilk)\b/,
