@@ -172,6 +172,32 @@ const noGfText = t.replace(/\bgluten[- ]?free\b/g, '').replace(/\bfree from glut
     if (flavour) scanObj(flavour);
     return hitSet;
   }
+const PRIORITY_ALLERGEN_ORDER = [
+    'cereals containing gluten',
+    'milk',
+    'eggs',
+    'soya',
+    'tree nuts',
+    'sulphur dioxide / sulphites',
+  ];
+
+  function orderAllergensPriority(list) {
+    const arr = Array.isArray(list) ? list.slice() : [];
+    const rank = (label) => {
+      const n = String(label || '').trim().toLowerCase();
+      if (n === 'gluten' || n.includes('gluten')) return 0;
+      if (n === 'milk') return 1;
+      if (n === 'eggs' || n === 'egg') return 2;
+      if (n === 'soya' || n === 'soybeans') return 3;
+      if (n === 'tree nuts' || n === 'nuts') return 4;
+      if (n.includes('sulph')) return 5;
+      return 100;
+    };
+    return arr
+      .map((item, idx) => ({ item, idx, r: rank(item) }))
+      .sort((a, b) => (a.r !== b.r ? a.r - b.r : a.idx - b.idx))
+      .map((x) => x.item);
+  }
 
   function getAllergenCellsHtml(allergens, rec, flavour) {
     const hitSet = collectAllergens(rec, flavour);
@@ -189,20 +215,35 @@ const noGfText = t.replace(/\bgluten[- ]?free\b/g, '').replace(/\bfree from glut
       const val = saved[matchKey];
       return val === 'none' || val === 'no' || val === false || val === 'free';
     };
-    return allergens
+    const getStatus = (norm) => {
+      if (isExplicitlyNone(norm)) return 'none';
+      const matchKey = Object.keys(saved).find((k) => {
+        const lk = String(k).toLowerCase();
+        return lk === norm || (norm.includes('gluten') && lk.includes('gluten'));
+      });
+      const savedVal = matchKey ? String(saved[matchKey]).toLowerCase() : '';
+      if (savedVal.includes('may')) return 'may';
+      const hasHit =
+        hitSet.has(norm) ||
+        (norm === 'soya' && hitSet.has('soybeans')) ||
+        (norm === 'soybeans' && hitSet.has('soya')) ||
+        (norm.includes('gluten') && hitSet.has('gluten')) ||
+        (norm.includes('sulph') && (hitSet.has('sulphites') || hitSet.has('sulphur dioxide')));
+      if (hasHit || savedVal === 'yes' || savedVal === 'true') return 'yes';
+      return 'none';
+    };
+    return orderAllergensPriority(allergens)
       .map((a) => {
         const norm = String(a).toLowerCase();
-        const suppressed = isExplicitlyNone(norm);
-        const active =
-          !suppressed &&
-          (hitSet.has(norm) ||
-            (norm === 'soya' && hitSet.has('soybeans')) ||
-            (norm === 'soybeans' && hitSet.has('soya')) ||
-            (norm.includes('gluten') && hitSet.has('gluten')) ||
-            (norm.includes('sulph') && (hitSet.has('sulphites') || hitSet.has('sulphur dioxide'))));
-        return `<td class="p-2 text-center ${
-          active ? 'font-bold text-amber-900 bg-amber-50' : 'text-stone-400'
-        }">${active ? '✓' : '-'}</td>`;
+        const status = getStatus(norm);
+        const cls =
+          status === 'yes'
+            ? 'bg-red-100 text-red-900 border border-red-300 font-bold'
+            : status === 'may'
+              ? 'bg-sky-100 text-sky-900 border border-sky-300 font-semibold'
+              : 'text-stone-400';
+        const mark = status === 'none' ? '-' : '✓';
+        return `<td class="p-2 text-center ${cls}" style="-webkit-print-color-adjust:exact;print-color-adjust:exact;">${mark}</td>`;
       })
       .join('');
   }
@@ -213,9 +254,18 @@ const noGfText = t.replace(/\bgluten[- ]?free\b/g, '').replace(/\bfree from glut
     const list = getAllRecipes();
     if (!body || !headRow || !list.length) return;
 
-    const allergens = Array.from(headRow.children)
-      .slice(2)
-      .map((th) => th.textContent.trim());
+    const allergens = orderAllergensPriority(
+      Array.from(headRow.children)
+        .slice(2)
+        .map((th) => th.textContent.trim())
+    );
+    Array.from(headRow.children).slice(2).forEach((th) => th.remove());
+    allergens.forEach((label) => {
+      const th = document.createElement('th');
+      th.className = 'p-2 text-center';
+      th.textContent = label;
+      headRow.appendChild(th);
+    });
     const esc = typeof window.escHtml === 'function' ? window.escHtml : (s) => String(s);
 
     // Clear previously injected sub-rows and pickers
