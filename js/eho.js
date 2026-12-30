@@ -56,11 +56,12 @@
     return [];
   }
 
-  function getIngredientItems() {
-    for (const key of ['ingredients', 'rawStock', 'stockItems', 'masterIngredients']) {
+function getIngredientItems() {
+    for (const key of ['inventory', 'ingredients', 'rawStock', 'stockItems', 'masterIngredients']) {
       if (Array.isArray(window[key])) return window[key];
     }
     try {
+      if (typeof inventory !== 'undefined' && Array.isArray(inventory)) return inventory;
       if (typeof ingredients !== 'undefined' && Array.isArray(ingredients)) return ingredients;
     } catch (_) {}
     return [];
@@ -76,7 +77,9 @@
       hits.add('soya');
       hits.add('soybeans');
     }
-if (/\b(wheat|barley|rye|spelt|semolina|gluten)\b/.test(t)) {      hits.add('cereals containing gluten');
+const noGfText = t.replace(/\bgluten[- ]?free\b/g, '').replace(/\bfree from gluten\b/g, '');
+    if (/\b(wheat|barley|rye|spelt|semolina|gluten)\b/.test(noGfText)) {
+      hits.add('cereals containing gluten');
       hits.add('gluten');
     }
     if (/\b(peanut|peanuts|groundnut)\b/.test(t)) hits.add('peanuts');
@@ -151,6 +154,7 @@ if (/\b(wheat|barley|rye|spelt|semolina|gluten)\b/.test(t)) {      hits.add('cer
 
         // 2. Scan "Full Packaging Ingredients Declaration" text
         const decl =
+        ing.packDeclaration ||
           ing.ingredientsDeclaration ||
           ing.fullIngredientsDeclaration ||
           ing.packagingIngredients ||
