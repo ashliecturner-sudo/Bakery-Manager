@@ -3241,10 +3241,28 @@ bindBakeryAuthListener();
     function addNewRecipeTinBlock(presetName, presetSlices, presetIngsText, presetBakeTime) {
       const c = document.getElementById('newRecTinsContainer');
       if (!c) return;
-      const tinOptions = getAvailableTinSizeOptions();
-      const targetName = (presetName && String(presetName).trim()) || tinOptions[0] || '2lb loaf tin';
-      const isKnown = tinOptions.some(opt => opt.toLowerCase() === targetName.toLowerCase());
-      const selectedValue = isKnown ? (tinOptions.find(opt => opt.toLowerCase() === targetName.toLowerCase()) || targetName) : '__custom__';
+      const baseTinOptions = Array.isArray(window.availableTinSizes) && window.availableTinSizes.length
+    ? window.availableTinSizes
+    : getAvailableTinSizeOptions();
+  const tinMap = new Map();
+  baseTinOptions.forEach((raw) => {
+    const clean = typeof normalizeTinLabel === 'function' ? normalizeTinLabel(raw) : String(raw || '').trim();
+    if (!clean) return;
+    const key = typeof canonicalTinKey === 'function' ? canonicalTinKey(clean) : clean.toLowerCase();
+    const existing = tinMap.get(key);
+    if (!existing || (!existing.includes('Tray Bake') && clean.includes('Tray Bake'))) {
+      tinMap.set(key, clean);
+    }
+  });
+  const tinOptions = Array.from(tinMap.values()).sort((a, b) => a.localeCompare(b));
+  const targetName = (presetName && String(presetName).trim()) || tinOptions[0] || '2lb loaf tin';
+  const targetKey = typeof canonicalTinKey === 'function' ? canonicalTinKey(targetName) : targetName.toLowerCase();
+  const matchedOption = tinOptions.find((opt) => {
+    const optKey = typeof canonicalTinKey === 'function' ? canonicalTinKey(opt) : opt.toLowerCase();
+    return opt.toLowerCase() === targetName.toLowerCase() || optKey === targetKey;
+  });
+  const isKnown = Boolean(matchedOption);
+  const selectedValue = matchedOption || '__custom__';
       const bakeTimeVal = presetBakeTime || document.getElementById('newRecTime')?.value || '20-30 mins';
 
       const optionsHtml = tinOptions.map(nm => `<option value="${nm.replace(/"/g, '&quot;')}" ${nm.toLowerCase() === selectedValue.toLowerCase() ? 'selected' : ''}>${nm}</option>`).join('');
