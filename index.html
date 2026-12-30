@@ -4380,8 +4380,17 @@ const nameInput =
       baseIngredients
     });
 
-    if (typeof saveData === 'function') saveData();
-    if (typeof renderInventory === 'function') renderInventory();
+const newItem = list[list.length - 1];
+if (newItem && !newItem.id) {
+  newItem.id = 'ing_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+}
+window.inventory = inventory;
+if (typeof firebase !== 'undefined' && firebase.database) {
+  firebase.database()
+    .ref('/bakeryMasterData/inventory')
+    .set(inventory)
+    .catch(err => console.error('Firebase inventory save failed:', err));
+}    if (typeof renderInventory === 'function') renderInventory();
   }
 
   closeNewItemModal();
