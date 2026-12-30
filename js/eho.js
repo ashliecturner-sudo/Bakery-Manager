@@ -76,9 +76,7 @@
       hits.add('soya');
       hits.add('soybeans');
     }
-    if (/\b(egg|eggs|albumen|meringue)\b/.test(t)) hits.add('eggs');
-    if (/\b(wheat|barley|rye|spelt|semolina|gluten)\b/.test(t) && !/\b(gf|gluten[- ]?free)\b/.test(t)) {
-      hits.add('cereals containing gluten');
+if (/\b(wheat|barley|rye|spelt|semolina|gluten)\b/.test(t)) {      hits.add('cereals containing gluten');
       hits.add('gluten');
     }
     if (/\b(peanut|peanuts|groundnut)\b/.test(t)) hits.add('peanuts');
@@ -139,16 +137,33 @@
 
       const lowerText = rawText.toLowerCase();
       ingMaster.forEach((ing) => {
-        const iname = String(ing && (ing.name || ing.label || '')).trim().toLowerCase();
+
+        if (!ing || typeof ing !== 'object') return;
+        const iname = String(ing.name || ing.label || '').trim().toLowerCase();
         if (!iname || !lowerText.includes(iname)) return;
+
+        // 1. Scan explicit allergens tag if present
         if (Array.isArray(ing.allergens)) {
           ing.allergens.forEach((a) => hitSet.add(String(a).toLowerCase()));
         } else if (typeof ing.allergens === 'string') {
           detectAllergensFromText(ing.allergens).forEach((h) => hitSet.add(h));
         }
-      });
-    };
 
+        // 2. Scan "Full Packaging Ingredients Declaration" text
+        const decl =
+          ing.ingredientsDeclaration ||
+          ing.fullIngredientsDeclaration ||
+          ing.packagingIngredients ||
+          ing.fullPackagingIngredients ||
+          ing.declaration ||
+          ing.labelIngredients ||
+          ing.ingredientsList ||
+          '';
+        if (decl) {
+          detectAllergensFromText(decl).forEach((h) => hitSet.add(h));
+        }
+      });
+      };
     scanObj(rec);
     if (flavour) scanObj(flavour);
     return hitSet;
