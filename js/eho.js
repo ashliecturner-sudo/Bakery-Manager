@@ -56,13 +56,56 @@
     return [];
   }
 
-  function getAllergenCellsHtml(allergens, rec, flavour) {
+  function getIngredientItems() {
+    for (const key of ['ingredients', 'rawStock', 'stockItems', 'masterIngredients']) {
+      if (Array.isArray(window[key])) return window[key];
+    }
+    try {
+      if (typeof ingredients !== 'undefined' && Array.isArray(ingredients)) return ingredients;
+    } catch (_) {}
+    return [];
+  }
+
+  function detectAllergensFromText(text) {
+    const t = String(text || '').toLowerCase();
+    const hits = new Set();
+    if (/\b(milk|butter|cream|whey|casein|lactose|yoghurt|yogurt|cheese|milk powder|milk callet|white callet|dark callet)\b/.test(t)) {
+      hits.add('milk');
+    }
+    if (/\b(soya|soy|lecithin|tofu|edamame|miso)\b/.test(t)) {
+      hits.add('soya');
+      hits.add('soybeans');
+    }
+    if (/\b(egg|eggs|albumen|meringue)\b/.test(t)) hits.add('eggs');
+    if (/\b(wheat|barley|rye|spelt|semolina|gluten)\b/.test(t) && !/\b(gf|gluten[- ]?free)\b/.test(t)) {
+      hits.add('cereals containing gluten');
+      hits.add('gluten');
+    }
+    if (/\b(peanut|peanuts|groundnut)\b/.test(t)) hits.add('peanuts');
+    if (/\b(almond|walnut|hazelnut|pecan|cashew|pistachio|macadamia|brazil nut|tree nut)\b/.test(t)) {
+      hits.add('tree nuts');
+    }
+    if (/\b(sesame|tahini)\b/.test(t)) hits.add('sesame');
+    if (/\b(mustard)\b/.test(t)) hits.add('mustard');
+    if (/\b(celery|celeriac)\b/.test(t)) hits.add('celery');
+    if (/\b(sulphite|sulfite|sulphur dioxide|sulfur dioxide|metabisulphite)\b/.test(t)) {
+      hits.add('sulphur dioxide');
+      hits.add('sulphites');
+    }
+    if (/\b(lupin)\b/.test(t)) hits.add('lupin');
+    if (/\b(crustacean|prawn|shrimp|crab|lobster)\b/.test(t)) hits.add('crustaceans');
+    if (/\b(mollusc|mussel|oyster|squid|scallop)\b/.test(t)) hits.add('molluscs');
+    if (/\b(fish|anchovy|salmon|tuna)\b/.test(t)) hits.add('fish');
+    return hits;
+  }
+
+  function collectAllergens(rec, flavour) {
+    const hitSet = new Set();
+
     const fn =
       window.getRecipeAllergens ||
       window.computeAllergensForRecipe ||
       window.getAllergensForItem;
-    const hitSet = new Set();
-
     if (typeof fn === 'function') {
       try {
         const res = fn(rec, flavour || null);
@@ -75,13 +118,56 @@
       } catch (_) {}
     }
 
-    const esc = typeof window.escHtml === 'function' ? window.escHtml : (s) => String(s);
+    const ingMaster = getIngredientItems();
+    const scanObj = (obj) => {
+      if (!obj || typeof obj !== 'object') return;
+      if (Array.isArray(obj.allergens)) {
+        obj.allergens.forEach((a) => hitSet.add(String(a).toLowerCase()));
+      } else if (obj.allergens && typeof obj.allergens === 'object') {
+        Object.entries(obj.allergens).forEach(([k, v]) => {
+          if (v) hitSet.add(String(k).toLowerCase());
+        });
+      }
+
+      const rawText = JSON.stringify({
+        name: obj.name || obj.label || obj.title || '',
+        ingredients: obj.ingredients || obj.baseIngredients || obj.inclusions || obj.extras || obj.items || '',
+        tins: obj.tins || obj.tinSizes || '',
+        notes: obj.notes || ''
+      });
+      detectAllergensFromText(rawText).forEach((h) => hitSet.add(h));
+
+      const lowerText = rawText.toLowerCase();
+      ingMaster.forEach((ing) => {
+        const iname = String(ing && (ing.name || ing.label || '')).trim().toLowerCase();
+        if (!iname || !lowerText.includes(iname)) return;
+        if (Array.isArray(ing.allergens)) {
+          ing.allergens.forEach((a) => hitSet.add(String(a).toLowerCase()));
+        } else if (typeof ing.allergens === 'string') {
+          detectAllergensFromText(ing.allergens).forEach((h) => hitSet.add(h));
+        }
+      });
+    };
+
+    scanObj(rec);
+    if (flavour) scanObj(flavour);
+    return hitSet;
+  }
+
+  function getAllergenCellsHtml(allergens, rec, flavour) {
+    const hitSet = collectAllergens(rec, flavour);
     return allergens
       .map((a) => {
-        const active = hitSet.has(String(a).toLowerCase());
+        const norm = String(a).toLowerCase();
+        const active =
+          hitSet.has(norm) ||
+          (norm === 'soya' && hitSet.has('soybeans')) ||
+          (norm === 'soybeans' && hitSet.has('soya')) ||
+          (norm.includes('gluten') && hitSet.has('gluten')) ||
+          (norm.includes('sulph') && (hitSet.has('sulphites') || hitSet.has('sulphur dioxide')));
         return `<td class="p-2 text-center ${
           active ? 'font-bold text-amber-900 bg-amber-50' : 'text-stone-400'
-        }">${active ? esc(a) : '–'}</td>`;
+        }">${active ? '✓' : '–'}</td>`;
       })
       .join('');
   }
@@ -112,6 +198,9 @@
       const recId = rec.id ?? rec.name;
       const flavours = getRecipeFlavours(rec);
 
+      const baseHitsHtml = getAllergenCellsHtml(allergens, rec, null);
+      while (tr.children.length > 2) tr.removeChild(tr.lastChild);
+      tr.insertAdjacentHTML('beforeend', baseHitsHtml);
       if (flavours.length) {
         const activeSet = selectedFlavoursByRecipe.get(String(recId)) || new Set();
         const opts = flavours
