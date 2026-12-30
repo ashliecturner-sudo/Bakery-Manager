@@ -4352,8 +4352,11 @@ function closeNewItemModal() {
 
 function saveNewIngredientFromModal(e) {
   e.preventDefault();
-  const name = (document.getElementById('niName')?.value || '').trim();
-  if (!name) { alert('Missing ingredient name (niName).'); return; }
+  const nameInput =
+  document.getElementById('niName') ||
+  document.querySelector('#newIngModal input[type="text"]');
+const name = (nameInput?.value || '').trim();
+if (!name) return;
 
   const list = Array.isArray(window.inventory)
     ? window.inventory
