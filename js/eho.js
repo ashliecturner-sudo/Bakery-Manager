@@ -175,18 +175,34 @@ const noGfText = t.replace(/\bgluten[- ]?free\b/g, '').replace(/\bfree from glut
 
   function getAllergenCellsHtml(allergens, rec, flavour) {
     const hitSet = collectAllergens(rec, flavour);
+    const saved = Object.assign(
+      {},
+      (rec && rec.allergens) || {},
+      (flavour && flavour.allergens) || {}
+    );
+    const isExplicitlyNone = (norm) => {
+      const matchKey = Object.keys(saved).find((k) => {
+        const lk = String(k).toLowerCase();
+        return lk === norm || (norm.includes('gluten') && lk.includes('gluten'));
+      });
+      if (!matchKey) return false;
+      const val = saved[matchKey];
+      return val === 'none' || val === 'no' || val === false || val === 'free';
+    };
     return allergens
       .map((a) => {
         const norm = String(a).toLowerCase();
+        const suppressed = isExplicitlyNone(norm);
         const active =
-          hitSet.has(norm) ||
-          (norm === 'soya' && hitSet.has('soybeans')) ||
-          (norm === 'soybeans' && hitSet.has('soya')) ||
-          (norm.includes('gluten') && hitSet.has('gluten')) ||
-          (norm.includes('sulph') && (hitSet.has('sulphites') || hitSet.has('sulphur dioxide')));
+          !suppressed &&
+          (hitSet.has(norm) ||
+            (norm === 'soya' && hitSet.has('soybeans')) ||
+            (norm === 'soybeans' && hitSet.has('soya')) ||
+            (norm.includes('gluten') && hitSet.has('gluten')) ||
+            (norm.includes('sulph') && (hitSet.has('sulphites') || hitSet.has('sulphur dioxide'))));
         return `<td class="p-2 text-center ${
           active ? 'font-bold text-amber-900 bg-amber-50' : 'text-stone-400'
-        }">${active ? '✓' : '–'}</td>`;
+        }">${active ? '✓' : '-'}</td>`;
       })
       .join('');
   }
