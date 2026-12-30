@@ -8347,10 +8347,23 @@ function normalizeTinLabel(raw) {
 }
 
 function canonicalTinKey(label) {
-  return normalizeTinLabel(label)
+  const norm = normalizeTinLabel(label);
+  const s = norm
     .toLowerCase()
     .replace(/\btray\s*bake\b/g, 'tray')
-    .replace(/[^a-z0-9]+/g, '');
+    .replace(/\btin\b/g, '')
+    .replace(/[–—-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Collapse N x N square labels (e.g. "9\" x 9\" Square") to match "9\" Square"
+  const sqMatch = s.match(/^(\d+)\s*(?:"|inch(?:es)?)?\s*x\s*\1\s*(?:"|inch(?:es)?)?\s*(.*)$/);
+  if (sqMatch) {
+    const rest = sqMatch[2].replace(/\bsquare\b/g, '').trim();
+    return `${sqMatch[1]}square${rest.replace(/[^a-z0-9]+/g, '')}`;
+  }
+
+  return s.replace(/[^a-z0-9]+/g, '');
 }
 
 function ensureTinSuggestionUI() {
