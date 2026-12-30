@@ -69,10 +69,10 @@
   };
 
   function callFirstExisting(names, args) {
+    const safeArgs = (args && args[0]) ? args : [{ preventDefault() {} }];
     for (const name of names) {
       if (typeof window[name] === 'function') {
-        return window[name].apply(window, args || []);
-      }
+return window[name].apply(window, safeArgs);      }
     }
     return false;
   }
