@@ -29,10 +29,16 @@
   }
 })();
 (function () {
-  if (typeof window.renderEhoAllergenMatrix !== 'function') return;
-
   const selectedFlavoursByRecipe = new Map();
-  const origRenderMatrix = window.renderEhoAllergenMatrix;
+  let wrapped = false;
+
+  function getAllRecipes() {
+    if (Array.isArray(window.recipes)) return window.recipes;
+    try {
+      if (typeof recipes !== 'undefined' && Array.isArray(recipes)) return recipes;
+    } catch (_) {}
+    return [];
+  }
 
   function getRecipeFlavours(rec) {
     if (!rec || typeof rec !== 'object') return [];
@@ -80,28 +86,10 @@
       .join('');
   }
 
-  window.toggleMatrixFlavourRow = function (recipeId, flavourName) {
-    const key = String(recipeId);
-    if (!selectedFlavoursByRecipe.has(key)) selectedFlavoursByRecipe.set(key, new Set());
-    const set = selectedFlavoursByRecipe.get(key);
-    if (!flavourName) return;
-    if (set.has(flavourName)) set.delete(flavourName);
-    else set.add(flavourName);
-    window.renderEhoAllergenMatrix();
-  };
-
-  window.removeMatrixFlavourRow = function (recipeId, flavourName) {
-    const set = selectedFlavoursByRecipe.get(String(recipeId));
-    if (set) set.delete(flavourName);
-    window.renderEhoAllergenMatrix();
-  };
-
-  window.renderEhoAllergenMatrix = function () {
-    origRenderMatrix.apply(this, arguments);
-
+  function enhanceMatrixDom() {
     const body = document.getElementById('ehoAllergenMatrixBody');
     const headRow = document.querySelector('#ehoAllergenMatrixHead tr');
-    const list = typeof window.recipes !== 'undefined' && Array.isArray(window.recipes) ? window.recipes : [];
+    const list = getAllRecipes();
     if (!body || !headRow || !list.length) return;
 
     const allergens = Array.from(headRow.children)
@@ -109,16 +97,22 @@
       .map((th) => th.textContent.trim());
     const esc = typeof window.escHtml === 'function' ? window.escHtml : (s) => String(s);
 
-    const rows = body.querySelectorAll('tr');
-    rows.forEach((tr, idx) => {
-      const rec = list[idx];
+    // Clear previously injected sub-rows and pickers
+    body.querySelectorAll('tr[data-matrix-flavour="1"]').forEach((el) => el.remove());
+    body.querySelectorAll('.matrix-flavour-picker').forEach((el) => el.remove());
+
+    const rows = Array.from(body.querySelectorAll('tr'));
+    rows.forEach((tr) => {
+      const nameCell = tr.children[1];
+      if (!nameCell) return;
+      const rowName = nameCell.textContent.trim().toLowerCase();
+      const rec = list.find((r) => String(r.name || '').trim().toLowerCase() === rowName);
       if (!rec) return;
 
-      const recId = rec.id ?? rec.name ?? idx;
+      const recId = rec.id ?? rec.name;
       const flavours = getRecipeFlavours(rec);
-      const nameCell = tr.children[1];
 
-      if (nameCell && flavours.length) {
+      if (flavours.length) {
         const activeSet = selectedFlavoursByRecipe.get(String(recId)) || new Set();
         const opts = flavours
           .map((f) => {
@@ -129,8 +123,8 @@
           .join('');
 
         const picker = document.createElement('div');
-        picker.className = 'mt-1';
-        picker.innerHTML = `<select aria-label="Add flavour for ${esc(rec.name || '')}" onchange="if(this.value){toggleMatrixFlavourRow('${esc(recId)}', this.value); this.value='';}" class="border border-stone-300 rounded px-1.5 py-0.5 text-[10px] bg-white text-stone-700"><option value="">+ Add flavour to sheet…</option>${opts}</select>`;
+        picker.className = 'matrix-flavour-picker mt-1';
+        picker.innerHTML = `<select aria-label="Add flavour for ${esc(rec.name || '')}" onchange="if(this.value){window.toggleMatrixFlavourRow('${esc(recId)}', this.value); this.value='';}" class="border border-stone-300 rounded px-1.5 py-0.5 text-[10px] bg-white text-stone-700"><option value="">+ Add flavour to sheet…</option>${opts}</select>`;
         nameCell.appendChild(picker);
       }
 
@@ -144,13 +138,29 @@
           <td class="p-2 text-center"><input type="checkbox" checked></td>
           <td class="p-2 pl-6 text-stone-700 flex items-center justify-between gap-2">
             <span>↳ <strong>${esc(fname)}</strong></span>
-            <button type="button" onclick="removeMatrixFlavourRow('${esc(recId)}', '${esc(fname)}')" class="text-[10px] text-stone-500 hover:text-red-700 px-1" title="Remove flavour row">×</button>
+            <button type="button" onclick="window.removeMatrixFlavourRow('${esc(recId)}', '${esc(fname)}')" class="text-[10px] text-stone-500 hover:text-red-700 px-1" title="Remove flavour row">×</button>
           </td>
           ${getAllergenCellsHtml(allergens, rec, flObj)}
         `;
         tr.after(subTr);
       });
     });
+  }
+
+  window.toggleMatrixFlavourRow = function (recipeId, flavourName) {
+    const key = String(recipeId);
+    if (!selectedFlavoursByRecipe.has(key)) selectedFlavoursByRecipe.set(key, new Set());
+    const set = selectedFlavoursByRecipe.get(key);
+    if (!flavourName) return;
+    if (set.has(flavourName)) set.delete(flavourName);
+    else set.add(flavourName);
+    enhanceMatrixDom();
+  };
+
+  window.removeMatrixFlavourRow = function (recipeId, flavourName) {
+    const set = selectedFlavoursByRecipe.get(String(recipeId));
+    if (set) set.delete(flavourName);
+    enhanceMatrixDom();
   };
 
   window.printSelectedMarketAllergenSheet = function () {
@@ -186,4 +196,23 @@
     win.document.close();
     win.print();
   };
+
+  function installHook() {
+    if (!wrapped && typeof window.renderEhoAllergenMatrix === 'function') {
+      const orig = window.renderEhoAllergenMatrix;
+      window.renderEhoAllergenMatrix = function () {
+        orig.apply(this, arguments);
+        enhanceMatrixDom();
+      };
+      wrapped = true;
+    }
+    enhanceMatrixDom();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(installHook, 200));
+  } else {
+    setTimeout(installHook, 200);
+  }
+  setTimeout(installHook, 1200);
 })();
