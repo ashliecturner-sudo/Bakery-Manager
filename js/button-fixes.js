@@ -230,32 +230,6 @@ return window[name].apply(window, safeArgs);      }
         </table>`;
     }
 
-    if (sectionKey === 'diary') {
-      const rawDiary = store?.diary;
-      const rows = Array.isArray(rawDiary)
-        ? rawDiary.filter(matchPeriod)
-        : Object.values(rawDiary || {}).flat().filter(matchPeriod);
-
-      const body = rows.length
-        ? rows
-            .map(
-              (r) => `<tr>
-                <td>${escPdf(r.weekCommencing || r.date || '')}</td>
-                <td>${escPdf(r.month || '')}</td>
-                <td>${escPdf(r.checkedBy || 'AT')}</td>
-                <td>${escPdf(r.notes || 'Safe methods checked - no issues observed.')}</td>
-              </tr>`
-            )
-            .join('')
-        : '<tr><td colspan="4">No SFBB diary entries for this selection.</td></tr>';
-
-      return `<h2>SFBB Weekly Diary &amp; 4-Weekly Review</h2>
-        <table>
-          <thead><tr><th>Week Commencing</th><th>Month</th><th>Checked By</th><th>Notes</th></tr></thead>
-          <tbody>${body}</tbody>
-        </table>`;
-    }
-
     const table = document.querySelector('#tab-eho table');
     return `<h2>EHO Compliance Summary</h2>${table ? table.outerHTML : '<p>No summary table available on this tab.</p>'}`;
   }
@@ -383,14 +357,8 @@ function renderCleaningPdfByWeeks(rows, years, months, scope) {
         const rows = (Array.isArray(store?.cleaning) ? store.cleaning : []).filter(matchesSelection);
         return renderCleaningPdfByWeeks(rows, years, months, scope);
       }
+if (sectionKey === 'diary') return '';
 
-if (sectionKey === 'diary') {
-        return renderSectionHtml(sectionKey, scope, {
-          ...store,
-          currentTaxYear: taxYear,
-          currentMonth: month,
-        });
-      }
       return renderSectionHtml(sectionKey, scope, {
         ...store,
         currentTaxYear: taxYear,
