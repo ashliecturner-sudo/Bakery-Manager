@@ -473,6 +473,7 @@ function renderCleaningPdfByWeeks(rows, years, months, scope) {
               </div>`;
           })
           .join('');
+        }
       return renderSectionHtml(sectionKey, scope, { ...store, currentTaxYear: taxYear, currentMonth: month });
     };
 
@@ -887,5 +888,5 @@ function renderCleaningPdfByWeeks(rows, years, months, scope) {
         enhanceEhoCleaningIntoWeeks();
       }, 60);
     }
-  });
+ });
 })();
