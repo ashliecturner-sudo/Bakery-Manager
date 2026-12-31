@@ -259,7 +259,73 @@ return window[name].apply(window, safeArgs);      }
     const table = document.querySelector('#tab-eho table');
     return `<h2>EHO Compliance Summary</h2>${table ? table.outerHTML : '<p>No summary table available on this tab.</p>'}`;
   }
+function renderCleaningPdfByWeeks(rows, years, months, scope) {
+    const targetYears = scope === 'year' ? years : [years[0]].filter(Boolean);
+    const targetMonths =
+      scope === 'year'
+        ? UK_TAX_MONTHS
+        : months.length
+          ? months
+          : [UK_TAX_MONTHS[8]];
 
+    const dayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+    const blocks = [];
+
+    targetYears.forEach((yr) => {
+      targetMonths.forEach((mo) => {
+        const { weeks } = buildMonthWeeks(yr, mo);
+        const monthRows = rows.filter((r) => {
+          const yrOk = !r.taxYear || r.taxYear === yr;
+          const moOk = !r.month || String(r.month).toLowerCase() === mo.toLowerCase();
+          return yrOk && moOk;
+        });
+
+        if (!monthRows.length) return;
+
+        const weekCount = Math.min(weeks.length || 4, 5);
+        const chunkSize = Math.max(1, Math.ceil(monthRows.length / weekCount));
+        let html = `<h3>${escPdf(mo)} • ${escPdf(yr)}</h3>`;
+
+        weeks.forEach((wk, idx) => {
+          const slice = monthRows.slice(idx * chunkSize, (idx + 1) * chunkSize);
+          if (!slice.length) return;
+
+          const body = slice
+            .map((r) => {
+              const cells = wk.days
+                .map((d, dIdx) => {
+                  if (!d) return '<td style="background:#f5f5f4;color:#a8a29e;text-align:center;">—</td>';
+                  return `<td style="text-align:center;">${r[dayKeys[dIdx]] ? '✓' : ''}</td>`;
+                })
+                .join('');
+              return `<tr>
+                <td>${escPdf(r.area || r.item || '')}</td>
+                <td>${escPdf(r.frequency || '')}</td>
+                ${cells}
+                <td>${escPdf(r.checkedBy || '')}</td>
+              </tr>`;
+            })
+            .join('');
+
+          html += `<div style="margin-bottom:10px;">
+            <div style="font-weight:700;font-size:12px;margin:6px 0 4px;">Week ${wk.weekNum} • ${escPdf(wk.rangeLabel)}</div>
+            <table>
+              <thead><tr><th>Area / Item</th><th>Frequency</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th><th>Checked By</th></tr></thead>
+              <tbody>${body}</tbody>
+            </table>
+          </div>`;
+        });
+
+        blocks.push(html);
+      });
+    });
+
+    const content = blocks.length
+      ? blocks.join('')
+      : '<table><tbody><tr><td>No cleaning logs for this selection.</td></tr></tbody></table>';
+
+    return `<h2>Kitchen Cleaning Schedule &amp; Logs</h2>${content}`;
+  }
   function openCombinedEhoPdf(selectedSections, scope, selectedYears, selectedMonths) {
     const store = getEhoStore();
     const years = Array.isArray(selectedYears) && selectedYears.length
@@ -315,27 +381,7 @@ return window[name].apply(window, safeArgs);      }
 
       if (sectionKey === 'cleaning') {
         const rows = (Array.isArray(store?.cleaning) ? store.cleaning : []).filter(matchesSelection);
-        const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-        const body = rows.length
-          ? rows
-              .map(
-                (r) => `<tr>
-                  <td>${escPdf(r.taxYear || '')}</td>
-                  <td>${escPdf(r.month || '')}</td>
-                  <td>${escPdf(r.area || r.item || '')}</td>
-                  <td>${escPdf(r.frequency || '')}</td>
-                  ${days.map((d) => `<td>${r[d] ? '✓' : ''}</td>`).join('')}
-                  <td>${escPdf(r.checkedBy || '')}</td>
-                </tr>`
-              )
-              .join('')
-          : '<tr><td colspan="11">No cleaning logs for this selection.</td></tr>';
-
-        return `<h2>Kitchen Cleaning Schedule &amp; Logs</h2>
-          <table>
-            <thead><tr><th>Tax Year</th><th>Month</th><th>Area / Item</th><th>Frequency</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th><th>Checked By</th></tr></thead>
-            <tbody>${body}</tbody>
-          </table>`;
+        return renderCleaningPdfByWeeks(rows, years, months, scope);
       }
 
       if (sectionKey === 'diary') {
