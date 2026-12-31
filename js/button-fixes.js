@@ -406,6 +406,128 @@ return window[name].apply(window, safeArgs);      }
     setTimeout(() => win.print(), 250);
   }
 
+  const UK_TAX_MONTHS = [
+    'April', 'May', 'June', 'July', 'August', 'September',
+    'October', 'November', 'December', 'January', 'February', 'March',
+  ];
+
+  function resolveCalendarMonth(taxYear, monthName) {
+    const match = String(taxYear || '').match(/^(\d{4})\s*\/\s*(\d{2,4})$/);
+    const startYear = match ? Number(match[1]) : 2026;
+    const idx = UK_TAX_MONTHS.findIndex(
+      (m) => m.toLowerCase() === String(monthName || '').toLowerCase()
+    );
+    const safeIdx = idx >= 0 ? idx : 8;
+    const calendarMonthIndex = (safeIdx + 3) % 12;
+    const calendarYear = safeIdx >= 9 ? startYear + 1 : startYear;
+    const daysInMonth = new Date(calendarYear, calendarMonthIndex + 1, 0).getDate();
+    const firstWeekdayMon0 = (new Date(calendarYear, calendarMonthIndex, 1).getDay() + 6) % 7;
+
+    return {
+      year: calendarYear,
+      monthIndex: calendarMonthIndex,
+      daysInMonth,
+      firstWeekdayMon0,
+      monthName: UK_TAX_MONTHS[safeIdx],
+    };
+  }
+
+  function buildMonthWeeks(taxYear, monthName) {
+    const cal = resolveCalendarMonth(taxYear, monthName);
+    const weeks = [];
+    let day = 1;
+    let weekNum = 1;
+
+    while (day <= cal.daysInMonth) {
+      const startCol = weekNum === 1 ? cal.firstWeekdayMon0 : 0;
+      const days = [];
+      for (let col = 0; col < 7; col++) {
+        if (col < startCol || day > cal.daysInMonth) {
+          days.push(null);
+        } else {
+          const dd = String(day).padStart(2, '0');
+          const mm = String(cal.monthIndex + 1).padStart(2, '0');
+          days.push({
+            day,
+            iso: `${cal.year}-${mm}-${dd}`,
+            label: `${dd}/${mm}/${cal.year}`,
+          });
+          day++;
+        }
+      }
+      const firstValid = days.find(Boolean);
+      const lastValid = [...days].reverse().find(Boolean);
+      weeks.push({
+        weekNum,
+        rangeLabel: firstValid && lastValid ? `${firstValid.label} – ${lastValid.label}` : `Week ${weekNum}`,
+        days,
+      });
+      weekNum++;
+    }
+    return { cal, weeks };
+  }
+
+  function enhanceEhoCleaningIntoWeeks() {
+    const tbody = document.getElementById('ehoCleaningTableBody');
+    const store = getEhoStore();
+    if (!tbody || !store) return;
+
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    if (!rows.length || tbody.dataset.weeklyGrouped === '1') return;
+
+    const { weeks } = buildMonthWeeks(store.currentTaxYear, store.currentMonth);
+    const weekCount = Math.min(weeks.length || 4, 5);
+    const parsed = rows.map((tr) => {
+      const cells = Array.from(tr.children);
+      return {
+        area: cells[0]?.textContent?.trim() || '',
+        freq: cells[1]?.textContent?.trim() || '',
+        checks: [2, 3, 4, 5, 6, 7, 8].map((i) => Boolean(cells[i]?.querySelector('input')?.checked)),
+        actionHtml: cells[9]?.innerHTML || '—',
+      };
+    });
+
+    const chunkSize = Math.max(1, Math.ceil(parsed.length / weekCount));
+    const dayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+    const frag = document.createDocumentFragment();
+
+    weeks.forEach((wk, idx) => {
+      const slice = parsed.slice(idx * chunkSize, (idx + 1) * chunkSize);
+      if (!slice.length) return;
+
+      const headerTr = document.createElement('tr');
+      headerTr.className = 'bg-stone-900 text-white text-xs';
+      headerTr.innerHTML = `<td colspan="10" class="px-3 py-2 font-extrabold tracking-wide">Week ${wk.weekNum} • ${escPdf(wk.rangeLabel)}</td>`;
+      frag.appendChild(headerTr);
+
+      slice.forEach((item) => {
+        const tr = document.createElement('tr');
+        tr.className = 'border-b border-stone-200 hover:bg-stone-50';
+        const dayCells = wk.days
+          .map((d, dIdx) => {
+            if (!d) {
+              return '<td class="p-2 text-center text-stone-300 bg-stone-50">—</td>';
+            }
+            const checked = item.checks[dIdx] ? 'checked' : '';
+            return `<td class="p-2 text-center" title="${escPdf(d.label)}"><input type="checkbox" data-week="${wk.weekNum}" data-day="${dayKeys[dIdx]}" data-date="${d.iso}" ${checked} class="rounded border-stone-300"></td>`;
+          })
+          .join('');
+
+        tr.innerHTML = `
+          <td class="p-2.5 font-semibold text-stone-900">${escPdf(item.area)}</td>
+          <td class="p-2.5 text-stone-600 text-xs">${escPdf(item.freq)}</td>
+          ${dayCells}
+          <td class="p-2.5 text-center text-stone-500">${item.actionHtml}</td>
+        `;
+        frag.appendChild(tr);
+      });
+    });
+
+    tbody.dataset.weeklyGrouped = '1';
+    tbody.innerHTML = '';
+    tbody.appendChild(frag);
+  }
+
   function openEhoExportPicker(defaultScope) {
     const existing = document.getElementById('ehoPdfPickerModal');
     if (existing) existing.remove();
@@ -586,4 +708,56 @@ return window[name].apply(window, safeArgs);      }
   window.exportEhoYearCSV = function exportEhoYearCSV() {
     openEhoExportPicker('year');
   };
+  function rowBelongsToCalendarMonth(row, taxYear, monthName) {
+    if (!row) return false;
+    if (taxYear && row.taxYear && row.taxYear !== taxYear) return false;
+    const cal = resolveCalendarMonth(taxYear, monthName);
+    const targetPrefix = `${cal.year}-${String(cal.monthIndex + 1).padStart(2, '0')}-`;
+    const ukSuffix = `/${String(cal.monthIndex + 1).padStart(2, '0')}/${cal.year}`;
+
+    const rawDate = String(row.date || row.weekCommencing || '').trim();
+    if (rawDate.startsWith(targetPrefix) || rawDate.endsWith(ukSuffix)) return true;
+
+    const rowMonth = String(row.month || '').toLowerCase();
+    return !rawDate && rowMonth === cal.monthName.toLowerCase();
+  }
+
+  ['renderEhoCleaningTable', 'renderEhoTempsTable', 'renderEhoDiaryTable'].forEach((fnName) => {
+    const orig = window[fnName];
+    if (typeof orig !== 'function') return;
+    window[fnName] = function wrappedEhoRender(...args) {
+      const store = getEhoStore();
+      const origTemps = store?.temps;
+      const origDiary = store?.diary;
+
+      if (store && fnName === 'renderEhoTempsTable' && Array.isArray(origTemps)) {
+        store.temps = origTemps.filter((r) => rowBelongsToCalendarMonth(r, store.currentTaxYear, store.currentMonth));
+      }
+      if (store && fnName === 'renderEhoDiaryTable' && Array.isArray(origDiary)) {
+        store.diary = origDiary.filter((r) => rowBelongsToCalendarMonth(r, store.currentTaxYear, store.currentMonth));
+      }
+
+      try {
+        return orig.apply(this, args);
+      } finally {
+        if (store && fnName === 'renderEhoTempsTable' && Array.isArray(origTemps)) store.temps = origTemps;
+        if (store && fnName === 'renderEhoDiaryTable' && Array.isArray(origDiary)) store.diary = origDiary;
+        if (fnName === 'renderEhoCleaningTable') {
+          const tb = document.getElementById('ehoCleaningTableBody');
+          if (tb) delete tb.dataset.weeklyGrouped;
+          enhanceEhoCleaningIntoWeeks();
+        }
+      }
+    };
+  });
+
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('#tab-eho button, #ehoMonthButtonsRow button')) {
+      setTimeout(() => {
+        const tb = document.getElementById('ehoCleaningTableBody');
+        if (tb) delete tb.dataset.weeklyGrouped;
+        enhanceEhoCleaningIntoWeeks();
+      }, 60);
+    }
+  });
 })();
