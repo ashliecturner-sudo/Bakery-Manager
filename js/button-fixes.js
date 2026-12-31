@@ -588,9 +588,8 @@ function renderCleaningPdfByWeeks(rows, years, months, scope) {
     table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
     th, td { border: 1px solid #d6d3d1; padding: 6px 8px; text-align: left; }
     th { background: #f5f5f4; font-weight: 700; }
-   @page { size: A4 portrait; margin: 10mm; }
-.page-break { page-break-before: always; break-before: page; }
-@media print { .no-print { display: none; } body { margin: 0; } }
+  .page-break { page-break-before: always; }
+    @media print { .no-print { display: none; } body { margin: 12mm; } }
   </style>
 </head>
 <body>
@@ -925,47 +924,28 @@ function renderCleaningPdfByWeeks(rows, years, months, scope) {
     return !rawDate;
   }
 
- ['renderEhoCleaningTable', 'renderEhoTempsTable', 'renderEhoDiaryTable'].forEach((fnName) => {
+ ['renderEhoCleaningTable', 'renderEhoTempsTable'].forEach((fnName) => {
     const orig = window[fnName];
     if (typeof orig !== 'function') return;
     window[fnName] = function wrappedEhoRender(...args) {
       const store = getEhoStore();
       const origTemps = store?.temps;
-      const origDiary = store?.diary;
-      const origDiaryWeeks = store?.diaryWeeks;
-
+      
       if (store && fnName === 'renderEhoTempsTable' && Array.isArray(origTemps)) {
         store.temps = origTemps.filter((r) => rowBelongsToCalendarMonth(r, store.currentTaxYear, store.currentMonth));
-      }
-      if (store && fnName === 'renderEhoDiaryTable') {
-        const filteredDiary = Array.isArray(origDiary)
-          ? origDiary.filter((r) => rowBelongsToCalendarMonth(r, store.currentTaxYear, store.currentMonth))
-          : [];
-        const filteredWeeks = Array.isArray(origDiaryWeeks)
-     ? origDiaryWeeks.filter((r) => {
-         if (!r) return false;
-         if (store.currentTaxYear && r.taxYear && r.taxYear !== store.currentTaxYear) return false;
-         const probe = Object.assign({}, r, { date: r.date || r.weekCommencing || '' });
-         return rowBelongsToCalendarMonth(probe, store.currentTaxYear, store.currentMonth);
-       })
-     : [];
-   store.diary = filteredDiary.length ? filteredDiary : filteredWeeks;
       }
 
       try {
         return orig.apply(this, args);
       } finally {
         if (store && fnName === 'renderEhoTempsTable' && Array.isArray(origTemps)) store.temps = origTemps;
-        if (store && fnName === 'renderEhoDiaryTable') {
-          if (Array.isArray(origDiary)) store.diary = origDiary;
-          if (Array.isArray(origDiaryWeeks)) store.diaryWeeks = origDiaryWeeks;
         }
         if (fnName === 'renderEhoCleaningTable') {
           const tb = document.getElementById('ehoCleaningTableBody');
           if (tb) delete tb.dataset.weeklyGrouped;
           enhanceEhoCleaningIntoWeeks();
         }
-      }
+    
     };
   });
 
