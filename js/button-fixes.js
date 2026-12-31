@@ -311,57 +311,109 @@ return window[name].apply(window, safeArgs);      }
     const existing = document.getElementById('ehoPdfPickerModal');
     if (existing) existing.remove();
 
+    const store = getEhoStore();
     const activeTab = detectActiveEhoTab();
+    const taxYears = Array.isArray(store?.taxYears) && store.taxYears.length
+      ? store.taxYears
+      : [store?.currentTaxYear || '2026/27', '2025/26'].filter((v, i, a) => v && a.indexOf(v) === i);
+    const months = ['April','May','June','July','August','September','October','November','December','January','February','March'];
+    const currentMonth = store?.currentMonth || 'December';
+    const currentYear = store?.currentTaxYear || taxYears[0] || '2026/27';
+
     const modal = document.createElement('div');
     modal.id = 'ehoPdfPickerModal';
-    modal.style.cssText =
-      'position:fixed;inset:0;z-index:9999;background:rgba(28,25,23,0.65);display:flex;align-items:center;justify-content:center;padding:16px;';
+    modal.className = 'fixed inset-0 z-50 bg-stone-900/65 backdrop-blur-sm flex items-center justify-center p-4';
 
     modal.innerHTML = `
-      <div style="background:#fff;color:#1c1917;max-width:440px;width:100%;border-radius:16px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,0.3);font-family:inherit;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-          <h3 style="margin:0;font-size:18px;font-weight:800;">Export EHO Pack (Single PDF)</h3>
-          <button type="button" id="ehoPdfCloseBtn" style="border:none;background:none;font-size:20px;cursor:pointer;">✕</button>
+      <div class="bg-white text-stone-800 max-w-md w-full rounded-2xl p-5 shadow-2xl border border-stone-200 space-y-4">
+        <div class="flex items-start justify-between border-b border-stone-200 pb-3">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 block">EHO Compliance Pack</span>
+            <h3 class="text-lg font-bold text-stone-900">Export EHO Logs (PDF)</h3>
+          </div>
+          <button type="button" id="ehoPdfCloseBtn" class="text-stone-400 hover:text-stone-700 text-lg font-bold leading-none">✕</button>
         </div>
-        <p style="margin:0 0 14px;font-size:13px;color:#57534e;">
-          Active tab detected: <strong>${escPdf(activeTab)}</strong>. Tick everything you want combined into one PDF.
-        </p>
-        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;font-size:14px;">
-          <label><input type="checkbox" name="ehoPdfSec" value="diary" ${activeTab === 'diary' ? 'checked' : ''}> SFBB Weekly Diary</label>
-          <label><input type="checkbox" name="ehoPdfSec" value="temps" ${activeTab === 'temps' ? 'checked' : ''}> Fridge &amp; Freezer Temps</label>
-          <label><input type="checkbox" name="ehoPdfSec" value="cleaning" ${activeTab === 'cleaning' ? 'checked' : ''}> Cleaning Logs</label>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+          <div>
+            <label for="ehoPdfScopeSelect" class="block font-bold text-stone-700 mb-1">Period</label>
+            <select id="ehoPdfScopeSelect" class="w-full rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-2 font-semibold text-stone-800">
+              <option value="month" ${defaultScope !== 'year' ? 'selected' : ''}>Single Month</option>
+              <option value="year" ${defaultScope === 'year' ? 'selected' : ''}>Full Tax Year</option>
+            </select>
+          </div>
+          <div>
+            <label for="ehoPdfYearSelect" class="block font-bold text-stone-700 mb-1">Tax Year</label>
+            <select id="ehoPdfYearSelect" class="w-full rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-2 font-semibold text-stone-800">
+              ${taxYears.map((y) => `<option value="${escPdf(y)}" ${y === currentYear ? 'selected' : ''}>${escPdf(y)}</option>`).join('')}
+            </select>
+          </div>
+          <div id="ehoPdfMonthWrap">
+            <label for="ehoPdfMonthSelect" class="block font-bold text-stone-700 mb-1">Month</label>
+            <select id="ehoPdfMonthSelect" class="w-full rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-2 font-semibold text-stone-800">
+              ${months.map((m) => `<option value="${m}" ${m.toLowerCase() === String(currentMonth).toLowerCase() ? 'selected' : ''}>${m}</option>`).join('')}
+            </select>
+          </div>
         </div>
-        <div style="margin-bottom:16px;font-size:13px;">
-          <label style="margin-right:14px;"><input type="radio" name="ehoPdfScope" value="month" ${defaultScope === 'month' ? 'checked' : ''}> Current Month</label>
-          <label><input type="radio" name="ehoPdfScope" value="year" ${defaultScope === 'year' ? 'checked' : ''}> Full Tax Year</label>
+
+        <div class="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-2 text-xs">
+          <div class="font-bold uppercase tracking-wider text-stone-500 text-[10px]">Include in Single PDF (Active: ${escPdf(activeTab)})</div>
+          <label class="flex items-center gap-2 font-semibold text-stone-800 cursor-pointer">
+            <input type="checkbox" name="ehoPdfSec" value="diary" class="rounded border-stone-300" ${activeTab === 'diary' ? 'checked' : ''}>
+            <span>SFBB Weekly Diary</span>
+          </label>
+          <label class="flex items-center gap-2 font-semibold text-stone-800 cursor-pointer">
+            <input type="checkbox" name="ehoPdfSec" value="temps" class="rounded border-stone-300" ${activeTab === 'temps' ? 'checked' : ''}>
+            <span>Fridge &amp; Freezer Temps</span>
+          </label>
+          <label class="flex items-center gap-2 font-semibold text-stone-800 cursor-pointer">
+            <input type="checkbox" name="ehoPdfSec" value="cleaning" class="rounded border-stone-300" ${activeTab === 'cleaning' ? 'checked' : ''}>
+            <span>Cleaning Logs</span>
+          </label>
         </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;">
-          <button type="button" id="ehoPdfCancelBtn" style="padding:8px 14px;border-radius:8px;border:1px solid #d6d3d1;background:#fff;cursor:pointer;">Cancel</button>
-          <button type="button" id="ehoPdfGenerateBtn" style="padding:8px 14px;border-radius:8px;border:none;background:#1c1917;color:#fff;font-weight:700;cursor:pointer;">Generate Combined PDF</button>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" id="ehoPdfCancelBtn" class="px-4 py-2 rounded-lg border border-stone-300 bg-white text-stone-700 text-xs font-bold hover:bg-stone-50">Cancel</button>
+          <button type="button" id="ehoPdfGenerateBtn" class="px-4 py-2 rounded-lg bg-stone-900 text-white text-xs font-bold hover:bg-stone-800">Generate PDF</button>
         </div>
       </div>`;
 
     document.body.appendChild(modal);
+
+    const scopeSelect = modal.querySelector('#ehoPdfScopeSelect');
+    const monthWrap = modal.querySelector('#ehoPdfMonthWrap');
+    const syncMonthVisibility = () => {
+      monthWrap.style.opacity = scopeSelect.value === 'year' ? '0.45' : '1';
+      modal.querySelector('#ehoPdfMonthSelect').disabled = scopeSelect.value === 'year';
+    };
+    scopeSelect.onchange = syncMonthVisibility;
+    syncMonthVisibility();
 
     const close = () => modal.remove();
     modal.querySelector('#ehoPdfCloseBtn').onclick = close;
     modal.querySelector('#ehoPdfCancelBtn').onclick = close;
     modal.querySelector('#ehoPdfGenerateBtn').onclick = () => {
       const chosen = Array.from(modal.querySelectorAll('input[name="ehoPdfSec"]:checked')).map((el) => el.value);
-      const scope = modal.querySelector('input[name="ehoPdfScope"]:checked')?.value || defaultScope;
       if (!chosen.length) {
         alert('Tick at least one EHO section to include in the PDF.');
         return;
+      }
+      const scope = scopeSelect.value;
+      if (store) {
+        store.currentTaxYear = modal.querySelector('#ehoPdfYearSelect').value;
+        if (scope === 'month') {
+          store.currentMonth = modal.querySelector('#ehoPdfMonthSelect').value;
+        }
       }
       close();
       openCombinedEhoPdf(chosen, scope);
     };
   }
 
-  window.exportEhoMonthCSV = function exportEhoMonthCSV() {
+  window.exportEhoLogsPDF = function exportEhoLogsPDF() {
     openEhoExportPicker('month');
   };
-
+  window.exportEhoMonthCSV = window.exportEhoLogsPDF;
   window.exportEhoYearCSV = function exportEhoYearCSV() {
     openEhoExportPicker('year');
   };
