@@ -300,6 +300,228 @@ function renderCleaningPdfByWeeks(rows, years, months, scope) {
 
     return `<h2>Kitchen Cleaning Schedule &amp; Logs</h2>${content}`;
   }
+
+  function normalizeDiaryEntryMap(store) {
+    const raw = [];
+    if (Array.isArray(store?.diary)) raw.push(...store.diary);
+    else if (store?.diary && typeof store.diary === 'object') raw.push(...Object.values(store.diary).flat());
+    if (Array.isArray(store?.diaryWeeks)) raw.push(...store.diaryWeeks);
+    else if (store?.diaryWeeks && typeof store.diaryWeeks === 'object') raw.push(...Object.values(store.diaryWeeks).flat());
+
+    const byDate = new Map();
+    raw.forEach((item) => {
+      if (!item || typeof item !== 'object') return;
+      const daysObj = item.days && typeof item.days === 'object' ? item.days : null;
+      if (daysObj) {
+        Object.entries(daysObj).forEach(([dayName, entry]) => {
+          const d = entry && typeof entry === 'object' ? entry : {};
+          const key = d.date || d.iso || item.weekCommencing || item.date;
+          if (key) byDate.set(String(key), { ...d, _dayName: dayName });
+        });
+      }
+      const key = item.date || item.weekCommencing;
+      if (key && !byDate.has(String(key))) byDate.set(String(key), item);
+    });
+    return byDate;
+  }
+
+  function renderDiaryDayBox(dayInfo, savedEntry, isLeft) {
+    const active = Boolean(dayInfo);
+    const label = active ? `${dayInfo.dayName} (${dayInfo.label})` : `${isLeft ? 'Out of month' : 'Out of month'} —`;
+    const notes = active ? escPdf(savedEntry?.notes || '') : '';
+    const openingChecked = active && (savedEntry?.opening === true || savedEntry?.opening === 'Yes') ? 'checked' : '';
+    const closingChecked = active && (savedEntry?.closing === true || savedEntry?.closing === 'Yes') ? 'checked' : '';
+    const nameVal = active ? escPdf(savedEntry?.name || '') : '';
+    const signedVal = active ? escPdf(savedEntry?.signed || '') : '';
+
+    return `
+      <div style="border:1.5px solid ${active ? '#0f766e' : '#d6d3d1'};border-radius:4px;margin-bottom:7px;background:${active ? '#fff' : '#f5f5f4'};opacity:${active ? '1' : '0.6'};break-inside:avoid;">
+        <div style="padding:4px 8px;font-weight:700;font-size:11px;border-bottom:1px solid #e7e5e4;color:${active ? '#0f766e' : '#78716c'};">
+          ${escPdf(label)}
+        </div>
+        <div style="padding:5px 8px;font-size:10px;color:#57534e;">
+          Any problems or changes - what did you do?
+          <textarea ${active ? '' : 'disabled'} rows="2" style="width:100%;margin-top:3px;border:1px solid #d6d3d1;border-radius:3px;padding:3px 5px;font-size:10.5px;font-family:inherit;resize:vertical;">${notes}</textarea>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #d6d3d1;font-size:10px;">
+          <label style="padding:4px 8px;border-right:1px solid #d6d3d1;display:flex;align-items:center;gap:5px;">
+            <input type="checkbox" ${active ? '' : 'disabled'} ${openingChecked}> Opening checks
+          </label>
+          <label style="padding:4px 8px;display:flex;align-items:center;gap:5px;">
+            <input type="checkbox" ${active ? '' : 'disabled'} ${closingChecked}> Closing checks
+          </label>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #d6d3d1;font-size:10px;">
+          <div style="padding:3px 8px;border-right:1px solid #d6d3d1;display:flex;align-items:center;gap:4px;">
+            <strong>Name:</strong> <input type="text" ${active ? '' : 'disabled'} value="${nameVal}" style="width:100%;border:0;border-bottom:1px dashed #a8a29e;font-size:10px;background:transparent;">
+          </div>
+          <div style="padding:3px 8px;display:flex;align-items:center;gap:4px;">
+            <strong>Signed:</strong> <input type="text" ${active ? '' : 'disabled'} value="${signedVal}" style="width:100%;border:0;border-bottom:1px dashed #a8a29e;font-size:10px;background:transparent;">
+          </div>
+        </div>
+        <div style="padding:3px 8px;border-top:1px solid #e7e5e4;background:#fafaf9;font-size:9px;color:#57534e;">
+          Our safe methods were followed and effectively supervised today.
+        </div>
+      </div>`;
+  }
+
+  function renderFourWeeklyReviewSheet(cycleNum, rangeLabel) {
+    const checklist = [
+      'Have you reviewed your safe methods?',
+      'Has allergen information been updated to reflect any menu or ingredient changes?',
+      'Have you changed any equipment or processes which change your safe methods?',
+      'Have any new suppliers been recorded with contact information?',
+      'Does the cleaning schedule require updating?',
+      'Have new staff (if applicable) been trained in all safe methods?',
+      'Do any existing staff require safe method refresher training?',
+      'Are any extra opening or closing checks required?',
+      'If any food complaints have been received, have they been investigated and safe methods reviewed?',
+      'Have probes been calibrated in the last 4 weeks and results recorded?',
+      'Have extra checks been completed and recorded weekly?',
+      'Are prove it checks being completed regularly and recorded?',
+    ];
+
+    return `
+      <div class="page-break" style="border:2px solid #b91c1c;border-radius:4px;padding:12px;margin-top:10px;background:#fff;">
+        <div style="background:#fee2e2;color:#991b1b;font-weight:800;font-size:13px;padding:6px 10px;margin:-12px -12px 10px;border-bottom:1.5px solid #b91c1c;">
+          4-WEEKLY REVIEW • CYCLE ${cycleNum} (${escPdf(rangeLabel)})
+        </div>
+        <p style="font-size:10.5px;color:#44403c;margin:0 0 8px;">
+          Take some time to walk around the kitchen and observe whether safe methods are being followed. Complete even if no problems were found.
+        </p>
+        <div style="font-size:11px;margin-bottom:8px;">
+          <strong>Did you observe any problems or did the same issue occur three times or more?</strong>
+          <label style="margin-left:10px;"><input type="checkbox"> Yes</label>
+          <label style="margin-left:10px;"><input type="checkbox"> No</label>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+          <div>
+            <div style="font-size:10px;font-weight:700;margin-bottom:3px;">DETAILS</div>
+            <textarea rows="3" style="width:100%;border:1px solid #d6d3d1;border-radius:3px;padding:4px;font-size:10.5px;"></textarea>
+          </div>
+          <div>
+            <div style="font-size:10px;font-weight:700;margin-bottom:3px;">WHAT DID YOU DO ABOUT IT?</div>
+            <textarea rows="3" style="width:100%;border:1px solid #d6d3d1;border-radius:3px;padding:4px;font-size:10.5px;"></textarea>
+          </div>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:10.5px;margin-bottom:10px;">
+          <thead><tr><th>SAFE METHOD CHECK LIST</th><th style="width:60px;text-align:center;">Yes</th><th style="width:60px;text-align:center;">No</th></tr></thead>
+          <tbody>
+            ${checklist.map((q) => `
+              <tr>
+                <td>${escPdf(q)}</td>
+                <td style="text-align:center;"><input type="checkbox"></td>
+                <td style="text-align:center;"><input type="checkbox"></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <div style="font-size:10px;font-weight:700;margin-bottom:3px;">ADDITIONAL DETAILS</div>
+        <textarea rows="2" style="width:100%;border:1px solid #d6d3d1;border-radius:3px;padding:4px;font-size:10.5px;margin-bottom:8px;"></textarea>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:11px;">
+          <div><strong>NAME:</strong> <input type="text" style="width:75%;border:0;border-bottom:1px solid #78716c;"></div>
+          <div><strong>SIGNED:</strong> <input type="text" style="width:75%;border:0;border-bottom:1px solid #78716c;"></div>
+        </div>
+        <div style="margin-top:8px;font-size:9.5px;color:#57534e;border-top:1px solid #d6d3d1;padding-top:4px;">
+          Food Standards Agency | food.gov.uk/sfbb
+        </div>
+      </div>`;
+  }
+
+  function renderDiaryPdfByTemplate(store, years, months, scope) {
+    const targetYears = scope === 'year' ? years : [years[0]].filter(Boolean);
+    const targetMonths = scope === 'year' ? UK_TAX_MONTHS : (months.length ? months : [UK_TAX_MONTHS[8]]);
+    const entryMap = normalizeDiaryEntryMap(store);
+    const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const htmlBlocks = [];
+
+    targetYears.forEach((yr) => {
+      const taxStartMatch = String(yr || '').match(/^(\d{4})\s*\/\s*(\d{2,4})$/);
+      const taxStartYear = taxStartMatch ? Number(taxStartMatch[1]) : 2026;
+      const taxYearStartDate = new Date(taxStartYear, 3, 6); // 6 April UK tax year anchor
+      let rotaDayCount = 0;
+      let cycleNum = 1;
+      let cycleStartLabel = '';
+
+      targetMonths.forEach((mo) => {
+        const { cal, weeks } = buildMonthWeeks(yr, mo);
+        htmlBlocks.push(`<h2>SFBB Weekly Diary — ${escPdf(mo)} • ${escPdf(yr)}</h2>`);
+
+        weeks.forEach((wk, wkIdx) => {
+          const weekDays = dayNames.map((dn, idx) => {
+            const d = wk.days[idx];
+            if (!d) return null;
+            return { ...d, dayName: dn };
+          });
+
+          const firstActive = weekDays.find(Boolean);
+          const lastActive = [...weekDays].reverse().find(Boolean);
+          if (!cycleStartLabel && firstActive) cycleStartLabel = firstActive.label;
+
+          const leftHtml = [0, 1, 2, 3].map((i) => {
+            const info = weekDays[i];
+            const saved = info ? (entryMap.get(info.iso) || entryMap.get(info.label)) : null;
+            return renderDiaryDayBox(info, saved, true);
+          }).join('');
+
+          const rightDaysHtml = [4, 5, 6].map((i) => {
+            const info = weekDays[i];
+            const saved = info ? (entryMap.get(info.iso) || entryMap.get(info.label)) : null;
+            return renderDiaryDayBox(info, saved, false);
+          }).join('');
+
+          const extraChecksHtml = `
+            <div style="border:1.5px solid #be123c;border-radius:4px;overflow:hidden;break-inside:avoid;">
+              <div style="background:#ffe4e6;color:#9f1239;font-weight:800;font-size:11px;padding:4px 8px;">EXTRA CHECKS</div>
+              <div style="padding:5px 8px;font-size:10px;">
+                We have performed the following extra checks this week:
+                <textarea rows="2" style="width:100%;margin-top:3px;border:1px solid #d6d3d1;border-radius:3px;padding:3px 5px;font-size:10.5px;"></textarea>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #d6d3d1;font-size:10px;">
+                <div style="padding:3px 8px;border-right:1px solid #d6d3d1;"><strong>Name:</strong> <input type="text" style="width:70%;border:0;border-bottom:1px dashed #a8a29e;font-size:10px;"></div>
+                <div style="padding:3px 8px;"><strong>Signed:</strong> <input type="text" style="width:70%;border:0;border-bottom:1px dashed #a8a29e;font-size:10px;"></div>
+              </div>
+              <div style="padding:3px 8px;border-top:1px solid #e7e5e4;background:#fafaf9;font-size:9px;color:#57534e;">
+                Our safe methods were followed and effectively supervised today.
+              </div>
+            </div>`;
+
+          htmlBlocks.push(`
+            <div class="${wkIdx > 0 ? 'page-break' : ''}" style="margin-bottom:12px;">
+              <div style="font-weight:700;font-size:11.5px;margin-bottom:6px;">
+                Week commencing: <input type="text" value="${escPdf(wk.rangeLabel)}" style="width:210px;border:0;border-bottom:1px solid #78716c;font-weight:700;">
+                <span style="float:right;color:#57534e;font-size:10px;">${escPdf(mo)} • ${escPdf(yr)} (Tax wk ${Math.min(52, Math.max(1, Math.floor((new Date(cal.year, cal.monthIndex, firstActive?.day || 1) - taxYearStartDate) / (7 * 86400000)) + 1))})</span>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;">
+                <div>${leftHtml}</div>
+                <div>${rightDaysHtml}${extraChecksHtml}</div>
+              </div>
+            </div>`);
+
+          const activeCountInWeek = weekDays.filter(Boolean).length;
+          rotaDayCount += activeCountInWeek;
+
+          if (rotaDayCount >= 28) {
+            htmlBlocks.push(renderFourWeeklyReviewSheet(cycleNum, `${cycleStartLabel} – ${lastActive?.label || wk.rangeLabel}`));
+            rotaDayCount -= 28;
+            cycleNum += 1;
+            cycleStartLabel = '';
+          }
+        });
+
+        // Show 4-Weekly Review at month end if a partial 28-day cycle finished inside this month
+        if (scope !== 'year' && rotaDayCount > 0) {
+          htmlBlocks.push(renderFourWeeklyReviewSheet(cycleNum, `${cycleStartLabel || mo} (${rotaDayCount}-day partial cycle)`));
+          rotaDayCount = 0;
+          cycleNum += 1;
+          cycleStartLabel = '';
+        }
+      });
+    });
+
+    return htmlBlocks.join('');
+  }
+  
   function openCombinedEhoPdf(selectedSections, scope, selectedYears, selectedMonths) {
     const store = getEhoStore();
     const years = Array.isArray(selectedYears) && selectedYears.length
