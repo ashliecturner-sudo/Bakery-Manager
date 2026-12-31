@@ -134,4 +134,89 @@ return window[name].apply(window, safeArgs);      }
       alert('Export menu is not connected yet.');
     }
   };
+  function downloadCsvFile(filename, headers, rows) {
+    const escapeCell = (val) => {
+      const str = String(val ?? '');
+      return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    };
+    const csv = [
+      headers.map(escapeCell).join(','),
+      ...rows.map((r) => r.map(escapeCell).join(',')),
+    ].join('\r\n');
+
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function buildEhoTempRows(filterFn) {
+    const store = typeof ehoData !== 'undefined' && ehoData ? ehoData : window.ehoData;
+    const temps = Array.isArray(store?.temps) ? store.temps : [];
+    return temps
+      .filter((r) => r && filterFn(r, store))
+      .map((r) => [
+        r.taxYear || '',
+        r.month || '',
+        r.date || '',
+        r.fridgeAM ?? '',
+        r.fridgePM ?? '',
+        r.freezerAM ?? '',
+        r.freezerPM ?? '',
+        r.checkedBy || '',
+      ]);
+  }
+
+  window.exportEhoMonthCSV = function exportEhoMonthCSV() {
+    const store = typeof ehoData !== 'undefined' && ehoData ? ehoData : window.ehoData;
+    if (!store) return;
+
+    const taxYear = store.currentTaxYear || '';
+    const month = String(store.currentMonth || '');
+    const rows = buildEhoTempRows(
+      (r) =>
+        r.taxYear === taxYear &&
+        String(r.month || '').toLowerCase() === month.toLowerCase()
+    );
+
+    const headers = [
+      'Tax Year',
+      'Month',
+      'Date',
+      'Fridge AM (°C)',
+      'Fridge PM (°C)',
+      'Freezer AM (°C)',
+      'Freezer PM (°C)',
+      'Checked By',
+    ];
+    const safeYear = taxYear.replace(/[^a-z0-9_-]/gi, '-') || 'year';
+    const safeMonth = month.replace(/[^a-z0-9_-]/gi, '-') || 'month';
+    downloadCsvFile(`eho-temps-${safeYear}-${safeMonth}.csv`, headers, rows);
+  };
+
+  window.exportEhoYearCSV = function exportEhoYearCSV() {
+    const store = typeof ehoData !== 'undefined' && ehoData ? ehoData : window.ehoData;
+    if (!store) return;
+
+    const taxYear = store.currentTaxYear || '';
+    const rows = buildEhoTempRows((r) => r.taxYear === taxYear);
+
+    const headers = [
+      'Tax Year',
+      'Month',
+      'Date',
+      'Fridge AM (°C)',
+      'Fridge PM (°C)',
+      'Freezer AM (°C)',
+      'Freezer PM (°C)',
+      'Checked By',
+    ];
+    const safeYear = taxYear.replace(/[^a-z0-9_-]/gi, '-') || 'year';
+    downloadCsvFile(`eho-temps-${safeYear}-full-year.csv`, headers, rows);
+  };
 })();
