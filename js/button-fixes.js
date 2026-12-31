@@ -385,28 +385,46 @@ function renderCleaningPdfByWeeks(rows, years, months, scope) {
       }
 
       if (sectionKey === 'diary') {
-        const rawDiary = store?.diary;
-        const rows = (Array.isArray(rawDiary) ? rawDiary : Object.values(rawDiary || {}).flat()).filter(matchesSelection);
-        const body = rows.length
-          ? rows
-              .map(
-                (r) => `<tr>
-                  <td>${escPdf(r.taxYear || '')}</td>
-                  <td>${escPdf(r.month || '')}</td>
-                  <td>${escPdf(r.weekCommencing || r.date || '')}</td>
-                  <td>${escPdf(r.checkedBy || 'AT')}</td>
-                  <td>${escPdf(r.notes || 'Safe methods checked - no issues observed.')}</td>
-                </tr>`
-              )
-              .join('')
-          : '<tr><td colspan="5">No SFBB diary entries for this selection.</td></tr>';
+          const diaryItems = Array.isArray(store?.diary)
+            ? store.diary
+            : Object.values(store?.diary || {}).flat();
+          const weekItems = Array.isArray(store?.diaryWeeks)
+            ? store.diaryWeeks
+            : Object.values(store?.diaryWeeks || {}).flat();
 
-        return `<h2>SFBB Weekly Diary &amp; 4-Weekly Review</h2>
-          <table>
-            <thead><tr><th>Tax Year</th><th>Month</th><th>Week Commencing</th><th>Checked By</th><th>Notes</th></tr></thead>
-            <tbody>${body}</tbody>
-          </table>`;
-      }
+          const seen = new Set();
+          const combined = [...diaryItems, ...weekItems].filter((r) => {
+            if (!r) return false;
+            const key = r.id || `${r.taxYear || ''}|${r.month || ''}|${r.weekCommencing || r.date || ''}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return matchesSelection(r);
+          });
+
+          const rows = combined.sort((a, b) =>
+            String(a.weekCommencing || a.date || '').localeCompare(String(b.weekCommencing || b.date || ''))
+          );
+
+          const body = rows.length
+            ? rows
+                .map(
+                  (r) => `<tr style="break-inside: avoid;">
+                    <td>${escPdf(r.taxYear || '')}</td>
+                    <td>${escPdf(r.month || '')}</td>
+                    <td>${escPdf(r.weekCommencing || r.date || '')}</td>
+                    <td>${escPdf(r.checkedBy || 'AT')}</td>
+                    <td>${escPdf(r.notes || 'Safe methods checked - no issues observed.')}</td>
+                  </tr>`
+                )
+                .join('')
+            : '<tr><td colspan="5">No SFBB diary entries for this selection.</td></tr>';
+
+          return `<h2>SFBB Weekly Diary &amp; 4-Weekly Review</h2>
+            <table>
+              <thead><tr><th>Tax Year</th><th>Month</th><th>Week Commencing</th><th>Checked By</th><th>Notes</th></tr></thead>
+              <tbody>${body}</tbody>
+            </table>`;
+        }
 
       return renderSectionHtml(sectionKey, scope, { ...store, currentTaxYear: taxYear, currentMonth: month });
     };
