@@ -787,9 +787,14 @@ function renderCleaningPdfByWeeks(rows, years, months, scope) {
           ? origDiary.filter((r) => rowBelongsToCalendarMonth(r, store.currentTaxYear, store.currentMonth))
           : [];
         const filteredWeeks = Array.isArray(origDiaryWeeks)
-          ? origDiaryWeeks.filter((r) => rowBelongsToCalendarMonth(r, store.currentTaxYear, store.currentMonth))
-          : [];
-        store.diary = filteredDiary.length ? filteredDiary : filteredWeeks;
+     ? origDiaryWeeks.filter((r) => {
+         if (!r) return false;
+         if (store.currentTaxYear && r.taxYear && r.taxYear !== store.currentTaxYear) return false;
+         const probe = Object.assign({}, r, { date: r.date || r.weekCommencing || '' });
+         return rowBelongsToCalendarMonth(probe, store.currentTaxYear, store.currentMonth);
+       })
+     : [];
+   store.diary = filteredDiary.length ? filteredDiary : filteredWeeks;
       }
 
       try {
