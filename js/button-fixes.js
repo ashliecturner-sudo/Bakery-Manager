@@ -401,29 +401,61 @@ function renderCleaningPdfByWeeks(rows, years, months, scope) {
             return matchesSelection(r);
           });
 
-          const rows = combined.sort((a, b) =>
-            String(a.weekCommencing || a.date || '').localeCompare(String(b.weekCommencing || b.date || ''))
+          const parseUkDate = (s) => {
+            const str = String(s || '').trim();
+            const m = str.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+            if (m) return new Date(`${m[3]}-${m[2]}-${m[1]}T00:00:00`).getTime() || 0;
+            const t = Date.parse(str);
+            return Number.isNaN(t) ? 0 : t;
+          };
+
+          const rows = combined.sort(
+            (a, b) => parseUkDate(a.weekCommencing || a.date) - parseUkDate(b.weekCommencing || b.date)
           );
 
-          const body = rows.length
-            ? rows
-                .map(
-                  (r) => `<tr style="break-inside: avoid;">
-                    <td>${escPdf(r.taxYear || '')}</td>
-                    <td>${escPdf(r.month || '')}</td>
-                    <td>${escPdf(r.weekCommencing || r.date || '')}</td>
-                    <td>${escPdf(r.checkedBy || 'AT')}</td>
-                    <td>${escPdf(r.notes || 'Safe methods checked - no issues observed.')}</td>
-                  </tr>`
-                )
-                .join('')
-            : '<tr><td colspan="5">No SFBB diary entries for this selection.</td></tr>';
+          if (!rows.length) {
+            return `<h2>SFBB Weekly Diary &amp; 4-Weekly Review</h2>
+              <p>No SFBB diary entries for this selection.</p>`;
+          }
 
-          return `<h2>SFBB Weekly Diary &amp; 4-Weekly Review</h2>
-            <table>
-              <thead><tr><th>Tax Year</th><th>Month</th><th>Week Commencing</th><th>Checked By</th><th>Notes</th></tr></thead>
-              <tbody>${body}</tbody>
-            </table>`;
+          return rows
+            .map((r, idx) => {
+              const daysObj = r.days && typeof r.days === 'object' ? r.days : {};
+              const dayKeys = Object.keys(daysObj);
+              const daysRows = dayKeys.length
+                ? dayKeys
+                    .map((dk) => {
+                      const d = daysObj[dk] && typeof daysObj[dk] === 'object' ? daysObj[dk] : { notes: daysObj[dk] };
+                      const checksText = Object.entries(d)
+                        .map(([k, v]) => `<strong>${escPdf(k)}:</strong> ${escPdf(v === true ? 'Yes' : v === false ? 'No' : v || '')}`)
+                        .join(' &nbsp;|&nbsp; ');
+                      return `<tr style="break-inside: avoid;">
+                        <td style="width:14%;font-weight:bold;">${escPdf(dk)}</td>
+                        <td>${checksText || '&nbsp;'}</td>
+                      </tr>`;
+                    })
+                    .join('')
+                : `<tr><td colspan="2">${escPdf(r.notes || 'Safe methods checked — no issues observed.')}</td></tr>`;
+
+              const pageBreakClass = idx > 0 ? 'page-break' : '';
+              return `<div class="sfbb-sheet ${pageBreakClass}" style="break-inside: avoid;">
+                <h2>SFBB Weekly Diary — ${escPdf(r.month || '')} ${escPdf(r.taxYear || '')}</h2>
+                <p><strong>Week Commencing:</strong> ${escPdf(r.weekCommencing || r.date || '')}</p>
+                <table>
+                  <thead>
+                    <tr><th>Day</th><th>Checks / Notes</th></tr>
+                  </thead>
+                  <tbody>${daysRows}</tbody>
+                </table>
+                <div style="margin-top:12px;">
+                  <strong>Extra Checks / 4-Weekly Review:</strong><br/>
+                  <span><strong>Notes:</strong> ${escPdf(r.extraChecksNotes || r.notes || 'Safe methods checked — no issues observed.')}</span><br/>
+                  <span><strong>Checked By:</strong> ${escPdf(r.extraChecksName || r.checkedBy || 'AT')}</span> &nbsp;&nbsp;
+                  <span><strong>Signed:</strong> ${escPdf(r.extraChecksSigned || '')}</span>
+                </div>
+              </div>`;
+            })
+            .join('');
         }
 
       return renderSectionHtml(sectionKey, scope, { ...store, currentTaxYear: taxYear, currentMonth: month });
