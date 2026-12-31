@@ -770,26 +770,36 @@ function renderCleaningPdfByWeeks(rows, years, months, scope) {
     return !rawDate;
   }
 
-  ['renderEhoCleaningTable', 'renderEhoTempsTable', 'renderEhoDiaryTable'].forEach((fnName) => {
+ ['renderEhoCleaningTable', 'renderEhoTempsTable', 'renderEhoDiaryTable'].forEach((fnName) => {
     const orig = window[fnName];
     if (typeof orig !== 'function') return;
     window[fnName] = function wrappedEhoRender(...args) {
       const store = getEhoStore();
       const origTemps = store?.temps;
       const origDiary = store?.diary;
+      const origDiaryWeeks = store?.diaryWeeks;
 
       if (store && fnName === 'renderEhoTempsTable' && Array.isArray(origTemps)) {
         store.temps = origTemps.filter((r) => rowBelongsToCalendarMonth(r, store.currentTaxYear, store.currentMonth));
       }
-      if (store && fnName === 'renderEhoDiaryTable' && Array.isArray(origDiary)) {
-        store.diary = origDiary.filter((r) => rowBelongsToCalendarMonth(r, store.currentTaxYear, store.currentMonth));
+      if (store && fnName === 'renderEhoDiaryTable') {
+        const filteredDiary = Array.isArray(origDiary)
+          ? origDiary.filter((r) => rowBelongsToCalendarMonth(r, store.currentTaxYear, store.currentMonth))
+          : [];
+        const filteredWeeks = Array.isArray(origDiaryWeeks)
+          ? origDiaryWeeks.filter((r) => rowBelongsToCalendarMonth(r, store.currentTaxYear, store.currentMonth))
+          : [];
+        store.diary = filteredDiary.length ? filteredDiary : filteredWeeks;
       }
 
       try {
         return orig.apply(this, args);
       } finally {
         if (store && fnName === 'renderEhoTempsTable' && Array.isArray(origTemps)) store.temps = origTemps;
-        if (store && fnName === 'renderEhoDiaryTable' && Array.isArray(origDiary)) store.diary = origDiary;
+        if (store && fnName === 'renderEhoDiaryTable') {
+          if (Array.isArray(origDiary)) store.diary = origDiary;
+          if (Array.isArray(origDiaryWeeks)) store.diaryWeeks = origDiaryWeeks;
+        }
         if (fnName === 'renderEhoCleaningTable') {
           const tb = document.getElementById('ehoCleaningTableBody');
           if (tb) delete tb.dataset.weeklyGrouped;
