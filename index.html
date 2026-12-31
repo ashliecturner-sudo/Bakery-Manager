@@ -3671,6 +3671,10 @@ if (outSellBoth) outSellBoth.textContent = `Bake: £${grossSellBake.toFixed(2)} 
         return;
       }
 
+      filtered.sort((a, b) =>
+  String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' })
+);
+
       tbody.innerHTML = filtered.map(item => {
         const stock = Number(item.stock ?? 0);
         const thresh = Number(item.threshold ?? 0);
