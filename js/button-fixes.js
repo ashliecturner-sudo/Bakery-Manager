@@ -120,6 +120,7 @@ return window[name].apply(window, safeArgs);      }
       return;
     }
     const menu =
+      document.getElementById('customExportModal') ||
       document.getElementById('customExportMenu') ||
       document.getElementById('exportMenuModal') ||
       document.querySelector('[data-export-menu]');
