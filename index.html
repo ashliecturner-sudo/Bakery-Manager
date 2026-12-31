@@ -1251,12 +1251,9 @@
                 <span>📤</span> Upload SFBB / Sheet / CSV
               </label>
               <input type="file" id="ehoUploadInput" accept=".csv,.tsv,.txt,.xlsx,.xls" class="hidden" onchange="handleEhoFileUpload(event)">
-              <button type="button" onclick="exportEhoMonthCSV()" class="bg-stone-800 hover:bg-stone-700 text-white text-xs px-3.5 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
-                <span>📥</span> Export Month
-              </button>
-              <button type="button" onclick="exportEhoYearCSV()" class="bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs px-3.5 py-2 rounded-lg font-bold transition flex items-center gap-1.5">
-                <span>📊</span> Export Year
-              </button>
+              <button type="button" onclick="exportEhoLogsPDF()" class="bg-stone-800 hover:bg-stone-700 text-white text-xs px-3.5 py-2 rounded-lg font-bold inline-flex items-center gap-1.5">
+  <span>📄</span><span>Export EHO Logs</span>
+</button>
             </div>
           </div>
 
