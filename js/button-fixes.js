@@ -758,14 +758,16 @@ function renderCleaningPdfByWeeks(rows, years, months, scope) {
     if (!row) return false;
     if (taxYear && row.taxYear && row.taxYear !== taxYear) return false;
     const cal = resolveCalendarMonth(taxYear, monthName);
-    const targetPrefix = `${cal.year}-${String(cal.monthIndex + 1).padStart(2, '0')}-`;
-    const ukSuffix = `/${String(cal.monthIndex + 1).padStart(2, '0')}/${cal.year}`;
+    const mm = String(cal.monthIndex + 1).padStart(2, '0');
+    const targetPrefix = `${cal.year}-${mm}-`;
+    const ukSuffix = `/${mm}/${cal.year}`;
 
     const rawDate = String(row.date || row.weekCommencing || '').trim();
     if (rawDate.startsWith(targetPrefix) || rawDate.endsWith(ukSuffix)) return true;
 
     const rowMonth = String(row.month || '').toLowerCase();
-    return !rawDate && rowMonth === cal.monthName.toLowerCase();
+    if (rowMonth) return rowMonth === cal.monthName.toLowerCase();
+    return !rawDate;
   }
 
   ['renderEhoCleaningTable', 'renderEhoTempsTable', 'renderEhoDiaryTable'].forEach((fnName) => {
