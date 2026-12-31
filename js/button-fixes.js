@@ -260,14 +260,113 @@ return window[name].apply(window, safeArgs);      }
     return `<h2>EHO Compliance Summary</h2>${table ? table.outerHTML : '<p>No summary table available on this tab.</p>'}`;
   }
 
-  function openCombinedEhoPdf(selectedSections, scope) {
+  function openCombinedEhoPdf(selectedSections, scope, selectedYears, selectedMonths) {
     const store = getEhoStore();
-    const taxYear = store?.currentTaxYear || 'Current Year';
-    const month = store?.currentMonth || 'Current Month';
-    const periodLabel = scope === 'year' ? `Tax Year ${taxYear} (Full Year)` : `${month} • ${taxYear}`;
+    const years = Array.isArray(selectedYears) && selectedYears.length
+      ? selectedYears
+      : [store?.currentTaxYear || '2026/27'];
+    const months = Array.isArray(selectedMonths) && selectedMonths.length
+      ? selectedMonths
+      : [store?.currentMonth || 'December'];
+
+    const periodLabel =
+      scope === 'year'
+        ? `Tax Year(s): ${years.join(', ')} (Full Year)`
+        : `${months.join(', ')} • Tax Year(s): ${years.join(', ')}`;
+
+    const matchesSelection = (r) => {
+      if (!r) return false;
+      const yearOk = !r.taxYear || years.includes(r.taxYear);
+      if (!yearOk) return false;
+      if (scope === 'year') return true;
+      const rowMonth = String(r.month || '').toLowerCase();
+      return !rowMonth || months.some((m) => m.toLowerCase() === rowMonth);
+    };
+
+    const renderSectionFiltered = (sectionKey) => {
+      const taxYear = years[0] || store?.currentTaxYear || '';
+      const month = months[0] || store?.currentMonth || '';
+
+      if (sectionKey === 'temps') {
+        const rows = (Array.isArray(store?.temps) ? store.temps : []).filter(matchesSelection);
+        const body = rows.length
+          ? rows
+              .map(
+                (r) => `<tr>
+                  <td>${escPdf(r.date)}</td>
+                  <td>${escPdf(r.taxYear || '')}</td>
+                  <td>${escPdf(r.month || '')}</td>
+                  <td>${escPdf(r.fridgeAM ?? '')}</td>
+                  <td>${escPdf(r.fridgePM ?? '')}</td>
+                  <td>${escPdf(r.freezerAM ?? '')}</td>
+                  <td>${escPdf(r.freezerPM ?? '')}</td>
+                  <td>${escPdf(r.checkedBy || '')}</td>
+                </tr>`
+              )
+              .join('')
+          : '<tr><td colspan="8">No temperature logs for this selection.</td></tr>';
+
+        return `<h2>Fridge &amp; Freezer Temperature Logs</h2>
+          <table>
+            <thead><tr><th>Date</th><th>Tax Year</th><th>Month</th><th>Fridge AM (°C)</th><th>Fridge PM (°C)</th><th>Freezer AM (°C)</th><th>Freezer PM (°C)</th><th>Checked By</th></tr></thead>
+            <tbody>${body}</tbody>
+          </table>`;
+      }
+
+      if (sectionKey === 'cleaning') {
+        const rows = (Array.isArray(store?.cleaning) ? store.cleaning : []).filter(matchesSelection);
+        const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+        const body = rows.length
+          ? rows
+              .map(
+                (r) => `<tr>
+                  <td>${escPdf(r.taxYear || '')}</td>
+                  <td>${escPdf(r.month || '')}</td>
+                  <td>${escPdf(r.area || r.item || '')}</td>
+                  <td>${escPdf(r.frequency || '')}</td>
+                  ${days.map((d) => `<td>${r[d] ? '✓' : ''}</td>`).join('')}
+                  <td>${escPdf(r.checkedBy || '')}</td>
+                </tr>`
+              )
+              .join('')
+          : '<tr><td colspan="11">No cleaning logs for this selection.</td></tr>';
+
+        return `<h2>Kitchen Cleaning Schedule &amp; Logs</h2>
+          <table>
+            <thead><tr><th>Tax Year</th><th>Month</th><th>Area / Item</th><th>Frequency</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th><th>Checked By</th></tr></thead>
+            <tbody>${body}</tbody>
+          </table>`;
+      }
+
+      if (sectionKey === 'diary') {
+        const rawDiary = store?.diary;
+        const rows = (Array.isArray(rawDiary) ? rawDiary : Object.values(rawDiary || {}).flat()).filter(matchesSelection);
+        const body = rows.length
+          ? rows
+              .map(
+                (r) => `<tr>
+                  <td>${escPdf(r.taxYear || '')}</td>
+                  <td>${escPdf(r.month || '')}</td>
+                  <td>${escPdf(r.weekCommencing || r.date || '')}</td>
+                  <td>${escPdf(r.checkedBy || 'AT')}</td>
+                  <td>${escPdf(r.notes || 'Safe methods checked - no issues observed.')}</td>
+                </tr>`
+              )
+              .join('')
+          : '<tr><td colspan="5">No SFBB diary entries for this selection.</td></tr>';
+
+        return `<h2>SFBB Weekly Diary &amp; 4-Weekly Review</h2>
+          <table>
+            <thead><tr><th>Tax Year</th><th>Month</th><th>Week Commencing</th><th>Checked By</th><th>Notes</th></tr></thead>
+            <tbody>${body}</tbody>
+          </table>`;
+      }
+
+      return renderSectionHtml(sectionKey, scope, { ...store, currentTaxYear: taxYear, currentMonth: month });
+    };
 
     const sectionsHtml = selectedSections
-      .map((key, idx) => `<section class="${idx > 0 ? 'page-break' : ''}">${renderSectionHtml(key, scope, store)}</section>`)
+      .map((key, idx) => `<section class="${idx > 0 ? 'page-break' : ''}">${renderSectionFiltered(key)}</section>`)
       .join('');
 
     const win = window.open('', '_blank', 'width=960,height=720');
@@ -325,7 +424,7 @@ return window[name].apply(window, safeArgs);      }
     modal.className = 'fixed inset-0 z-50 bg-stone-900/65 backdrop-blur-sm flex items-center justify-center p-4';
 
     modal.innerHTML = `
-      <div class="bg-white text-stone-800 max-w-md w-full rounded-2xl p-5 shadow-2xl border border-stone-200 space-y-4">
+      <div class="bg-white text-stone-800 max-w-lg w-full rounded-2xl p-5 shadow-2xl border border-stone-200 space-y-4">
         <div class="flex items-start justify-between border-b border-stone-200 pb-3">
           <div>
             <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 block">EHO Compliance Pack</span>
@@ -338,21 +437,45 @@ return window[name].apply(window, safeArgs);      }
           <div>
             <label for="ehoPdfScopeSelect" class="block font-bold text-stone-700 mb-1">Period</label>
             <select id="ehoPdfScopeSelect" class="w-full rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-2 font-semibold text-stone-800">
-              <option value="month" ${defaultScope !== 'year' ? 'selected' : ''}>Single Month</option>
-              <option value="year" ${defaultScope === 'year' ? 'selected' : ''}>Full Tax Year</option>
+              <option value="month" ${defaultScope !== 'year' ? 'selected' : ''}>Selected Months</option>
+              <option value="year" ${defaultScope === 'year' ? 'selected' : ''}>Full Tax Year(s)</option>
             </select>
           </div>
-          <div>
-            <label for="ehoPdfYearSelect" class="block font-bold text-stone-700 mb-1">Tax Year</label>
-            <select id="ehoPdfYearSelect" class="w-full rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-2 font-semibold text-stone-800">
-              ${taxYears.map((y) => `<option value="${escPdf(y)}" ${y === currentYear ? 'selected' : ''}>${escPdf(y)}</option>`).join('')}
-            </select>
+
+          <div class="relative">
+            <span class="block font-bold text-stone-700 mb-1">Tax Years</span>
+            <button type="button" id="ehoYearMenuBtn" class="w-full rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-2 font-semibold text-stone-800 flex items-center justify-between">
+              <span id="ehoYearSummary" class="truncate">${escPdf(currentYear)}</span>
+              <span>▾</span>
+            </button>
+            <div id="ehoYearMenu" class="hidden absolute left-0 right-0 mt-1 bg-white border border-stone-300 rounded-xl shadow-xl p-2 z-20 max-h-48 overflow-y-auto space-y-1">
+              ${taxYears.map((y) => `
+                <label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-stone-100 cursor-pointer">
+                  <input type="checkbox" name="ehoPdfYear" value="${escPdf(y)}" ${y === currentYear ? 'checked' : ''}>
+                  <span>${escPdf(y)}</span>
+                </label>
+              `).join('')}
+            </div>
           </div>
-          <div id="ehoPdfMonthWrap">
-            <label for="ehoPdfMonthSelect" class="block font-bold text-stone-700 mb-1">Month</label>
-            <select id="ehoPdfMonthSelect" class="w-full rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-2 font-semibold text-stone-800">
-              ${months.map((m) => `<option value="${m}" ${m.toLowerCase() === String(currentMonth).toLowerCase() ? 'selected' : ''}>${m}</option>`).join('')}
-            </select>
+
+          <div id="ehoPdfMonthWrap" class="relative">
+            <span class="block font-bold text-stone-700 mb-1">Months</span>
+            <button type="button" id="ehoMonthMenuBtn" class="w-full rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-2 font-semibold text-stone-800 flex items-center justify-between">
+              <span id="ehoMonthSummary" class="truncate">${escPdf(currentMonth)}</span>
+              <span>▾</span>
+            </button>
+            <div id="ehoMonthMenu" class="hidden absolute left-0 right-0 mt-1 bg-white border border-stone-300 rounded-xl shadow-xl p-2 z-20 max-h-56 overflow-y-auto space-y-1">
+              <div class="flex items-center justify-between px-2 pb-1 mb-1 border-b border-stone-100 text-[11px]">
+                <button type="button" id="ehoMonthAllBtn" class="text-emerald-700 font-bold hover:underline">Select all</button>
+                <button type="button" id="ehoMonthClearBtn" class="text-stone-500 font-bold hover:underline">Clear</button>
+              </div>
+              ${months.map((m) => `
+                <label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-stone-100 cursor-pointer">
+                  <input type="checkbox" name="ehoPdfMonth" value="${m}" ${m.toLowerCase() === String(currentMonth).toLowerCase() ? 'checked' : ''}>
+                  <span>${m}</span>
+                </label>
+              `).join('')}
+            </div>
           </div>
         </div>
 
@@ -380,33 +503,79 @@ return window[name].apply(window, safeArgs);      }
 
     document.body.appendChild(modal);
 
+    const yearMenu = modal.querySelector('#ehoYearMenu');
+    const monthMenu = modal.querySelector('#ehoMonthMenu');
     const scopeSelect = modal.querySelector('#ehoPdfScopeSelect');
     const monthWrap = modal.querySelector('#ehoPdfMonthWrap');
-    const syncMonthVisibility = () => {
-      monthWrap.style.opacity = scopeSelect.value === 'year' ? '0.45' : '1';
-      modal.querySelector('#ehoPdfMonthSelect').disabled = scopeSelect.value === 'year';
+
+    const getCheckedYears = () => Array.from(modal.querySelectorAll('input[name="ehoPdfYear"]:checked')).map((el) => el.value);
+    const getCheckedMonths = () => Array.from(modal.querySelectorAll('input[name="ehoPdfMonth"]:checked')).map((el) => el.value);
+
+    const updateSummaries = () => {
+      const yrs = getCheckedYears();
+      const mos = getCheckedMonths();
+      modal.querySelector('#ehoYearSummary').textContent = yrs.length ? yrs.join(', ') : 'None';
+      modal.querySelector('#ehoMonthSummary').textContent = mos.length ? (mos.length > 2 ? `${mos.length} selected` : mos.join(', ')) : 'None';
     };
-    scopeSelect.onchange = syncMonthVisibility;
-    syncMonthVisibility();
+
+    const syncScope = () => {
+      const isYear = scopeSelect.value === 'year';
+      monthWrap.style.opacity = isYear ? '0.45' : '1';
+      modal.querySelector('#ehoMonthMenuBtn').disabled = isYear;
+      if (isYear) monthMenu.classList.add('hidden');
+    };
+
+    modal.querySelector('#ehoYearMenuBtn').onclick = () => {
+      monthMenu.classList.add('hidden');
+      yearMenu.classList.toggle('hidden');
+    };
+    modal.querySelector('#ehoMonthMenuBtn').onclick = () => {
+      if (scopeSelect.value === 'year') return;
+      yearMenu.classList.add('hidden');
+      monthMenu.classList.toggle('hidden');
+    };
+
+    modal.querySelector('#ehoMonthAllBtn').onclick = () => {
+      modal.querySelectorAll('input[name="ehoPdfMonth"]').forEach((el) => { el.checked = true; });
+      updateSummaries();
+    };
+    modal.querySelector('#ehoMonthClearBtn').onclick = () => {
+      modal.querySelectorAll('input[name="ehoPdfMonth"]').forEach((el) => { el.checked = false; });
+      updateSummaries();
+    };
+
+    modal.querySelectorAll('input[name="ehoPdfYear"], input[name="ehoPdfMonth"]').forEach((el) => {
+      el.onchange = updateSummaries;
+    });
+
+    scopeSelect.onchange = syncScope;
+    updateSummaries();
+    syncScope();
 
     const close = () => modal.remove();
     modal.querySelector('#ehoPdfCloseBtn').onclick = close;
     modal.querySelector('#ehoPdfCancelBtn').onclick = close;
     modal.querySelector('#ehoPdfGenerateBtn').onclick = () => {
-      const chosen = Array.from(modal.querySelectorAll('input[name="ehoPdfSec"]:checked')).map((el) => el.value);
-      if (!chosen.length) {
+      const chosenSections = Array.from(modal.querySelectorAll('input[name="ehoPdfSec"]:checked')).map((el) => el.value);
+      const chosenYears = getCheckedYears();
+      const chosenMonths = getCheckedMonths();
+      const scope = scopeSelect.value;
+
+      if (!chosenSections.length) {
         alert('Tick at least one EHO section to include in the PDF.');
         return;
       }
-      const scope = scopeSelect.value;
-      if (store) {
-        store.currentTaxYear = modal.querySelector('#ehoPdfYearSelect').value;
-        if (scope === 'month') {
-          store.currentMonth = modal.querySelector('#ehoPdfMonthSelect').value;
-        }
+      if (!chosenYears.length) {
+        alert('Tick at least one Tax Year.');
+        return;
       }
+      if (scope === 'month' && !chosenMonths.length) {
+        alert('Tick at least one Month (or switch Period to Full Tax Year(s)).');
+        return;
+      }
+
       close();
-      openCombinedEhoPdf(chosen, scope);
+      openCombinedEhoPdf(chosenSections, scope, chosenYears, chosenMonths);
     };
   }
 
