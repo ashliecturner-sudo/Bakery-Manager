@@ -384,7 +384,7 @@ function renderCleaningPdfByWeeks(rows, years, months, scope) {
         return renderCleaningPdfByWeeks(rows, years, months, scope);
       }
 
-      if (sectionKey === 'diary') {
+     if (sectionKey === 'diary') {
           const diaryItems = Array.isArray(store?.diary)
             ? store.diary
             : Object.values(store?.diary || {}).flat();
@@ -418,61 +418,149 @@ function renderCleaningPdfByWeeks(rows, years, months, scope) {
               <p>No SFBB diary entries for this selection.</p>`;
           }
 
-          return rows
-            .map((r, idx) => {
-            const dayOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-            const daysObj = r.days && typeof r.days === 'object' ? r.days : {};
-            const flag = (v) =>
-              v === true || v === 'Yes' ? '✓' : v === false || v === 'No' ? '✕' : escPdf(v || '—');
+          const checkBox = (v) =>
+            v === true || v === 'Yes' || v === 'checked' ? '☑' : '☐';
 
-            const headerCells = dayOrder
-              .map((d) => {
-                const entry = daysObj[d] || {};
-                return `<th>${d}<br><span style="font-weight:400;font-size:10px;">${escPdf(entry.dateStr || '')}</span></th>`;
-              })
-              .join('');
-
-            const rowMetric = (label, getter) =>
-              `<tr><td style="font-weight:600;background:#f5f5f4;">${label}</td>` +
-              dayOrder.map((d) => `<td style="text-align:center;">${getter(daysObj[d] || {})}</td>`).join('') +
-              `</tr>`;
-
-            const tableHtml = `
-              <table class="sfbb-grid" style="width:100%;border-collapse:collapse;font-size:11px;">
-                <thead><tr><th style="width:110px;">Check</th>${headerCells}</tr></thead>
-                <tbody>
-                  ${rowMetric('Opening check', (d) => flag(d.opening))}
-                  ${rowMetric('Closing check', (d) => flag(d.closing))}
-                  ${rowMetric('Signed / Initials', (d) => escPdf(d.signed || d.name || '—'))}
-                  ${rowMetric('Notes / Issues', (d) => escPdf(d.notes || 'OK'))}
-                </tbody>
-              </table>`;
-
-            const pageBreakClass = idx > 0 ? 'page-break' : '';
+          const renderDayCard = (dayName, entry, accentColor) => {
+            const d = entry && typeof entry === 'object' ? entry : {};
+            const notesText = d.notes || 'Safe methods checked — no issues observed.';
             return `
-              <div class="sfbb-sheet ${pageBreakClass}" style="break-inside:avoid;padding:12px 0;">
-                <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #1c1917;padding-bottom:6px;margin-bottom:8px;">
-                  <div>
-                    <div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#57534e;">Food Standards Agency • food.gov.uk/sfbb</div>
-                    <h2 style="margin:0;font-size:16px;">SFBB Weekly Diary &amp; 4-Weekly Review</h2>
-                  </div>
-                  <div style="text-align:right;font-size:12px;">
-                    <strong>Week Commencing:</strong> ${escPdf(r.weekCommencing || r.date || '')}<br>
-                    <span>${escPdf(r.month || '')} • ${escPdf(r.taxYear || '')}</span>
-                  </div>
+              <div style="border:1.5px solid ${accentColor};border-radius:4px;margin-bottom:8px;overflow:hidden;break-inside:avoid;">
+                <div style="padding:5px 8px;font-weight:700;font-size:12px;color:${accentColor};border-bottom:1px solid #e7e5e4;">
+                  ${escPdf(dayName)}${d.dateStr ? ` <span style="font-weight:400;color:#57534e;font-size:10px;">(${escPdf(d.dateStr)})</span>` : ''}
                 </div>
-                ${tableHtml}
-                <div style="margin-top:10px;border:1px solid #d6d3d1;padding:8px 10px;font-size:11px;background:#fafaf9;">
-                  <strong>4-Weekly Review / Extra Checks:</strong>
-                  ${escPdf(r.extraChecksNotes || r.notes || 'Safe methods checked — no issues observed.')}
-                  <div style="margin-top:4px;color:#57534e;">
-                    <strong>Completed by:</strong> ${escPdf(r.extraChecksName || r.checkedBy || 'AT')} &nbsp;|&nbsp;
-                    <strong>Signed:</strong> ${escPdf(r.extraChecksSigned || '—')}
-                  </div>
+                <div style="padding:6px 8px;min-height:56px;font-size:11px;">
+                  <div style="color:#57534e;font-size:10px;margin-bottom:4px;">Any problems or changes – what did you do?</div>
+                  <div style="white-space:pre-wrap;">${escPdf(notesText)}</div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #d6d3d1;font-size:10.5px;">
+                  <div style="padding:4px 8px;border-right:1px solid #d6d3d1;">Opening checks ${checkBox(d.opening)}</div>
+                  <div style="padding:4px 8px;">Closing checks ${checkBox(d.closing)}</div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #d6d3d1;font-size:10.5px;">
+                  <div style="padding:4px 8px;border-right:1px solid #d6d3d1;"><strong>Name:</strong> ${escPdf(d.name || '')}</div>
+                  <div style="padding:4px 8px;"><strong>Signed:</strong> ${escPdf(d.signed || '')}</div>
+                </div>
+                <div style="padding:4px 8px;border-top:1px solid #e7e5e4;background:#fafaf9;font-size:9.5px;color:#57534e;">
+                  Our safe methods were followed and effectively supervised today.
                 </div>
               </div>`;
-          })
-          .join('');
+          };
+
+          const renderFourWeeklyReviewPage = (cycleNum, cycleWeeks, pageNum, totalPages) => {
+            const firstWk = cycleWeeks[0]?.weekCommencing || cycleWeeks[0]?.date || '';
+            const lastWk = cycleWeeks[cycleWeeks.length - 1]?.weekCommencing || cycleWeeks[cycleWeeks.length - 1]?.date || '';
+            const latest = cycleWeeks[cycleWeeks.length - 1] || {};
+            const reviewRows = cycleWeeks
+              .map(
+                (w, i) => `
+                  <tr>
+                    <td style="font-weight:700;">Week ${i + 1}</td>
+                    <td>${escPdf(w.weekCommencing || w.date || '')}</td>
+                    <td>${escPdf(w.month || '')} • ${escPdf(w.taxYear || '')}</td>
+                    <td>${escPdf(w.extraChecksName || w.checkedBy || 'AT')}</td>
+                    <td>${escPdf(w.extraChecksNotes || w.notes || 'Safe methods checked — no issues observed.')}</td>
+                    <td>${escPdf(w.extraChecksSigned || '')}</td>
+                  </tr>`
+              )
+              .join('');
+
+            return `
+              <div class="sfbb-sheet page-break" style="break-inside:avoid;page-break-before:always;break-before:page;">
+                <div style="border:2px solid #b91c1c;border-radius:4px;padding:12px;margin-bottom:10px;">
+                  <div style="background:#fee2e2;color:#991b1b;font-weight:800;font-size:13px;padding:6px 10px;margin:-12px -12px 10px;border-bottom:1.5px solid #b91c1c;">
+                    4-WEEKLY REVIEW • CYCLE ${cycleNum} (${escPdf(firstWk)} – ${escPdf(lastWk)})
+                  </div>
+                  <p style="margin:0 0 8px;font-size:11px;color:#44403c;">
+                    Complete at the end of every 4 weeks to check that safe methods are working, staff training is up to date, and any recurring issues are resolved.
+                  </p>
+                  <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
+                    <thead>
+                      <tr>
+                        <th>Week</th><th>Commencing</th><th>Period</th><th>Checked By</th><th>Notes / Review</th><th>Signed</th>
+                      </tr>
+                    </thead>
+                    <tbody>${reviewRows}</tbody>
+                  </table>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;font-size:11px;">
+                    <div style="border:1px solid #d6d3d1;padding:8px;"><strong>Completed by:</strong> ${escPdf(latest.extraChecksName || 'AT')}</div>
+                    <div style="border:1px solid #d6d3d1;padding:8px;"><strong>Signed:</strong> ${escPdf(latest.extraChecksSigned || '')}</div>
+                  </div>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:10px;color:#57534e;border-top:1px solid #d6d3d1;padding-top:4px;">
+                  <span>Food Standards Agency | food.gov.uk/sfbb</span>
+                  <span>${pageNum} of ${totalPages}</span>
+                </div>
+              </div>`;
+          };
+
+          const pages = [];
+          const cycleSize = 4;
+          const totalCycles = Math.ceil(rows.length / cycleSize);
+          const estimatedTotalPages = rows.length + totalCycles;
+
+          rows.forEach((r, idx) => {
+            const daysObj = r.days && typeof r.days === 'object' ? r.days : {};
+            const leftHtml =
+              `<div style="border:1.5px solid #0f766e;border-radius:4px;padding:6px 8px;margin-bottom:8px;font-size:11.5px;">
+                 <strong style="color:#0f766e;">Week commencing:</strong> ${escPdf(r.weekCommencing || r.date || '')}
+                 <span style="float:right;color:#57534e;font-size:10px;">${escPdf(r.month || '')} • ${escPdf(r.taxYear || '')}</span>
+               </div>` +
+              ['Monday', 'Tuesday', 'Wednesday', 'Thursday']
+                .map((d) => renderDayCard(d, daysObj[d], '#0f766e'))
+                .join('');
+
+            const extraChecksCard = `
+              <div style="border:1.5px solid #be123c;border-radius:4px;overflow:hidden;break-inside:avoid;">
+                <div style="background:#ffe4e6;color:#9f1239;font-weight:800;font-size:11.5px;padding:5px 8px;border-bottom:1px solid #fda4af;">
+                  EXTRA CHECKS
+                </div>
+                <div style="padding:6px 8px;min-height:54px;font-size:11px;">
+                  <div style="color:#57534e;font-size:10px;margin-bottom:3px;">We have performed the following extra checks this week:</div>
+                  <div>${escPdf(r.extraChecksNotes || '')}</div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #d6d3d1;font-size:10.5px;">
+                  <div style="padding:4px 8px;border-right:1px solid #d6d3d1;"><strong>Name:</strong> ${escPdf(r.extraChecksName || '')}</div>
+                  <div style="padding:4px 8px;"><strong>Signed:</strong> ${escPdf(r.extraChecksSigned || '')}</div>
+                </div>
+                <div style="padding:4px 8px;border-top:1px solid #e7e5e4;background:#fafaf9;font-size:9.5px;color:#57534e;">
+                  Our safe methods were followed and effectively supervised today.
+                </div>
+              </div>`;
+
+            const rightHtml =
+              ['Friday', 'Saturday', 'Sunday']
+                .map((d) => renderDayCard(d, daysObj[d], '#0f766e'))
+                .join('') + extraChecksCard;
+
+            const currentPageNum = pages.length + 1;
+            const pageBreakClass = idx > 0 ? 'page-break' : '';
+
+            pages.push(`
+              <div class="sfbb-sheet ${pageBreakClass}" style="break-inside:avoid;">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;">
+                  <div>${leftHtml}</div>
+                  <div>${rightHtml}</div>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:10px;color:#57534e;border-top:1px solid #d6d3d1;padding-top:4px;margin-top:6px;">
+                  <span>Food Standards Agency | food.gov.uk/sfbb</span>
+                  <span>${currentPageNum} of ${estimatedTotalPages}</span>
+                </div>
+              </div>`);
+
+            const isEndOfFourWeeks = (idx + 1) % cycleSize === 0;
+            const isFinalWeek = idx === rows.length - 1;
+            if (isEndOfFourWeeks || isFinalWeek) {
+              const cycleStart = Math.floor(idx / cycleSize) * cycleSize;
+              const cycleWeeks = rows.slice(cycleStart, idx + 1);
+              const cycleNum = Math.floor(idx / cycleSize) + 1;
+              pages.push(
+                renderFourWeeklyReviewPage(cycleNum, cycleWeeks, pages.length + 1, estimatedTotalPages)
+              );
+            }
+          });
+
+          return pages.join('');
         }
       return renderSectionHtml(sectionKey, scope, { ...store, currentTaxYear: taxYear, currentMonth: month });
     };
@@ -500,8 +588,9 @@ function renderCleaningPdfByWeeks(rows, years, months, scope) {
     table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
     th, td { border: 1px solid #d6d3d1; padding: 6px 8px; text-align: left; }
     th { background: #f5f5f4; font-weight: 700; }
-    .page-break { page-break-before: always; }
-    @media print { .no-print { display: none; } body { margin: 12mm; } }
+   @page { size: A4 portrait; margin: 10mm; }
+.page-break { page-break-before: always; break-before: page; }
+@media print { .no-print { display: none; } body { margin: 0; } }
   </style>
 </head>
 <body>
